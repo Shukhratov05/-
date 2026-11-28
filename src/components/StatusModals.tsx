@@ -1,0 +1,169 @@
+import React from 'react';
+import { Coins, Home, Play, RotateCcw, Trophy } from 'lucide-react';
+import { getEdition } from '../game/catalog';
+import { calculateNetWorth, computeMatchRewards } from '../game/monopolyEngine';
+import type { MonopolyGameState } from '../game/types';
+
+export function PauseModal({
+  open,
+  onResume,
+  onFinishEarly,
+  onRestart,
+  onExitToTitle,
+}: {
+  open: boolean;
+  onResume: () => void;
+  onFinishEarly: () => void;
+  onRestart: () => void;
+  onExitToTitle: () => void;
+}) {
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Пауза"
+    >
+      <div className="w-full max-w-sm theme-surface p-6 space-y-5 text-center shadow-2xl">
+        <div>
+          <h2 className="font-display text-2xl font-bold">Пауза</h2>
+          <p className="text-xs theme-muted mt-1">
+            Нажмите Esc или «Продолжить», чтобы вернуться к доске.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2.5">
+          <button
+            type="button"
+            onClick={onResume}
+            className="btn-theme-primary w-full inline-flex items-center justify-center gap-2 py-3 min-h-[46px] font-display text-base font-bold"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            Продолжить
+          </button>
+
+          <button
+            type="button"
+            onClick={onFinishEarly}
+            className="btn-theme-secondary w-full py-3 min-h-[44px] text-sm font-semibold"
+          >
+            Завершить по капиталу и забрать коины
+          </button>
+
+          <button
+            type="button"
+            onClick={onRestart}
+            className="btn-theme-surface w-full inline-flex items-center justify-center gap-2 py-3 min-h-[44px] text-sm font-semibold"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Начать заново
+          </button>
+
+          <button
+            type="button"
+            onClick={onExitToTitle}
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 min-h-[42px] theme-muted hover:text-white text-sm"
+          >
+            <Home className="w-4 h-4" />
+            В главное меню
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function GameOverModal({
+  open,
+  gameState,
+  localPlayerId,
+  onPlayAgain,
+  onExitToTitle,
+}: {
+  open: boolean;
+  gameState: MonopolyGameState | null;
+  localPlayerId: string;
+  onPlayAgain: () => void;
+  onExitToTitle: () => void;
+}) {
+  if (!open || !gameState) return null;
+
+  const winner = gameState.players.find((p) => p.id === gameState.winnerId);
+  const localWon = gameState.winnerId === localPlayerId;
+  const reward = computeMatchRewards(gameState, localPlayerId);
+  const netWorth = calculateNetWorth(gameState, localPlayerId);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Итоги партии"
+    >
+      <div className="w-full max-w-md theme-surface p-6 space-y-5 text-center shadow-2xl">
+        <div className="space-y-1">
+          <div className="text-xs font-semibold theme-accent-text">
+            {getEdition(gameState.editionId).name} ·{' '}
+            {gameState.mode === 'friends'
+              ? 'Рейтинговая партия с друзьями'
+              : 'Партия с ботами'}
+          </div>
+          <h2 className="font-display text-2xl font-bold">
+            {localWon ? 'Победа Монополиста!' : 'Партия завершена'}
+          </h2>
+          <p className="text-sm theme-muted">
+            Победитель: <strong className="theme-accent-text">{winner?.name || '—'}</strong>
+          </p>
+        </div>
+
+        {/* 3 Tabular-Nums Stat Tiles */}
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="p-3 theme-surface-deep">
+            <div className="text-[11px] theme-muted">Коины бота</div>
+            <div className="font-mono-num text-lg font-bold text-amber-300 mt-1 inline-flex items-center gap-1">
+              <Coins className="w-4 h-4" />+{reward.coinsEarned}
+            </div>
+          </div>
+          <div className="p-3 theme-surface-deep">
+            <div className="text-[11px] theme-muted">Рейтинг</div>
+            <div className="font-mono-num text-lg font-bold theme-accent-text mt-1 inline-flex items-center gap-1">
+              <Trophy className="w-4 h-4" />+{reward.rankedPointsEarned}
+            </div>
+          </div>
+          <div className="p-3 theme-surface-deep">
+            <div className="text-[11px] theme-muted">Капитал</div>
+            <div className="font-mono-num text-lg font-bold mt-1">
+              {netWorth.toLocaleString('ru-RU')}
+            </div>
+          </div>
+        </div>
+
+        {gameState.mode === 'bots' && (
+          <p className="text-xs theme-muted">
+            Коины и сезонные очки зачислены в общий кошелёк. Для очков в глобальной таблице лидеров пригласите друзей!
+          </p>
+        )}
+
+        <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <button
+            type="button"
+            data-start="true"
+            onClick={onPlayAgain}
+            className="btn-theme-primary flex-1 py-3 min-h-[46px] font-display text-base font-bold whitespace-nowrap"
+          >
+            Играть снова
+          </button>
+          <button
+            type="button"
+            onClick={onExitToTitle}
+            className="btn-theme-surface py-3 px-5 min-h-[46px] text-sm font-semibold whitespace-nowrap"
+          >
+            В меню
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,917 @@
+{
+  "profiles": {
+    "u_rp82hpxebzj4": {
+      "userId": "u_rp82hpxebzj4",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 950,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian",
+        "theme": "theme_dynasty"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 950
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_8htih6e1dnl6": {
+      "userId": "u_8htih6e1dnl6",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 170,
+      "seasonalPoints": 100,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks",
+        "board_cyber_tokyo"
+      ],
+      "equipped": {
+        "board": "board_cyber_tokyo",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian",
+        "theme": "theme_dynasty"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1070
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 1,
+      "lastDailyClaimDate": "2026-11-28",
+      "claimedSeasonalMilestones": []
+    },
+    "u_sv2jt7o0hhl8": {
+      "userId": "u_sv2jt7o0hhl8",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 1100,
+      "seasonalPoints": 115,
+      "rankedPoints": 100,
+      "friendsWins": 1,
+      "friendsGames": 1,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian",
+        "theme": "theme_dynasty"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1100
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 3,
+          "wins": 2,
+          "coinsEarned": 345
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_vhwten0emdjq": {
+      "userId": "u_vhwten0emdjq",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 950,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian",
+        "theme": "theme_dynasty"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 950
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_x6p8jz5ync7s": {
+      "userId": "u_x6p8jz5ync7s",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 950,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian",
+        "theme": "theme_dynasty"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 950
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_yuiwsc4irfeo": {
+      "userId": "u_yuiwsc4irfeo",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 950,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian",
+        "theme": "theme_dynasty"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 950
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_2a4zhqfnprsn": {
+      "userId": "u_2a4zhqfnprsn",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 950,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian",
+        "theme": "theme_dynasty"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 950
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_yv78ehalj940": {
+      "userId": "u_yv78ehalj940",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 950,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian",
+        "theme": "theme_dynasty"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 950
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_wjbp9i24mcwm": {
+      "userId": "u_wjbp9i24mcwm",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 800,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks",
+        "theme_anime"
+      ],
+      "equipped": {
+        "theme": "theme_anime",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_uy8wmdtapexp": {
+      "userId": "u_uy8wmdtapexp",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 1200,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "theme": "theme_dynasty",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "guest_ac9359e6d3e1": {
+      "userId": "guest_ac9359e6d3e1",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 1200,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "theme": "theme_dynasty",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_zs6r2d35l31o": {
+      "userId": "u_zs6r2d35l31o",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 1200,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "theme": "theme_dynasty",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_6mihq4iymkto": {
+      "userId": "u_6mihq4iymkto",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 1200,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "theme": "theme_dynasty",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_kcuk5k4unpik": {
+      "userId": "u_kcuk5k4unpik",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 1200,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "theme": "theme_dynasty",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    }
+  },
+  "seedLeaderboard": [
+    {
+      "userId": "seed_1",
+      "displayName": "Артём Неон",
+      "username": "artem_neon",
+      "frameId": "frame_gold_aura",
+      "tokenId": "token_crown",
+      "rankedPoints": 1840,
+      "friendsWins": 14,
+      "friendsGames": 19,
+      "sharedBotGames": 62
+    },
+    {
+      "userId": "seed_2",
+      "displayName": "София Кибер",
+      "username": "sofia_cyber",
+      "frameId": "frame_comet",
+      "tokenId": "token_wolf",
+      "rankedPoints": 1590,
+      "friendsWins": 12,
+      "friendsGames": 17,
+      "sharedBotGames": 51
+    },
+    {
+      "userId": "seed_3",
+      "displayName": "Максим Вольт",
+      "username": "max_volt",
+      "frameId": "frame_frost_crown",
+      "tokenId": "token_phoenix",
+      "rankedPoints": 1320,
+      "friendsWins": 10,
+      "friendsGames": 15,
+      "sharedBotGames": 44
+    },
+    {
+      "userId": "seed_4",
+      "displayName": "Кира Плазма",
+      "username": "kira_plasma",
+      "frameId": "frame_cyber",
+      "tokenId": "token_drone",
+      "rankedPoints": 980,
+      "friendsWins": 7,
+      "friendsGames": 12,
+      "sharedBotGames": 38
+    },
+    {
+      "userId": "seed_5",
+      "displayName": "Денис Магнат",
+      "username": "denis_tycoon",
+      "frameId": "frame_basic",
+      "tokenId": "token_crystal",
+      "rankedPoints": 740,
+      "friendsWins": 5,
+      "friendsGames": 9,
+      "sharedBotGames": 29
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Неон Монополия — Telegram Mini App",
+  "description": "Неоновая Монополия для Telegram Mini App с игрой против ботов и друзей, общим кошельком бота, магазином косметики, достижениями, ежедневными наградами и сезонным ивентом.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

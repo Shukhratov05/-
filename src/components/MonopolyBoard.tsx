@@ -1,0 +1,779 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Box,
+  Building2,
+  Compass,
+  Focus,
+  Grid2X2,
+  Lock,
+  MapPin,
+  Minus,
+  Plus,
+  RotateCcw,
+  Rows3,
+  Sparkles,
+  Train,
+  Zap,
+} from 'lucide-react';
+import {
+  BOARD_SIZE,
+  DISTRICT_COLORS,
+  getBoardTiles,
+  getEdition,
+  getShopItemById,
+} from '../game/catalog';
+import { calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
+import type { BoardTile, MonopolyGameState } from '../game/types';
+import { CityPhotoTile } from './CityPhotoTile';
+import { TokenSprite } from './IconsAndSprites';
+import { MonopolyBoard3D } from './MonopolyBoard3D';
+
+export type BoardViewMode = '3d' | 'map' | 'track';
+
+function getTileAccent(tile: BoardTile): string {
+  if (tile.group) return DISTRICT_COLORS[tile.group].hex;
+  switch (tile.kind) {
+    case 'station':
+      return '#38BDF8';
+    case 'utility':
+      return '#A3E635';
+    case 'chance':
+      return '#FF2A85';
+    case 'treasury':
+      return '#FACC15';
+    case 'tax':
+      return '#FB7185';
+    case 'corner_go':
+      return '#00F0FF';
+    case 'corner_parking':
+      return '#A3E635';
+    case 'corner_goto_jail':
+      return '#FB7185';
+    case 'corner_jail':
+      return '#F59E0B';
+    default:
+      return '#64748B';
+  }
+}
+
+export function MonopolyBoard({
+  gameState,
+  boardSkinId,
+  uiThemeId,
+  viewMode,
+  onChangeViewMode,
+  onSelectTile,
+  selectedTileId,
+}: {
+  gameState: MonopolyGameState;
+  boardSkinId: string;
+  uiThemeId?: string;
+  viewMode: BoardViewMode;
+  onChangeViewMode: (m: BoardViewMode) => void;
+  onSelectTile: (tileId: number) => void;
+  selectedTileId: number | null;
+}) {
+  const skinItem = getShopItemById(boardSkinId);
+  const edition = getEdition(gameState.editionId);
+  const tiles = getBoardTiles(gameState.editionId);
+  const cur = gameState.currencySymbol || edition.currencySymbol;
+  const activePlayer = gameState.players[gameState.currentPlayerIndex];
+
+  const theme = {
+    border: `${skinItem?.accentHex || '#00F0FF'}66`,
+    tileBg: skinItem?.board3D?.tileBgHex || '#0D1322',
+    centerImage: skinItem?.previewImage,
+    centerGlow: `${skinItem?.accentHex || '#00F0FF'}28`,
+    title: skinItem?.name || 'Неон Мегаполис',
+  };
+
+  // Interactive zoom & pan camera state for 2D Map mode
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [autoFollow, setAutoFollow] = useState(true);
+  const [imgError, setImgError] = useState(false);
+
+  const dragRef = useRef<{
+    dragging: boolean;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  }>({ dragging: false, startX: 0, startY: 0, originX: 0, originY: 0 });
+  const trackScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [boardSkinId]);
+
+  useEffect(() => {
+    if (!autoFollow || !activePlayer || viewMode !== 'map') return;
+    if (zoom <= 1.05) {
+      setPan({ x: 0, y: 0 });
+      return;
+    }
+    const tile = tiles[activePlayer.position];
+    if (!tile) return;
+    const normX = (tile.gridCol - 5) / 5;
+    const normY = (tile.gridRow - 5) / 5;
+    const maxShift = (zoom - 1) * 185;
+    setPan({
+      x: Math.round(-normX * maxShift),
+      y: Math.round(-normY * maxShift),
+    });
+  }, [activePlayer?.position, zoom, autoFollow, viewMode, tiles]);
+
+  useEffect(() => {
+    if (viewMode === 'track' && trackScrollRef.current) {
+      trackScrollRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+    }
+  }, [activePlayer?.position, viewMode]);
+
+  const handleZoomIn = () => {
+    setZoom((z) => Math.min(2.1, Number((z + 0.25).toFixed(2))));
+  };
+
+  const handleZoomOut = () => {
+    setZoom((z) => {
+      const next = Math.max(1, Number((z - 0.25).toFixed(2)));
+      if (next <= 1) setPan({ x: 0, y: 0 });
+      return next;
+    });
+  };
+
+  const handleResetView = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setAutoFollow(true);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (zoom <= 1) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    dragRef.current = {
+      dragging: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: pan.x,
+      originY: pan.y,
+    };
+    setAutoFollow(false);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current.dragging) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    const limit = (zoom - 1) * 260;
+    setPan({
+      x: Math.max(-limit, Math.min(limit, dragRef.current.originX + dx)),
+      y: Math.max(-limit, Math.min(limit, dragRef.current.originY + dy)),
+    });
+  };
+
+  const handlePointerUp = () => {
+    dragRef.current.dragging = false;
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (!e.ctrlKey && Math.abs(e.deltaY) < 4) return;
+    const delta = e.deltaY < 0 ? 0.15 : -0.15;
+    setZoom((prev) => {
+      const next = Math.max(1, Math.min(2.1, Number((prev + delta).toFixed(2))));
+      if (next <= 1) setPan({ x: 0, y: 0 });
+      return next;
+    });
+  };
+
+  const playersByTile = new Map<number, typeof gameState.players>();
+  for (const p of gameState.players) {
+    if (p.bankrupt) continue;
+    const list = playersByTile.get(p.position) || [];
+    list.push(p);
+    playersByTile.set(p.position, list);
+  }
+
+  const trackStartPos = activePlayer?.position ?? 0;
+  const trackTiles = Array.from({ length: 14 }, (_, offset) => {
+    const id = (trackStartPos + offset) % BOARD_SIZE;
+    return { offset, tile: tiles[id] };
+  });
+
+  return (
+    <div className="flex flex-col w-full h-full gap-2.5">
+      {/* Compact Camera & View Toolbar */}
+      <div className="flex items-center justify-between gap-2 px-0.5 flex-wrap">
+        <div
+          className="inline-flex items-center p-1 theme-surface"
+          role="tablist"
+          aria-label="Режим отображения доски"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === '3d'}
+            onClick={() => onChangeViewMode('3d')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === '3d'
+                ? 'tab-theme-active'
+                : 'theme-muted hover:text-white'
+            }`}
+          >
+            <Box className="w-3.5 h-3.5" />
+            3D Доска
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'map'}
+            onClick={() => onChangeViewMode('map')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'map'
+                ? 'tab-theme-active'
+                : 'theme-muted hover:text-white'
+            }`}
+          >
+            <Grid2X2 className="w-3.5 h-3.5" />
+            2D Карта
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'track'}
+            onClick={() => onChangeViewMode('track')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'track'
+                ? 'tab-theme-active'
+                : 'theme-muted hover:text-white'
+            }`}
+          >
+            <Rows3 className="w-3.5 h-3.5" />
+            Лента пути
+          </button>
+        </div>
+
+        {viewMode === 'map' ? (
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !autoFollow;
+                setAutoFollow(next);
+                if (next && zoom === 1) setZoom(1.45);
+              }}
+              aria-label="Авто-фокус на активного игрока"
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 min-h-[36px] rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                autoFollow && zoom > 1
+                  ? 'bg-cyan-400/15 border-cyan-400/45 text-cyan-200'
+                  : 'bg-[#0D1322] border-slate-800 text-slate-300 hover:border-slate-600'
+              }`}
+            >
+              <Focus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Фокус</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              disabled={zoom <= 1}
+              aria-label="Уменьшить масштаб доски"
+              className="w-8 h-9 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-200 hover:border-slate-600 disabled:opacity-40"
+            >
+              <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            </button>
+            <span className="font-mono-num text-[11px] sm:text-xs text-slate-300 w-9 text-center">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              disabled={zoom >= 2.1}
+              aria-label="Увеличить масштаб доски"
+              className="w-8 h-9 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-200 hover:border-slate-600 disabled:opacity-40"
+            >
+              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            </button>
+            {zoom > 1 && (
+              <button
+                type="button"
+                onClick={handleResetView}
+                aria-label="Сбросить масштаб"
+                className="w-8 h-9 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-300 hover:text-cyan-300"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        ) : viewMode === '3d' ? (
+          <div className="text-xs text-slate-400 truncate">
+            <span className="text-slate-200 font-semibold">{edition.shortName}</span>
+            {' · '}
+            <span>{theme.title}</span>
+          </div>
+        ) : (
+          <div className="text-xs text-slate-400 whitespace-nowrap shrink-0">
+            Свайп ← →
+          </div>
+        )}
+      </div>
+
+      {/* MODE 0: FULL INTERACTIVE 3D THREE.JS BOARD */}
+      {viewMode === '3d' && (
+        <div
+          className="w-full h-[54vh] min-h-[370px] sm:h-[64vh] lg:h-[75vh] max-h-[760px]"
+          data-testid="monopoly-board-3d"
+        >
+          <MonopolyBoard3D
+            gameState={gameState}
+            boardSkinId={boardSkinId}
+            uiThemeId={uiThemeId}
+            selectedTileId={selectedTileId}
+            onSelectTile={onSelectTile}
+          />
+        </div>
+      )}
+
+      {/* MODE 1: INTERACTIVE 2D PHOTO MAP WITH ZOOM & PAN (OFFICIAL 11x11 40-TILE BOARD) */}
+      {viewMode === 'map' && (
+        <div
+          className="relative w-full max-w-[min(100%,76vh)] aspect-square mx-auto rounded-2xl overflow-hidden bg-[#060912] border select-none touch-none"
+          style={{
+            borderColor: theme.border,
+            boxShadow: `0 0 36px ${theme.centerGlow}`,
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onWheel={handleWheel}
+          data-testid="monopoly-board-map"
+        >
+          <div
+            className="w-full h-full grid gap-[1.5px] p-[2px] transition-transform duration-200 ease-out"
+            style={{
+              gridTemplateColumns: 'repeat(11, minmax(0, 1fr))',
+              gridTemplateRows: 'repeat(11, minmax(0, 1fr))',
+              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+              transformOrigin: 'center center',
+            }}
+          >
+            {/* Center Medallion spanning rows 2..10, cols 2..10 */}
+            <div
+              className="relative rounded-xl overflow-hidden flex flex-col items-center justify-center p-3 text-center border border-slate-800/80"
+              style={{
+                gridColumn: '2 / 11',
+                gridRow: '2 / 11',
+                background: skinItem?.board3D?.innerHex || '#080C17',
+              }}
+            >
+              {theme.centerImage && !imgError ? (
+                <>
+                  <img
+                    src={theme.centerImage}
+                    alt={theme.title}
+                    referrerPolicy="no-referrer"
+                    onError={() => setImgError(true)}
+                    className="absolute inset-0 w-full h-full object-cover opacity-50"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#07090F]/90 via-[#07090F]/55 to-[#07090F]/70" />
+                </>
+              ) : (
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background: `radial-gradient(circle at center, ${
+                      skinItem?.accentHex || '#00F0FF'
+                    }26 0%, rgba(7,9,15,0.94) 70%)`,
+                  }}
+                />
+              )}
+
+              <div className="relative z-10 flex flex-col items-center gap-1.5 max-w-[88%]">
+                <div className="text-[10px] sm:text-xs font-medium tracking-wider text-cyan-300/90">
+                  {edition.name} · {theme.title} · Ход {gameState.turnNumber}
+                </div>
+                <div className="font-display text-sm sm:text-xl font-bold text-white tracking-tight leading-tight">
+                  НЕОН МОНОПОЛИЯ
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2.5 text-[11px] sm:text-xs text-slate-300">
+                  <span className="whitespace-nowrap">
+                    Бонус-зона:{' '}
+                    <strong className="font-mono-num text-lime-300">
+                      {gameState.parkingPool} {cur}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true" className="hidden sm:inline">·</span>
+                  <span className="whitespace-nowrap text-slate-400">
+                    {gameState.mode === 'friends' ? 'Рейтинг друзей' : 'Матч с ботами'}
+                  </span>
+                </div>
+
+                {gameState.lastCard ? (
+                  <div className="mt-1 px-3 py-2 rounded-xl bg-[#0D1426]/95 border border-pink-500/45 max-w-xs">
+                    <div className="text-[11px] font-semibold text-pink-300">
+                      {gameState.lastCard.deck === 'chance' ? 'Шанс' : 'Казна'} ·{' '}
+                      {gameState.lastCard.title}
+                    </div>
+                    <div className="text-[11px] text-slate-200 mt-0.5 leading-snug">
+                      {gameState.lastCard.description}
+                    </div>
+                  </div>
+                ) : gameState.logs[0] ? (
+                  <div className="mt-1 px-3 py-1.5 rounded-lg bg-[#0D1426]/85 border border-slate-700/70 max-w-xs text-[11px] sm:text-xs text-slate-200 leading-snug line-clamp-2">
+                    {gameState.logs[0].text}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            {/* 28 Perimeter Tiles with City Photos */}
+            {tiles.map((tile) => {
+              const own = gameState.ownership[tile.id];
+              const owner = own
+                ? gameState.players.find((p) => p.id === own.ownerId)
+                : null;
+              const occupants = playersByTile.get(tile.id) || [];
+              const accent = getTileAccent(tile);
+              const isSelected = selectedTileId === tile.id;
+              const isPending = gameState.pendingTileId === tile.id;
+              const isActiveHere = activePlayer?.position === tile.id;
+              const isMonopoly =
+                own && hasFullMonopoly(gameState, own.ownerId, tile);
+
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => onSelectTile(tile.id)}
+                  aria-label={`${tile.name}${tile.price ? `, цена ${tile.price}` : ''}`}
+                  style={{
+                    gridRow: tile.gridRow + 1,
+                    gridColumn: tile.gridCol + 1,
+                    backgroundColor: theme.tileBg,
+                    borderColor:
+                      isSelected || isPending
+                        ? '#00F0FF'
+                        : owner
+                        ? owner.color
+                        : 'rgba(51, 65, 85, 0.7)',
+                    boxShadow: isActiveHere
+                      ? `inset 0 0 14px ${activePlayer.color}55`
+                      : isMonopoly && owner
+                      ? `inset 0 0 10px ${owner.color}33`
+                      : undefined,
+                  }}
+                  className={`relative flex flex-col justify-between p-1 sm:p-1.5 rounded-md border text-left overflow-hidden transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+                    own?.mortgaged ? 'opacity-55' : ''
+                  }`}
+                >
+                  {/* City Landmark Photo Background */}
+                  {tile.photo && (
+                    <CityPhotoTile
+                      photo={tile.photo}
+                      className="absolute inset-0 pointer-events-none"
+                    >
+                      <div className="absolute inset-0 bg-gradient-to-b from-[#070B14]/45 via-[#070B14]/35 to-[#070B14]/92" />
+                    </CityPhotoTile>
+                  )}
+
+                  {/* District color bar */}
+                  <div
+                    className="relative z-10 w-full h-1.5 sm:h-2 rounded-xs shrink-0 flex items-center justify-end gap-0.5 px-0.5"
+                    style={{ backgroundColor: accent }}
+                  >
+                    {own && own.houses > 0 && own.houses < 5 && (
+                      <span className="text-[8px] leading-none font-bold text-slate-950 font-mono-num">
+                        {own.houses}д
+                      </span>
+                    )}
+                    {own && own.houses === 5 && (
+                      <span className="text-[8px] leading-none font-bold text-slate-950">
+                        ОТЕЛЬ
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Tile Name & Price */}
+                  <div className="relative z-10 flex flex-col items-center justify-center text-center leading-tight pt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                    <span className="text-[6.5px] sm:text-[8.5px] font-bold text-white line-clamp-1 break-all sm:break-normal">
+                      {tile.shortName}
+                    </span>
+                    {tile.price > 0 && occupants.length === 0 && (
+                      <span className="font-mono-num text-[6px] sm:text-[8px] text-cyan-200 font-semibold">
+                        {own
+                          ? `${calculateRent(gameState, tile.id, 7)}${cur}`
+                          : `${tile.price}${cur}`}
+                      </span>
+                    )}
+                    {tile.kind === 'tax' && occupants.length === 0 && (
+                      <span className="font-mono-num text-[7px] sm:text-[9px] text-rose-300">
+                        -{tile.taxAmount}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Player Tokens */}
+                  {occupants.length > 0 && (
+                    <div className="relative z-10 flex items-center justify-center -space-x-1 sm:space-x-0.5 pointer-events-none my-auto">
+                      {occupants.map((occ) => (
+                        <div
+                          key={occ.id}
+                          className={
+                            occ.id === activePlayer?.id ? 'animate-token-hop' : ''
+                          }
+                        >
+                          <TokenSprite
+                            tokenId={occ.equipped.token}
+                            color={occ.color}
+                            size={
+                              occupants.length > 2
+                                ? 15
+                                : occupants.length > 1
+                                ? 18
+                                : 22
+                            }
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Owner bar at bottom */}
+                  <div className="relative z-10 h-1 w-full rounded-full bg-slate-800/80 overflow-hidden shrink-0">
+                    {owner && (
+                      <div
+                        className="h-full w-full"
+                        style={{ backgroundColor: owner.color }}
+                      />
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* MODE 2: PORTRAIT-OPTIMIZED SWIPEABLE STREET TRACK ("ЛЕНТА ПУТИ") WITH CITY PHOTOS */}
+      {viewMode === 'track' && (
+        <div className="flex flex-col gap-3 w-full" data-testid="monopoly-board-track">
+          {/* Interactive 11x11 Radar Minimap + Current Position Summary */}
+          <div className="flex items-center gap-3 p-3 theme-surface">
+            <div
+              className="grid gap-[1px] w-24 h-24 shrink-0 p-1 rounded-lg bg-[#060912] border border-slate-700/80"
+              style={{
+                gridTemplateColumns: 'repeat(11, minmax(0, 1fr))',
+                gridTemplateRows: 'repeat(11, minmax(0, 1fr))',
+              }}
+            >
+              {tiles.map((t) => {
+                const occ = playersByTile.get(t.id) || [];
+                const own = gameState.ownership[t.id];
+                const owner = own
+                  ? gameState.players.find((p) => p.id === own.ownerId)
+                  : null;
+                const isCurr = activePlayer?.position === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onSelectTile(t.id)}
+                    aria-label={`Миникарта: ${t.name}`}
+                    style={{
+                      gridRow: t.gridRow + 1,
+                      gridColumn: t.gridCol + 1,
+                      backgroundColor: isCurr
+                        ? activePlayer.color
+                        : occ.length > 0
+                        ? occ[0].color
+                        : owner
+                        ? `${owner.color}77`
+                        : '#1E293B',
+                    }}
+                    className="rounded-[1px]"
+                  />
+                );
+              })}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="text-xs text-slate-400">
+                {edition.shortName} · Ход {gameState.turnNumber}
+              </div>
+              <div className="font-display text-base font-bold text-white truncate mt-0.5">
+                {tiles[trackStartPos].name}
+              </div>
+              <div className="text-xs text-cyan-300 mt-1">
+                {activePlayer?.name} · Баланс{' '}
+                <span className="font-mono-num font-bold">
+                  {activePlayer?.money.toLocaleString('ru-RU')} {cur}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Horizontal Swipeable Cards with City Landmark Photos */}
+          <div
+            ref={trackScrollRef}
+            className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 px-0.5"
+          >
+            {trackTiles.map(({ offset, tile }) => {
+              const own = gameState.ownership[tile.id];
+              const owner = own
+                ? gameState.players.find((p) => p.id === own.ownerId)
+                : null;
+              const occupants = playersByTile.get(tile.id) || [];
+              const accent = getTileAccent(tile);
+              const isReachableByDice = offset >= 2 && offset <= 12;
+
+              return (
+                <button
+                  key={`${tile.id}_${offset}`}
+                  type="button"
+                  onClick={() => onSelectTile(tile.id)}
+                  className={`snap-start shrink-0 w-48 sm:w-52 rounded-2xl bg-[#0D1322] border text-left overflow-hidden flex flex-col justify-between min-h-[248px] transition-transform duration-150 active:scale-[0.98] ${
+                    offset === 0
+                      ? 'border-cyan-400 shadow-[0_0_24px_rgba(0,240,255,0.2)]'
+                      : 'border-slate-800 hover:border-slate-600'
+                  }`}
+                >
+                  {/* City Photo Header */}
+                  <div className="w-full">
+                    <div
+                      className="h-1.5 w-full"
+                      style={{ backgroundColor: accent }}
+                    />
+                    {tile.photo ? (
+                      <CityPhotoTile photo={tile.photo} className="w-full h-24">
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0D1322] via-transparent to-black/35" />
+                        <div className="absolute top-2 left-2 right-2 flex items-center justify-between text-[11px]">
+                          <span
+                            className={`px-1.5 py-0.5 rounded bg-[#070B14]/85 font-mono-num ${
+                              offset === 0
+                                ? 'text-cyan-300 font-bold'
+                                : isReachableByDice
+                                ? 'text-slate-100'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {offset === 0
+                              ? 'Вы здесь'
+                              : offset === 1
+                              ? '+1 шаг'
+                              : `+${offset} шагов`}
+                          </span>
+                          {tile.country && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#070B14]/80 text-[10px] font-semibold text-slate-200">
+                              {tile.country}
+                            </span>
+                          )}
+                        </div>
+                      </CityPhotoTile>
+                    ) : (
+                      <div className="w-full h-24 bg-[#080C17] flex flex-col justify-between p-2.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span
+                            className={`font-mono-num ${
+                              offset === 0
+                                ? 'text-cyan-300 font-semibold'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {offset === 0
+                              ? 'Вы здесь'
+                              : offset === 1
+                              ? '+1 шаг'
+                              : `+${offset} шагов`}
+                          </span>
+                          {tile.kind === 'chance' && <Sparkles className="w-4 h-4 text-pink-400" />}
+                          {tile.kind === 'corner_jail' && <Lock className="w-4 h-4 text-amber-400" />}
+                          {tile.kind === 'corner_go' && <Compass className="w-4 h-4 text-cyan-400" />}
+                        </div>
+                        <div className="text-xs text-slate-400">Особая клетка</div>
+                      </div>
+                    )}
+
+                    <div className="px-3.5 pt-2.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="font-display text-sm font-bold text-white leading-snug truncate">
+                          {tile.name}
+                        </div>
+                        {tile.kind === 'station' && <Train className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+                        {tile.kind === 'utility' && <Zap className="w-3.5 h-3.5 text-lime-400 shrink-0" />}
+                        {tile.kind === 'property' && <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+                      </div>
+
+                      <div className="mt-1.5 text-xs text-slate-300 space-y-0.5">
+                        {tile.price > 0 && (
+                          <div>
+                            Цена:{' '}
+                            <span className="font-mono-num text-white font-semibold">
+                              {tile.price} {cur}
+                            </span>
+                          </div>
+                        )}
+                        {own && (
+                          <div>
+                            Рента:{' '}
+                            <span className="font-mono-num text-amber-300 font-semibold">
+                              {calculateRent(gameState, tile.id, 7)} {cur}
+                            </span>
+                          </div>
+                        )}
+                        {tile.kind === 'tax' && (
+                          <div className="text-rose-400 font-mono-num">
+                            Налог: -{tile.taxAmount} {cur}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Owner + Occupant Tokens */}
+                  <div className="px-3.5 py-2.5 mt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
+                    <div className="text-xs truncate">
+                      {owner ? (
+                        <span style={{ color: owner.color }} className="font-semibold">
+                          {owner.name}
+                          {own.houses > 0
+                            ? own.houses === 5
+                              ? ' · Отель'
+                              : ` · ${own.houses}д`
+                            : ''}
+                        </span>
+                      ) : tile.price > 0 ? (
+                        <span className="text-slate-400">Свободно</span>
+                      ) : (
+                        <span className="text-slate-500">Событие</span>
+                      )}
+                    </div>
+                    {occupants.length > 0 && (
+                      <div className="flex items-center -space-x-1.5 shrink-0">
+                        {occupants.map((occ) => (
+                          <TokenSprite
+                            key={occ.id}
+                            tokenId={occ.equipped.token}
+                            color={occ.color}
+                            size={26}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#0D1322]/80 border border-slate-800/70 text-xs text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+              Нажмите на любой город, чтобы посмотреть фото, строить дома или заложить актив
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

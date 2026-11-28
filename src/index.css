@@ -1,0 +1,425 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Unbounded", system-ui, sans-serif;
+  --font-serif-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* ============================================================================
+   6 WORLD-CRAFTED GLOBAL UI THEMES
+   Each theme defines complete surface tokens, typography, button geometry,
+   borders, shadows, and interactive controls across the entire Mini App.
+   ============================================================================ */
+
+:root,
+[data-ui-theme="theme_dynasty"] {
+  --t-bg: #120809;
+  --t-surface: #1B0D0F;
+  --t-surface-deep: #13080A;
+  --t-surface-elev: #271316;
+  --t-border: rgba(245, 196, 81, 0.30);
+  --t-border-strong: rgba(245, 196, 81, 0.65);
+  --t-accent: #F5C451;
+  --t-accent-hover: #FDE08B;
+  --t-accent-contrast: #1A0B0D;
+  --t-secondary: #DC2626;
+  --t-secondary-soft: rgba(220, 38, 38, 0.22);
+  --t-text: #FBF5E6;
+  --t-muted: #CBB7A0;
+  --t-display-font: "Cormorant Garamond", Georgia, serif;
+  --t-display-tracking: 0.02em;
+  --t-radius: 10px;
+  --t-btn-radius: 6px;
+}
+
+[data-ui-theme="theme_medieval"] {
+  --t-bg: #100E0C;
+  --t-surface: #1A1613;
+  --t-surface-deep: #120F0C;
+  --t-surface-elev: #26201B;
+  --t-border: rgba(217, 155, 67, 0.32);
+  --t-border-strong: rgba(232, 168, 76, 0.68);
+  --t-accent: #E8A84C;
+  --t-accent-hover: #F6C373;
+  --t-accent-contrast: #191107;
+  --t-secondary: #9F1239;
+  --t-secondary-soft: rgba(159, 18, 57, 0.25);
+  --t-text: #F7EFE2;
+  --t-muted: #B8AA96;
+  --t-display-font: "Cormorant Garamond", Georgia, serif;
+  --t-display-tracking: 0.025em;
+  --t-radius: 8px;
+  --t-btn-radius: 4px;
+}
+
+[data-ui-theme="theme_anime"] {
+  --t-bg: #0D0B1E;
+  --t-surface: #161233;
+  --t-surface-deep: #0F0C24;
+  --t-surface-elev: #221B4D;
+  --t-border: rgba(255, 62, 138, 0.45);
+  --t-border-strong: #FFE600;
+  --t-accent: #FF3E8A;
+  --t-accent-hover: #FF63A1;
+  --t-accent-contrast: #FFFFFF;
+  --t-secondary: #FFE600;
+  --t-secondary-soft: rgba(255, 230, 0, 0.16);
+  --t-text: #FFFFFF;
+  --t-muted: #C4B5FD;
+  --t-display-font: "Unbounded", system-ui, sans-serif;
+  --t-display-tracking: -0.01em;
+  --t-radius: 14px;
+  --t-btn-radius: 10px;
+}
+
+[data-ui-theme="theme_cyberpunk"] {
+  --t-bg: #07090F;
+  --t-surface: #0D1322;
+  --t-surface-deep: #070B14;
+  --t-surface-elev: #141E36;
+  --t-border: rgba(0, 240, 255, 0.28);
+  --t-border-strong: rgba(0, 240, 255, 0.72);
+  --t-accent: #00F0FF;
+  --t-accent-hover: #67F8FF;
+  --t-accent-contrast: #040914;
+  --t-secondary: #FF2A85;
+  --t-secondary-soft: rgba(255, 42, 133, 0.20);
+  --t-text: #F1F5F9;
+  --t-muted: #94A3B8;
+  --t-display-font: "Unbounded", system-ui, sans-serif;
+  --t-display-tracking: 0em;
+  --t-radius: 12px;
+  --t-btn-radius: 4px;
+}
+
+[data-ui-theme="theme_steampunk"] {
+  --t-bg: #130D09;
+  --t-surface: #1F150E;
+  --t-surface-deep: #150E09;
+  --t-surface-elev: #2D1F15;
+  --t-border: rgba(245, 158, 11, 0.36);
+  --t-border-strong: rgba(251, 191, 36, 0.72);
+  --t-accent: #F59E0B;
+  --t-accent-hover: #FBBF24;
+  --t-accent-contrast: #1C1005;
+  --t-secondary: #EA580C;
+  --t-secondary-soft: rgba(234, 88, 12, 0.24);
+  --t-text: #FEF3C7;
+  --t-muted: #C7A987;
+  --t-display-font: "Cormorant Garamond", Georgia, serif;
+  --t-display-tracking: 0.02em;
+  --t-radius: 10px;
+  --t-btn-radius: 8px;
+}
+
+[data-ui-theme="theme_noir"] {
+  --t-bg: #0A0B0D;
+  --t-surface: #131518;
+  --t-surface-deep: #0B0C0E;
+  --t-surface-elev: #1D2026;
+  --t-border: rgba(226, 194, 117, 0.34);
+  --t-border-strong: rgba(226, 194, 117, 0.78);
+  --t-accent: #E2C275;
+  --t-accent-hover: #F0D99B;
+  --t-accent-contrast: #0B0C0E;
+  --t-secondary: #10B981;
+  --t-secondary-soft: rgba(16, 185, 129, 0.20);
+  --t-text: #F8F6F0;
+  --t-muted: #A6A299;
+  --t-display-font: "Cormorant Garamond", Georgia, serif;
+  --t-display-tracking: 0.04em;
+  --t-radius: 4px;
+  --t-btn-radius: 2px;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--t-bg);
+    color: var(--t-text);
+    font-family: var(--font-sans);
+    overscroll-behavior: none;
+  }
+}
+
+.font-display {
+  font-family: var(--t-display-font);
+  letter-spacing: var(--t-display-tracking);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   BESPOKE THEME-NATIVE PANELS & BUTTON CRAFT
+   ============================================================================ */
+
+.theme-surface {
+  background-color: var(--t-surface);
+  border: 1px solid var(--t-border);
+  border-radius: var(--t-radius);
+  color: var(--t-text);
+}
+
+.theme-surface-deep {
+  background-color: var(--t-surface-deep);
+  border: 1px solid var(--t-border);
+  border-radius: var(--t-radius);
+}
+
+.theme-surface-elev {
+  background-color: var(--t-surface-elev);
+  border: 1px solid var(--t-border);
+  border-radius: var(--t-radius);
+}
+
+.theme-muted {
+  color: var(--t-muted);
+}
+
+.theme-accent-text {
+  color: var(--t-accent);
+}
+
+/* Primary CTA Button — Bespoke Material & Geometry per World */
+.btn-theme-primary {
+  background-color: var(--t-accent);
+  color: var(--t-accent-contrast);
+  border-radius: var(--t-btn-radius);
+  border: 1.5px solid var(--t-border-strong);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.btn-theme-primary:hover:not(:disabled) {
+  background-color: var(--t-accent-hover);
+  transform: translateY(-1px);
+}
+.btn-theme-primary:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+.btn-theme-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Dynasty: Imperial lacquer crimson + double-ruled gold frame */
+[data-ui-theme="theme_dynasty"] .btn-theme-primary {
+  background-color: #B91C1C;
+  color: #FEF3C7;
+  border: 2px solid #F5C451;
+  box-shadow: inset 0 0 0 2px #1B0D0F, inset 0 0 0 3px rgba(245, 196, 81, 0.55), 0 8px 24px rgba(185, 28, 28, 0.35);
+}
+[data-ui-theme="theme_dynasty"] .btn-theme-primary:hover:not(:disabled) {
+  background-color: #DC2626;
+  box-shadow: inset 0 0 0 2px #1B0D0F, inset 0 0 0 3px #F5C451, 0 10px 28px rgba(245, 196, 81, 0.25);
+}
+
+/* Medieval: Forged gilded bronze plaque with iron bevel ledge */
+[data-ui-theme="theme_medieval"] .btn-theme-primary {
+  background-color: #B45309;
+  color: #FEFCE8;
+  border: 2px solid #F3C26B;
+  box-shadow: 0 4px 0 #451A03, inset 0 1px 0 rgba(255, 245, 210, 0.45);
+}
+[data-ui-theme="theme_medieval"] .btn-theme-primary:hover:not(:disabled) {
+  background-color: #CA640E;
+}
+[data-ui-theme="theme_medieval"] .btn-theme-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #451A03;
+}
+
+/* Anime: Crisp ink-outlined cel-shaded action button with yellow offset pop shadow */
+[data-ui-theme="theme_anime"] .btn-theme-primary {
+  background-color: #FF3E8A;
+  color: #FFFFFF;
+  border: 2.5px solid #090714;
+  box-shadow: 4px 4px 0 #FFE600;
+}
+[data-ui-theme="theme_anime"] .btn-theme-primary:hover:not(:disabled) {
+  background-color: #FF599B;
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 #FFE600;
+}
+[data-ui-theme="theme_anime"] .btn-theme-primary:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #FFE600;
+}
+
+/* Cyberpunk: 45-degree chamfered cyber-cut vector button */
+[data-ui-theme="theme_cyberpunk"] .btn-theme-primary {
+  background-color: #00F0FF;
+  color: #040914;
+  border: none;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.35);
+}
+[data-ui-theme="theme_cyberpunk"] .btn-theme-primary:hover:not(:disabled) {
+  background-color: #67F8FF;
+}
+
+/* Steampunk: Riveted brass boiler plate with dark copper ledge */
+[data-ui-theme="theme_steampunk"] .btn-theme-primary {
+  background-color: #D97706;
+  color: #1A0E05;
+  border: 2px solid #FDE68A;
+  box-shadow: 0 4px 0 #3E1F0B, inset 0 0 0 2px rgba(62, 31, 11, 0.35);
+}
+[data-ui-theme="theme_steampunk"] .btn-theme-primary:hover:not(:disabled) {
+  background-color: #F59E0B;
+}
+
+/* Art Deco Noir: 1920s Gatsby stepped champagne-gold plate with hairline double frame */
+[data-ui-theme="theme_noir"] .btn-theme-primary {
+  background-color: #E2C275;
+  color: #0A0B0D;
+  border: 1px solid #F6E6B4;
+  box-shadow: 0 0 0 2px #0A0B0D, 0 0 0 3px rgba(226, 194, 117, 0.6);
+}
+[data-ui-theme="theme_noir"] .btn-theme-primary:hover:not(:disabled) {
+  background-color: #F0D99B;
+}
+
+/* Secondary Theme Button (Friends / Secondary Actions) */
+.btn-theme-secondary {
+  background-color: var(--t-surface-elev);
+  color: var(--t-text);
+  border-radius: var(--t-btn-radius);
+  border: 1.5px solid var(--t-border-strong);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.btn-theme-secondary:hover:not(:disabled) {
+  border-color: var(--t-accent);
+  background-color: var(--t-surface);
+}
+[data-ui-theme="theme_anime"] .btn-theme-secondary {
+  border: 2.5px solid #090714;
+  box-shadow: 3px 3px 0 #38BDF8;
+}
+[data-ui-theme="theme_cyberpunk"] .btn-theme-secondary {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  border: 1px solid rgba(255, 42, 133, 0.65);
+}
+[data-ui-theme="theme_medieval"] .btn-theme-secondary {
+  box-shadow: 0 3px 0 #0B0907;
+}
+[data-ui-theme="theme_steampunk"] .btn-theme-secondary {
+  box-shadow: 0 3px 0 #0E0804;
+}
+
+/* Subtle Surface Button (Hub / Shop / Toolbar) */
+.btn-theme-surface {
+  background-color: var(--t-surface);
+  color: var(--t-text);
+  border-radius: var(--t-btn-radius);
+  border: 1px solid var(--t-border);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.btn-theme-surface:hover:not(:disabled) {
+  border-color: var(--t-border-strong);
+  background-color: var(--t-surface-elev);
+}
+[data-ui-theme="theme_anime"] .btn-theme-surface {
+  border: 2px solid #090714;
+  box-shadow: 3px 3px 0 rgba(255, 62, 138, 0.7);
+}
+
+/* Active Tab / Pill-Free Segmented Selector */
+.tab-theme-active {
+  background-color: var(--t-accent);
+  color: var(--t-accent-contrast);
+  font-weight: 700;
+}
+[data-ui-theme="theme_dynasty"] .tab-theme-active {
+  background-color: #B91C1C;
+  color: #FEF3C7;
+  box-shadow: inset 0 0 0 1px #F5C451;
+}
+[data-ui-theme="theme_anime"] .tab-theme-active {
+  background-color: #FFE600;
+  color: #0D0B1E;
+  box-shadow: 2px 2px 0 #FF3E8A;
+}
+
+/* Smooth compositor-only animations */
+@keyframes dice-tumble {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-16deg) scale(1.12); }
+  50% { transform: rotate(18deg) scale(0.96); }
+  75% { transform: rotate(-10deg) scale(1.08); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes token-hop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-9px) scale(1.15); }
+}
+
+@keyframes shockwave-ring {
+  0% { transform: scale(0.4); opacity: 0.95; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+@keyframes float-drift {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes coin-rise {
+  0% { transform: translateY(14px) scale(0.8); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(-38px) scale(1.05); opacity: 0; }
+}
+
+.animate-dice-tumble {
+  animation: dice-tumble 380ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-token-hop {
+  animation: token-hop 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-shockwave {
+  animation: shockwave-ring 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-float-drift {
+  animation: float-drift 4.5s ease-in-out infinite;
+}
+
+.animate-coin-rise {
+  animation: coin-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Custom sleek themed scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.25);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(203, 213, 225, 0.22);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--t-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dice-tumble,
+  .animate-token-hop,
+  .animate-shockwave,
+  .animate-float-drift,
+  .animate-coin-rise {
+    animation: none !important;
+  }
+}

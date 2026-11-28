@@ -1,0 +1,304 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Coins,
+  Globe2,
+  Palette,
+  Play,
+  ShoppingBag,
+  Trophy,
+  Users,
+} from 'lucide-react';
+import { EDITION_LIST, getEdition } from '../game/catalog';
+import { UI_THEME_LIST, getUiTheme } from '../game/themes';
+import type { MonopolyEditionId, PlayerProfile, ShopCategory } from '../game/types';
+import { AvatarWithFrame, ThemedMonopolyLogo } from './IconsAndSprites';
+import type { HubTab } from './HubOverlay';
+
+export function TitleScreen({
+  profile,
+  selectedEdition,
+  onSelectEdition,
+  onQuickEquipTheme,
+  onStartBots,
+  onOpenFriends,
+  onOpenHub,
+}: {
+  profile: PlayerProfile | null;
+  selectedEdition: MonopolyEditionId;
+  onSelectEdition: (id: MonopolyEditionId) => void;
+  onQuickEquipTheme: (themeId: string) => void;
+  onStartBots: () => void;
+  onOpenFriends: () => void;
+  onOpenHub: (tab: HubTab, category?: ShopCategory) => void;
+}) {
+  const [bgFailed, setBgFailed] = useState(false);
+  const currentEdition = getEdition(selectedEdition);
+  const activeTheme = getUiTheme(profile?.equipped.theme);
+
+  const ownedThemes = profile
+    ? UI_THEME_LIST.filter((t) => profile.ownedItems.includes(t.id))
+    : [activeTheme];
+
+  useEffect(() => {
+    setBgFailed(false);
+  }, [activeTheme.heroImage]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
+        e.preventDefault();
+        onStartBots();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onStartBots]);
+
+  return (
+    <main
+      className="relative min-h-screen w-full overflow-hidden flex flex-col justify-between"
+      style={{ backgroundColor: activeTheme.bgHex }}
+    >
+      {/* Bespoke Theme-Matched Illustrated Key Art Backdrop */}
+      <div className="absolute inset-0 pointer-events-none">
+        {!bgFailed ? (
+          <img
+            src={activeTheme.heroImage}
+            alt={`Оформление ${activeTheme.name}`}
+            referrerPolicy="no-referrer"
+            onError={() => setBgFailed(true)}
+            className="w-full h-full object-cover object-right opacity-95"
+          />
+        ) : (
+          <div
+            className="w-full h-full"
+            style={{
+              background: `radial-gradient(circle at 75% 45%, ${activeTheme.accentHex}33, transparent 52%), radial-gradient(circle at 80% 75%, ${activeTheme.secondaryHex}28, transparent 45%), ${activeTheme.bgHex}`,
+            }}
+          />
+        )}
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(90deg, ${activeTheme.scrimLeft} 0%, ${activeTheme.scrimMid} 44%, ${activeTheme.scrimRight} 100%)`,
+          }}
+        />
+        <div
+          className="absolute inset-0 sm:hidden"
+          style={{
+            background: `linear-gradient(0deg, ${activeTheme.bgHex} 0%, transparent 55%, ${activeTheme.scrimMid} 100%)`,
+          }}
+        />
+      </div>
+
+      {/* Minimal Top Perimeter Wallet & Profile Strip */}
+      <div className="relative z-10 flex items-center justify-between gap-3 px-5 sm:px-10 pt-5 sm:pt-7">
+        {profile ? (
+          <button
+            type="button"
+            onClick={() => onOpenHub('bot')}
+            className="inline-flex items-center gap-3 text-left group focus-visible:outline-2 rounded-xl"
+          >
+            <AvatarWithFrame
+              name={profile.displayName}
+              frameId={profile.equipped.frame}
+              tokenId={profile.equipped.token}
+              color={activeTheme.accentHex}
+              size="sm"
+            />
+            <div>
+              <div className="text-sm font-semibold group-hover:opacity-90 transition-opacity">
+                {profile.displayName}
+              </div>
+              <div className="text-xs theme-muted">
+                Общий бот · Мафия / Крокодил / Дурак
+              </div>
+            </div>
+          </button>
+        ) : (
+          <div className="text-xs theme-muted">Подключение профиля...</div>
+        )}
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenHub('shop', 'theme')}
+            aria-label={`Текущий стиль: ${activeTheme.name}. Открыть выбор стилей в магазине`}
+            className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] btn-theme-surface text-xs font-semibold whitespace-nowrap shrink-0"
+          >
+            <Palette className="w-4 h-4 theme-accent-text" />
+            <span>Стиль: {activeTheme.shortName}</span>
+          </button>
+
+          {profile && (
+            <button
+              type="button"
+              onClick={() => onOpenHub('shop', 'theme')}
+              aria-label={`Баланс ${profile.coins} коинов, открыть магазин`}
+              className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] btn-theme-surface whitespace-nowrap shrink-0"
+            >
+              <Coins className="w-4 h-4 theme-accent-text" />
+              <span className="font-mono-num text-sm font-bold theme-accent-text">
+                {profile.coins.toLocaleString('ru-RU')}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Left-Third Asymmetric Title Lockup, Official Edition Picker & Themed Controls */}
+      <div className="relative z-10 flex-1 flex items-center px-5 sm:px-10 lg:px-16 py-6">
+        <div className="w-full max-w-2xl flex flex-col items-start gap-5">
+          <ThemedMonopolyLogo
+            themeId={activeTheme.id}
+            className="w-full max-w-[360px] sm:max-w-[440px] h-auto"
+          />
+
+          <p className="text-sm sm:text-base theme-muted leading-relaxed max-w-lg">
+            Официальная 3D-доска на 40 клеток с фото городов, объёмными фигурками,
+            6 мирами оформления и общим кошельком Telegram-бота.
+          </p>
+
+          {/* Official Monopoly Edition Selector */}
+          <div className="w-full max-w-lg space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold theme-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <Globe2 className="w-3.5 h-3.5 theme-accent-text" />
+                Официальная версия (40 клеток)
+              </span>
+              <span className="text-[11px]">{activeTheme.eraTag}</span>
+            </div>
+            <div
+              className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 theme-surface"
+              role="radiogroup"
+              aria-label="Выбор версии Монополии"
+            >
+              {EDITION_LIST.map((ed) => {
+                const active = ed.id === selectedEdition;
+                return (
+                  <button
+                    key={ed.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onSelectEdition(ed.id)}
+                    className={`px-2.5 py-2 min-h-[40px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap text-center ${
+                      active
+                        ? 'tab-theme-active'
+                        : 'theme-muted hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    {ed.shortName}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="text-xs theme-muted leading-snug">
+              <span className="font-semibold text-white/95">{currentEdition.name}:</span>{' '}
+              {currentEdition.ruleTwist}
+            </div>
+          </div>
+
+          {/* Core World-Styled Menu Actions */}
+          <div className="w-full sm:w-auto flex flex-col sm:flex-row flex-wrap gap-3 pt-1">
+            <button
+              type="button"
+              data-start="true"
+              onClick={onStartBots}
+              className="btn-theme-primary inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[52px] font-display text-base sm:text-lg font-bold tracking-wide whitespace-nowrap shrink-0"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              Играть с ботами
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenFriends}
+              className="btn-theme-secondary inline-flex items-center justify-center gap-2.5 px-6 py-3.5 min-h-[52px] font-semibold text-sm whitespace-nowrap shrink-0"
+            >
+              <Users className="w-4 h-4 theme-accent-text" />
+              С друзьями
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenHub('shop', 'theme')}
+              className="btn-theme-surface inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[52px] font-semibold text-sm whitespace-nowrap shrink-0"
+            >
+              <ShoppingBag className="w-4 h-4 theme-accent-text" />
+              Магазин и Стили
+            </button>
+          </div>
+
+          {/* Owned Theme Quick Switcher (when player has unlocked 2+ themes) */}
+          {ownedThemes.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="theme-muted mr-1">Ваши стили:</span>
+              {ownedThemes.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => onQuickEquipTheme(t.id)}
+                  className={`px-2.5 py-1 min-h-[32px] rounded-md font-semibold transition-colors whitespace-nowrap ${
+                    t.id === activeTheme.id
+                      ? 'tab-theme-active'
+                      : 'btn-theme-surface theme-muted hover:text-white'
+                  }`}
+                >
+                  {t.shortName}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Clean unboxed secondary links */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm theme-muted">
+            <button
+              type="button"
+              onClick={() => onOpenHub('shop', 'theme')}
+              className="inline-flex items-center gap-1.5 hover:text-white transition-colors py-1"
+            >
+              <Palette className="w-3.5 h-3.5 theme-accent-text" />
+              6 тем оформления
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => onOpenHub('leaderboard')}
+              className="inline-flex items-center gap-1.5 hover:text-white transition-colors py-1"
+            >
+              <Trophy className="w-3.5 h-3.5 theme-accent-text" />
+              Таблица лидеров
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => onOpenHub('quests')}
+              className="hover:text-white transition-colors py-1"
+            >
+              Награды и достижения
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => onOpenHub('season')}
+              className="hover:text-white transition-colors py-1"
+            >
+              Сезон «Зимний Неон»
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Single flat borderless control-hint line */}
+      <div className="relative z-10 px-5 sm:px-10 pb-5 text-xs theme-muted flex items-center justify-between">
+        <span>Enter / Space — Старт · Вращайте 3D-доску мышью или пальцем · Esc — Пауза</span>
+        <span className="hidden sm:inline">
+          Telegram Mini App · 40 клеток · 6 стилей · 8 3D-досок
+        </span>
+      </div>
+    </main>
+  );
+}
