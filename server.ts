@@ -32,6 +32,7 @@ import {
 import { getEdition } from './src/game/catalog.ts';
 import {
   handleBotCommand,
+  pickPublicMiniAppUrl,
   startTelegramBotRunner,
 } from './src/server/telegramBot.ts';
 import type {
@@ -644,12 +645,15 @@ async function startServer() {
       .slice(0, 30);
   };
 
-  // Start built-in Telegram Bot (runs live polling if TELEGRAM_BOT_TOKEN is configured, or local test mode otherwise)
-  const miniAppUrl =
-    process.env.MINI_APP_URL?.trim() ||
-    process.env.RENDER_EXTERNAL_URL?.trim() ||
-    process.env.APP_URL?.trim() ||
-    `http://localhost:${PORT}`;
+  // Start built-in Telegram Bot (uses public HTTPS Mini App URL — skips private Google-auth dev URLs)
+  const miniAppUrl = pickPublicMiniAppUrl(
+    [
+      process.env.MINI_APP_URL,
+      process.env.RENDER_EXTERNAL_URL,
+      process.env.APP_URL,
+    ],
+    PORT
+  );
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, mode: telegramBot.getStatus().mode });

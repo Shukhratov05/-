@@ -57,13 +57,36 @@ export function resolveMiniAppUrl(rawUrl?: string, roomCode?: string): string {
   return base;
 }
 
-export function isTelegramWebAppUrl(url: string): boolean {
+export function isPrivateAiStudioDevUrl(url: string): boolean {
   try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:';
+    const parsed = new URL(url.trim());
+    return /^ais-dev-[a-z0-9.-]+\.run\.app$/i.test(parsed.hostname);
   } catch {
     return false;
   }
+}
+
+export function isTelegramWebAppUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' && !isPrivateAiStudioDevUrl(url);
+  } catch {
+    return false;
+  }
+}
+
+export function pickPublicMiniAppUrl(
+  candidates: Array<string | undefined>,
+  fallbackPort = 3000
+): string {
+  for (const raw of candidates) {
+    const trimmed = raw?.trim();
+    if (!trimmed) continue;
+    if (isTelegramWebAppUrl(trimmed)) {
+      return resolveMiniAppUrl(trimmed);
+    }
+  }
+  return `http://localhost:${fallbackPort}`;
 }
 
 export function handleBotCommand(
@@ -266,9 +289,12 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
   };
 
   const token = options.botToken?.trim();
-  if (!token) {
+  if (!token || !isTelegramWebAppUrl(miniAppUrl)) {
+    const reason = !token
+      ? 'Set TELEGRAM_BOT_TOKEN in Secrets to enable live Telegram polling.'
+      : 'Skipping live Telegram polling in private dev preview so Telegram WebApp never opens a Google email login URL (deploy on Render or set a public HTTPS MINI_APP_URL).';
     console.log(
-      `[Telegram Bot] Running in LOCAL test mode (Mini App URL: ${miniAppUrl}). Set TELEGRAM_BOT_TOKEN in Secrets to enable live Telegram polling.`
+      `[Telegram Bot] Running in LOCAL test mode (Mini App URL: ${miniAppUrl}). ${reason}`
     );
     return {
       getStatus: () => ({ ...status }),

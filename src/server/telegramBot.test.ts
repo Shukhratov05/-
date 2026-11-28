@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   handleBotCommand,
+  isPrivateAiStudioDevUrl,
   isTelegramWebAppUrl,
+  pickPublicMiniAppUrl,
   resolveMiniAppUrl,
   sanitizeRoomCode,
-} from './telegramBot';
-import { createDefaultProfile } from '../game/economyEngine';
+} from './telegramBot.ts';
+import { createDefaultProfile } from '../game/economyEngine.ts';
 
-test('resolveMiniAppUrl preserves https URL, appends safe room deep-link, and rejects unsafe schemes', () => {
+test('resolveMiniAppUrl preserves https URL, appends safe room deep-link, and rejects unsafe or private Google-auth dev URLs', () => {
   assert.equal(
     resolveMiniAppUrl('https://example.com/app/'),
     'https://example.com/app'
@@ -24,6 +26,25 @@ test('resolveMiniAppUrl preserves https URL, appends safe room deep-link, and re
   assert.equal(sanitizeRoomCode('../evil'), null);
   assert.equal(isTelegramWebAppUrl('https://example.com'), true);
   assert.equal(isTelegramWebAppUrl('http://localhost:3000'), false);
+  assert.equal(
+    isPrivateAiStudioDevUrl('https://ais-dev-abc123.asia-northeast1.run.app'),
+    true
+  );
+  assert.equal(
+    isTelegramWebAppUrl('https://ais-dev-abc123.asia-northeast1.run.app'),
+    false
+  );
+  assert.equal(
+    pickPublicMiniAppUrl([
+      'https://ais-dev-abc123.asia-northeast1.run.app',
+      'https://my-monopoly.onrender.com',
+    ]),
+    'https://my-monopoly.onrender.com'
+  );
+  assert.equal(
+    pickPublicMiniAppUrl(['https://ais-dev-abc123.asia-northeast1.run.app'], 3000),
+    'http://localhost:3000'
+  );
 });
 
 test('bot commands /start, /start room_CODE, /profile, /top, and /room return expected Russian replies and Mini App actions', () => {
