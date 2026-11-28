@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: neon-monopoly-telegram-bot
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.18.0
+      - key: NODE_ENV
+        value: production
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: SHARED_BOT_SECRET
+        sync: false
+      - key: MINI_APP_URL
+        sync: false

@@ -4,7 +4,7 @@ import {
   JAIL_TILE_ID,
   getBoardTiles,
   getEdition,
-} from './catalog';
+} from './catalog.ts';
 import type {
   BoardTile,
   EquippedLoadout,
@@ -14,7 +14,7 @@ import type {
   MonopolyEditionId,
   MonopolyGameState,
   RareComboInfo,
-} from './types';
+} from './types.ts';
 
 export const PLAYER_COLORS = ['#00F0FF', '#FF2A85', '#A3E635', '#FACC15'];
 

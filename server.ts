@@ -13,7 +13,7 @@ import {
   createDefaultProfile,
   equipShopItem,
   purchaseShopItem,
-} from './src/game/economyEngine';
+} from './src/game/economyEngine.ts';
 import {
   DEFAULT_BOT_PROFILES,
   buildHouse,
@@ -28,12 +28,12 @@ import {
   rollDiceAndMove,
   toggleMortgage,
   useJailFreeCard,
-} from './src/game/monopolyEngine';
-import { getEdition } from './src/game/catalog';
+} from './src/game/monopolyEngine.ts';
+import { getEdition } from './src/game/catalog.ts';
 import {
   handleBotCommand,
   startTelegramBotRunner,
-} from './src/server/telegramBot';
+} from './src/server/telegramBot.ts';
 import type {
   ChatMessage,
   GameMode,
@@ -42,10 +42,11 @@ import type {
   MultiplayerRoom,
   PlayerProfile,
   SharedBotGameId,
-} from './src/game/types';
+} from './src/game/types.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
-const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_PROD =
+  process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
 const SESSION_SECRET =
   process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
@@ -646,8 +647,13 @@ async function startServer() {
   // Start built-in Telegram Bot (runs live polling if TELEGRAM_BOT_TOKEN is configured, or local test mode otherwise)
   const miniAppUrl =
     process.env.MINI_APP_URL?.trim() ||
+    process.env.RENDER_EXTERNAL_URL?.trim() ||
     process.env.APP_URL?.trim() ||
     `http://localhost:${PORT}`;
+
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true, mode: telegramBot.getStatus().mode });
+  });
 
   const telegramBot = startTelegramBotRunner({
     botToken: process.env.TELEGRAM_BOT_TOKEN,
@@ -997,6 +1003,13 @@ async function startServer() {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Neon Monopoly server running at http://0.0.0.0:${PORT}`);
   });
+
+  const shutdown = () => {
+    telegramBot.stop();
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 startServer();

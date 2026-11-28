@@ -4,14 +4,14 @@ import {
   SEASONAL_EVENT,
   SHARED_BOT_GAMES,
   getShopItemById,
-} from './catalog';
+} from './catalog.ts';
 import type {
   AchievementDef,
   GameMode,
   PlayerProfile,
   SharedBotGameId,
   ShopCategory,
-} from './types';
+} from './types.ts';
 
 export function createDefaultProfile(
   userId: string,

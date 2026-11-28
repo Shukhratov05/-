@@ -8,7 +8,7 @@ import type {
   EventCard,
   MonopolyEditionId,
   ShopItem,
-} from './types';
+} from './types.ts';
 
 export const STARTING_MONEY = 15000;
 export const GO_SALARY = 2000;

@@ -1,6 +1,6 @@
-import type { LeaderboardEntry, PlayerProfile } from '../game/types';
-import { getShopItemById } from '../game/catalog';
-import { getUiTheme } from '../game/themes';
+import type { LeaderboardEntry, PlayerProfile } from '../game/types.ts';
+import { getShopItemById } from '../game/catalog.ts';
+import { getUiTheme } from '../game/themes.ts';
 
 export interface BotReplyButton {
   label: string;
