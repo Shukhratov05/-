@@ -48,10 +48,9 @@ import { soundFX } from '../utils/sound';
 import {
   AvatarWithFrame,
   ChatEmojiSticker,
-  NeonDiceFace,
   getArenaBackgroundClass,
 } from './IconsAndSprites';
-import { ShopToken3DPreview } from './ShopToken3DPreview';
+import { ShopDice3DPreview, ShopToken3DPreview } from './ShopToken3DPreview';
 
 export type HubTab = 'shop' | 'leaderboard' | 'quests' | 'season' | 'bot';
 
@@ -72,7 +71,15 @@ const RARITY_LABELS: Record<ShopItem['rarity'], { label: string; color: string }
   seasonal: { label: 'Сезонный лимит', color: 'text-cyan-300' },
 };
 
-function ShopItemPreview({ item, userName }: { item: ShopItem; userName: string }) {
+function ShopItemPreview({
+  item,
+  userName,
+  avatarUrl,
+}: {
+  item: ShopItem;
+  userName: string;
+  avatarUrl?: string;
+}) {
   const [imgErr, setImgErr] = useState(false);
 
   useEffect(() => {
@@ -175,23 +182,34 @@ function ShopItemPreview({ item, userName }: { item: ShopItem; userName: string 
 
   if (item.category === 'dice') {
     return (
-      <div className="w-full h-24 rounded-xl bg-[#080C17] border border-slate-800 flex items-center justify-center gap-3">
-        <NeonDiceFace value={6} diceSkinId={item.id} size={46} />
-        <NeonDiceFace value={6} diceSkinId={item.id} size={46} />
-      </div>
+      <ShopDice3DPreview
+        diceSkinId={item.id}
+        accentHex={item.accentHex}
+        secondaryHex={item.secondaryHex}
+        name={item.name}
+      />
     );
   }
 
   if (item.category === 'frame') {
     return (
-      <div className="w-full h-24 rounded-xl bg-[#080C17] border border-slate-800 flex items-center justify-center">
+      <div
+        className="w-full h-28 rounded-xl border border-slate-800 relative overflow-hidden flex items-center justify-center"
+        style={{
+          background: `radial-gradient(circle at 50% 48%, ${item.accentHex}2A 0%, ${item.secondaryHex}14 48%, #070B14 90%)`,
+        }}
+      >
         <AvatarWithFrame
           name={userName}
+          avatarUrl={avatarUrl}
           frameId={item.id}
           tokenId="token_crystal"
           color={item.accentHex}
-          size="lg"
+          size="xl"
         />
+        <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-slate-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
+          Рамка
+        </span>
       </div>
     );
   }
@@ -199,17 +217,36 @@ function ShopItemPreview({ item, userName }: { item: ShopItem; userName: string 
   if (item.category === 'background') {
     return (
       <div
-        className="w-full h-24 rounded-xl border border-slate-800 flex items-end p-3"
+        className="w-full h-28 rounded-xl border border-white/15 relative overflow-hidden flex items-end justify-between p-2.5"
         style={getArenaBackgroundClass(item.id)}
       >
-        <span className="text-xs font-medium text-slate-200">{item.name}</span>
+        <div
+          className="absolute inset-x-0 bottom-0 h-10 pointer-events-none"
+          style={{
+            background: 'linear-gradient(to top, rgba(4,6,14,0.82), transparent)',
+          }}
+        />
+        <span className="relative z-10 text-xs font-semibold text-white drop-shadow">
+          {item.name}
+        </span>
+        <span className="relative z-10 text-[10px] font-bold text-cyan-200 bg-black/70 border border-white/15 px-1.5 py-0.5 rounded">
+          3D Сцена + Арена
+        </span>
       </div>
     );
   }
 
   return (
-    <div className="w-full h-24 rounded-xl bg-[#080C17] border border-slate-800 flex items-center justify-center">
-      <ChatEmojiSticker emojiId={item.id} size={62} />
+    <div
+      className="w-full h-28 rounded-xl border border-slate-800 relative overflow-hidden flex items-center justify-center"
+      style={{
+        background: `radial-gradient(circle at 50% 45%, ${item.accentHex}26 0%, #070B14 82%)`,
+      }}
+    >
+      <ChatEmojiSticker emojiId={item.id} size={76} />
+      <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-slate-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
+        Стикер чата
+      </span>
     </div>
   );
 }
@@ -435,6 +472,7 @@ export function HubOverlay({
           <div className="flex items-center gap-3 min-w-0">
             <AvatarWithFrame
               name={profile.displayName}
+              avatarUrl={profile.avatarUrl}
               frameId={profile.equipped.frame}
               tokenId={profile.equipped.token}
               size="sm"
@@ -560,13 +598,18 @@ export function HubOverlay({
                   return (
                     <div
                       key={item.id}
+                      data-item-id={item.id}
                       className="theme-surface-elev p-4 flex flex-col justify-between gap-3.5 transition-colors"
                       style={{
                         borderColor: equipped ? 'var(--t-accent)' : undefined,
                       }}
                     >
                       <div className="space-y-3">
-                        <ShopItemPreview item={item} userName={profile.displayName} />
+                        <ShopItemPreview
+                          item={item}
+                          userName={profile.displayName}
+                          avatarUrl={profile.avatarUrl}
+                        />
                         <div>
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="font-display text-base font-bold">
@@ -695,6 +738,7 @@ export function HubOverlay({
                             </span>
                             <AvatarWithFrame
                               name={entry.displayName}
+                              avatarUrl={entry.avatarUrl}
                               frameId={entry.frameId}
                               tokenId={entry.tokenId}
                               size="sm"

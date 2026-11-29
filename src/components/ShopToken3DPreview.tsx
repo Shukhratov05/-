@@ -1,16 +1,37 @@
 import React, { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { build3DToken } from '../game/threeBoardBuilder';
-import { TokenSprite } from './IconsAndSprites';
+import { build3DToken, disposeObject3D } from '../game/threeBoardBuilder';
+import {
+  build3DDie,
+  getDiceStyleSpec,
+  getDieQuaternionForValue,
+} from '../game/threeDiceBuilder';
+
+type SnapshotJob =
+  | {
+      kind: 'token';
+      key: string;
+      tokenId: string;
+      accentHex: string;
+      resolve: (url: string | null) => void;
+    }
+  | {
+      kind: 'dice_pair';
+      key: string;
+      diceSkinId: string;
+      resolve: (url: string | null) => void;
+    }
+  | {
+      kind: 'dice_single';
+      key: string;
+      diceSkinId: string;
+      value: number;
+      resolve: (url: string | null) => void;
+    };
 
 const snapshotCache = new Map<string, string>();
-let pendingQueue: Array<{
-  key: string;
-  tokenId: string;
-  accentHex: string;
-  resolve: (url: string | null) => void;
-}> = [];
+let pendingQueue: SnapshotJob[] = [];
 let flushScheduled = false;
 
 function flushSnapshots() {
@@ -23,19 +44,17 @@ function flushSnapshots() {
   let envTarget: THREE.WebGLRenderTarget | null = null;
 
   try {
-    const width = 360;
-    const height = 220;
     renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
       preserveDrawingBuffer: true,
       powerPreference: 'default',
     });
-    renderer.setSize(width, height, false);
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.12;
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
@@ -44,30 +63,29 @@ function flushSnapshots() {
     const scene = new THREE.Scene();
     scene.environment = envTarget.texture;
 
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 0.9);
+    const hemi = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 1.0);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFF7ED', 1.65);
-    keyLight.position.set(2.4, 3.6, 2.8);
+    const keyLight = new THREE.DirectionalLight('#FFF7ED', 1.85);
+    keyLight.position.set(2.6, 4.0, 2.9);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#38BDF8', 0.9);
-    rimLight.position.set(-2.5, 2.0, -2.2);
+    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.05);
+    rimLight.position.set(-2.6, 2.2, -2.4);
     scene.add(rimLight);
 
-    // Subtle dark reflective studio showcase disc under the figurine
-    const stageMat = new THREE.MeshStandardMaterial({
+    // Subtle reflective studio showcase disc (shown for tokens & dice pair, hidden for single HUD die)
+    const stageMat = new THREE.MeshPhysicalMaterial({
       color: '#0D1528',
-      roughness: 0.55,
-      metalness: 0.35,
+      roughness: 0.48,
+      metalness: 0.42,
+      clearcoat: 0.5,
     });
-    const stage = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.05, 32), stageMat);
+    const stage = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.05, 36), stageMat);
     stage.position.y = -0.025;
     scene.add(stage);
 
-    const camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 20);
-    camera.position.set(0.82, 0.68, 1.06);
-    camera.lookAt(0, 0.27, 0);
+    const camera = new THREE.PerspectiveCamera(32, 360 / 220, 0.1, 20);
 
     for (const job of batch) {
       const cached = snapshotCache.get(job.key);
@@ -76,27 +94,82 @@ function flushSnapshots() {
         continue;
       }
 
-      const tokenGroup = build3DToken(job.tokenId, job.accentHex);
-      tokenGroup.rotation.y = 0.42;
-      scene.add(tokenGroup);
+      if (job.kind === 'token') {
+        const w = 360;
+        const h = 220;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.fov = 33;
+        camera.position.set(0.92, 0.78, 1.18);
+        camera.lookAt(0, 0.31, 0);
+        camera.updateProjectionMatrix();
+        stage.visible = true;
+        stage.scale.set(0.92, 1, 0.92);
 
-      renderer.render(scene, camera);
-      const dataUrl = renderer.domElement.toDataURL('image/png');
-      snapshotCache.set(job.key, dataUrl);
+        const tokenGroup = build3DToken(job.tokenId, job.accentHex);
+        tokenGroup.rotation.y = 0.45;
+        scene.add(tokenGroup);
 
-      scene.remove(tokenGroup);
-      tokenGroup.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.geometry?.dispose();
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of mats) {
-            if (m && 'map' in m && m.map) (m.map as THREE.Texture).dispose();
-            m?.dispose();
-          }
-        }
-      });
+        renderer.render(scene, camera);
+        const dataUrl = renderer.domElement.toDataURL('image/png');
+        snapshotCache.set(job.key, dataUrl);
 
-      job.resolve(dataUrl);
+        scene.remove(tokenGroup);
+        disposeObject3D(tokenGroup);
+        job.resolve(dataUrl);
+      } else if (job.kind === 'dice_pair') {
+        const w = 360;
+        const h = 220;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.fov = 30;
+        camera.position.set(0.0, 1.65, 2.45);
+        camera.lookAt(0, 0.32, 0);
+        camera.updateProjectionMatrix();
+        stage.visible = true;
+        stage.scale.set(1.38, 1, 1.12);
+
+        const pairGroup = new THREE.Group();
+        const d1 = build3DDie(job.diceSkinId, 0.64, maxAniso);
+        d1.position.set(-0.46, 0.34, 0.12);
+        d1.quaternion.copy(getDieQuaternionForValue(6, 0.56));
+        pairGroup.add(d1);
+
+        const d2 = build3DDie(job.diceSkinId, 0.64, maxAniso);
+        d2.position.set(0.46, 0.34, -0.08);
+        d2.quaternion.copy(getDieQuaternionForValue(5, -0.44));
+        pairGroup.add(d2);
+
+        scene.add(pairGroup);
+        renderer.render(scene, camera);
+        const dataUrl = renderer.domElement.toDataURL('image/png');
+        snapshotCache.set(job.key, dataUrl);
+
+        scene.remove(pairGroup);
+        job.resolve(dataUrl);
+      } else {
+        // dice_single: crisp isometric-top 3D die showing rolled value clearly on top + 2 beveled side faces
+        const w = 148;
+        const h = 148;
+        renderer.setSize(w, h, false);
+        camera.aspect = 1;
+        camera.fov = 29;
+        camera.position.set(0.76, 2.28, 1.08);
+        camera.lookAt(0, 0, 0);
+        camera.updateProjectionMatrix();
+        stage.visible = false;
+
+        const die = build3DDie(job.diceSkinId, 0.98, maxAniso);
+        die.quaternion.copy(getDieQuaternionForValue(job.value, 0.24));
+        scene.add(die);
+
+        renderer.render(scene, camera);
+        const dataUrl = renderer.domElement.toDataURL('image/png');
+        snapshotCache.set(job.key, dataUrl);
+
+        scene.remove(die);
+        job.resolve(dataUrl);
+      }
     }
 
     stage.geometry.dispose();
@@ -114,13 +187,12 @@ function flushSnapshots() {
   }
 }
 
-function requestToken3DSnapshot(tokenId: string, accentHex: string): Promise<string | null> {
-  const key = `${tokenId}_${accentHex}`;
-  const cached = snapshotCache.get(key);
+function enqueueSnapshot(job: SnapshotJob): Promise<string | null> {
+  const cached = snapshotCache.get(job.key);
   if (cached) return Promise.resolve(cached);
 
   return new Promise((resolve) => {
-    pendingQueue.push({ key, tokenId, accentHex, resolve });
+    pendingQueue.push({ ...job, resolve } as SnapshotJob);
     if (!flushScheduled) {
       flushScheduled = true;
       queueMicrotask(flushSnapshots);
@@ -134,7 +206,7 @@ export const ShopToken3DPreview: React.FC<{
   secondaryHex: string;
   name: string;
 }> = ({ tokenId, accentHex, secondaryHex, name }) => {
-  const cacheKey = `${tokenId}_${accentHex}`;
+  const cacheKey = `token_${tokenId}_${accentHex}`;
   const [src, setSrc] = useState<string | null>(() => snapshotCache.get(cacheKey) ?? null);
 
   useEffect(() => {
@@ -143,7 +215,13 @@ export const ShopToken3DPreview: React.FC<{
       setSrc(snapshotCache.get(cacheKey)!);
       return;
     }
-    requestToken3DSnapshot(tokenId, accentHex).then((url) => {
+    enqueueSnapshot({
+      kind: 'token',
+      key: cacheKey,
+      tokenId,
+      accentHex,
+      resolve: () => {},
+    }).then((url) => {
       if (active && url) setSrc(url);
     });
     return () => {
@@ -155,7 +233,7 @@ export const ShopToken3DPreview: React.FC<{
     <div
       className="w-full h-28 rounded-xl border border-slate-800 relative overflow-hidden flex items-center justify-center"
       style={{
-        background: `radial-gradient(circle at 50% 42%, ${accentHex}30 0%, ${secondaryHex}18 45%, #070C18 88%)`,
+        background: `radial-gradient(circle at 50% 42%, ${accentHex}34 0%, ${secondaryHex}1a 48%, #070C18 90%)`,
       }}
     >
       {src ? (
@@ -165,11 +243,135 @@ export const ShopToken3DPreview: React.FC<{
           className="w-full h-full object-contain select-none pointer-events-none"
         />
       ) : (
-        <TokenSprite tokenId={tokenId} color={accentHex} size={60} />
+        <div
+          className="w-12 h-12 rounded-full border-2 animate-pulse"
+          style={{ borderColor: accentHex, backgroundColor: `${accentHex}22` }}
+        />
       )}
       <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-cyan-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
         3D Фигурка
       </span>
+    </div>
+  );
+};
+
+export const ShopDice3DPreview: React.FC<{
+  diceSkinId: string;
+  accentHex: string;
+  secondaryHex: string;
+  name: string;
+}> = ({ diceSkinId, accentHex, secondaryHex, name }) => {
+  const cacheKey = `dice_pair_${diceSkinId}`;
+  const [src, setSrc] = useState<string | null>(() => snapshotCache.get(cacheKey) ?? null);
+
+  useEffect(() => {
+    let active = true;
+    if (snapshotCache.has(cacheKey)) {
+      setSrc(snapshotCache.get(cacheKey)!);
+      return;
+    }
+    enqueueSnapshot({
+      kind: 'dice_pair',
+      key: cacheKey,
+      diceSkinId,
+      resolve: () => {},
+    }).then((url) => {
+      if (active && url) setSrc(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, diceSkinId]);
+
+  return (
+    <div
+      className="w-full h-28 rounded-xl border border-slate-800 relative overflow-hidden flex items-center justify-center"
+      style={{
+        background: `radial-gradient(circle at 50% 40%, ${accentHex}30 0%, ${secondaryHex}1c 50%, #070C18 92%)`,
+      }}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={`3D кубики ${name}`}
+          className="w-full h-full object-contain select-none pointer-events-none scale-105"
+        />
+      ) : (
+        <div
+          className="w-10 h-10 rounded-lg border-2 animate-pulse"
+          style={{ borderColor: accentHex, backgroundColor: `${accentHex}20` }}
+        />
+      )}
+      <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-amber-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
+        3D Гравировка
+      </span>
+    </div>
+  );
+};
+
+export const Dice3DView: React.FC<{
+  value: number;
+  diceSkinId?: string;
+  rolling?: boolean;
+  size?: number;
+}> = ({ value, diceSkinId = 'dice_plasma', rolling = false, size = 56 }) => {
+  const safeVal = Math.max(1, Math.min(6, Math.round(value || 1)));
+  const spec = getDiceStyleSpec(diceSkinId);
+  const cacheKey = `dice_single_${spec.id}_${safeVal}`;
+  const [src, setSrc] = useState<string | null>(() => snapshotCache.get(cacheKey) ?? null);
+
+  useEffect(() => {
+    let active = true;
+    if (snapshotCache.has(cacheKey)) {
+      setSrc(snapshotCache.get(cacheKey)!);
+      return;
+    }
+    enqueueSnapshot({
+      kind: 'dice_single',
+      key: cacheKey,
+      diceSkinId: spec.id,
+      value: safeVal,
+      resolve: () => {},
+    }).then((url) => {
+      if (active && url) setSrc(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, spec.id, safeVal]);
+
+  return (
+    <div
+      className={`inline-flex items-center justify-center rounded-xl transition-transform duration-150 select-none ${
+        rolling ? 'animate-dice-tumble' : ''
+      }`}
+      style={{
+        width: size,
+        height: size,
+        filter: `drop-shadow(0 4px 10px ${spec.pipGlowHex}66)`,
+      }}
+      aria-label={`Кубик ${safeVal}`}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={`Кубик ${safeVal}`}
+          width={size}
+          height={size}
+          className="w-full h-full object-contain pointer-events-none select-none scale-110"
+        />
+      ) : (
+        <div
+          className="w-4/5 h-4/5 rounded-lg border-2 flex items-center justify-center font-black text-sm"
+          style={{
+            backgroundColor: spec.baseHex,
+            borderColor: spec.frameHex,
+            color: spec.pipHex,
+          }}
+        >
+          {safeVal}
+        </div>
+      )}
     </div>
   );
 };

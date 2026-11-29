@@ -10,6 +10,7 @@ interface TelegramWebApp {
       first_name?: string;
       last_name?: string;
       username?: string;
+      photo_url?: string;
     };
     start_param?: string;
   };
@@ -56,6 +57,7 @@ export function getTelegramAuthSeed() {
       ? [user.first_name, user.last_name].filter(Boolean).join(' ')
       : undefined,
     username: user?.username,
+    avatarUrl: user?.photo_url,
     isTelegramEnv: Boolean(tg?.initData || user),
     startRoomCode: tg?.initDataUnsafe?.start_param || null,
   };

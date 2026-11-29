@@ -311,6 +311,7 @@ export function FriendsLobbyModal({
                         <div className="flex items-center gap-3 min-w-0">
                           <AvatarWithFrame
                             name={member.displayName}
+                            avatarUrl={member.avatarUrl}
                             frameId={member.equipped.frame}
                             tokenId={member.equipped.token}
                             size="sm"

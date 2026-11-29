@@ -46,6 +46,7 @@ export function TitleScreen({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {
+        if (document.querySelector('[role="dialog"]')) return;
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
         e.preventDefault();
@@ -103,6 +104,7 @@ export function TitleScreen({
           >
             <AvatarWithFrame
               name={profile.displayName}
+              avatarUrl={profile.avatarUrl}
               frameId={profile.equipped.frame}
               tokenId={profile.equipped.token}
               color={activeTheme.accentHex}

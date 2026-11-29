@@ -69,6 +69,15 @@ export default function App() {
 
   const reportedMatchIds = useRef<Set<string>>(new Set());
   const lastComboTimestampRef = useRef<number>(0);
+  const rollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearRollTimer = useCallback(() => {
+    if (rollTimerRef.current) {
+      clearTimeout(rollTimerRef.current);
+      rollTimerRef.current = null;
+    }
+    setRollingAnim(false);
+  }, []);
 
   // Active game state is either the live multiplayer room or solo bot game
   const activeGameState =
@@ -140,12 +149,14 @@ export default function App() {
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
+      clearRollTimer();
       setActiveRoom(null);
       const initial = createInitialGameState(
         [
           {
             id: p.userId,
             name: p.displayName,
+            avatarUrl: p.avatarUrl,
             isBot: false,
             equipped: p.equipped,
           },
@@ -189,12 +200,17 @@ export default function App() {
         ...prev,
         players: prev.players.map((pl) =>
           pl.id === profile.userId
-            ? { ...pl, name: profile.displayName, equipped: { ...profile.equipped } }
+            ? {
+                ...pl,
+                name: profile.displayName,
+                avatarUrl: profile.avatarUrl,
+                equipped: { ...profile.equipped },
+              }
             : pl
         ),
       };
     });
-  }, [profile?.equipped, profile?.displayName]);
+  }, [profile?.equipped, profile?.displayName, profile?.avatarUrl]);
 
   // Connect WebSocket for real multiplayer rooms
   const connectWebSocket = useCallback(() => {
@@ -263,6 +279,7 @@ export default function App() {
           seed.displayName || 'Неон Игрок',
           seed.username || 'neon_player'
         );
+        if (seed.avatarUrl) fallback.avatarUrl = seed.avatarUrl;
         setProfile(fallback);
         if (autostart) {
           startSoloBotMatch(fallback);
@@ -270,6 +287,10 @@ export default function App() {
       });
 
     return () => {
+      if (rollTimerRef.current) {
+        clearTimeout(rollTimerRef.current);
+        rollTimerRef.current = null;
+      }
       wsRef.current?.close();
     };
   }, []);
@@ -374,10 +395,12 @@ export default function App() {
 
   const handleRoll = () => {
     if (rollingAnim) return;
+    clearRollTimer();
     setRollingAnim(true);
     soundFX.diceRoll();
     hapticImpact('medium');
-    setTimeout(() => {
+    rollTimerRef.current = setTimeout(() => {
+      rollTimerRef.current = null;
       dispatchAction('roll');
       soundFX.tokenHop(1);
       setRollingAnim(false);
@@ -562,13 +585,20 @@ export default function App() {
       {/* Pause Modal */}
       <PauseModal
         open={shellState === 'paused'}
+        canFinishEarly={!activeRoom || activeRoom.hostId === profile?.userId}
+        canRestart={!activeRoom}
         onResume={() => setShellState('playing')}
         onFinishEarly={() => {
+          clearRollTimer();
           dispatchAction('finish_early');
-          setShellState('gameover');
+          setShellState('playing');
         }}
         onRestart={() => startSoloBotMatch()}
         onExitToTitle={() => {
+          clearRollTimer();
+          if (activeRoom) {
+            sendWs({ type: 'room:leave' });
+          }
           setActiveRoom(null);
           setSoloGame(null);
           setShellState('title');
@@ -582,6 +612,10 @@ export default function App() {
         localPlayerId={profile?.userId || ''}
         onPlayAgain={() => startSoloBotMatch()}
         onExitToTitle={() => {
+          clearRollTimer();
+          if (activeRoom) {
+            sendWs({ type: 'room:leave' });
+          }
           setActiveRoom(null);
           setSoloGame(null);
           setShellState('title');

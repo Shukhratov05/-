@@ -23,6 +23,7 @@ import {
   getShopItemById,
 } from '../game/catalog';
 import { calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
+import { getUiTheme } from '../game/themes';
 import type { BoardTile, MonopolyGameState } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
 import { TokenSprite } from './IconsAndSprites';
@@ -59,7 +60,9 @@ function getTileAccent(tile: BoardTile): string {
 export function MonopolyBoard({
   gameState,
   boardSkinId,
+  backgroundSkinId,
   uiThemeId,
+  rollingAnim,
   viewMode,
   onChangeViewMode,
   onSelectTile,
@@ -67,13 +70,16 @@ export function MonopolyBoard({
 }: {
   gameState: MonopolyGameState;
   boardSkinId: string;
+  backgroundSkinId?: string;
   uiThemeId?: string;
+  rollingAnim?: boolean;
   viewMode: BoardViewMode;
   onChangeViewMode: (m: BoardViewMode) => void;
   onSelectTile: (tileId: number) => void;
   selectedTileId: number | null;
 }) {
   const skinItem = getShopItemById(boardSkinId);
+  const uiTheme = getUiTheme(uiThemeId);
   const edition = getEdition(gameState.editionId);
   const tiles = getBoardTiles(gameState.editionId);
   const cur = gameState.currencySymbol || edition.currencySymbol;
@@ -326,7 +332,9 @@ export function MonopolyBoard({
           <MonopolyBoard3D
             gameState={gameState}
             boardSkinId={boardSkinId}
+            backgroundSkinId={backgroundSkinId}
             uiThemeId={uiThemeId}
+            rollingAnim={rollingAnim}
             selectedTileId={selectedTileId}
             onSelectTile={onSelectTile}
           />
@@ -335,222 +343,252 @@ export function MonopolyBoard({
 
       {/* MODE 1: INTERACTIVE 2D PHOTO MAP WITH ZOOM & PAN (OFFICIAL 11x11 40-TILE BOARD) */}
       {viewMode === 'map' && (
-        <div
-          className="relative w-full max-w-[min(100%,76vh)] aspect-square mx-auto rounded-2xl overflow-hidden bg-[#060912] border select-none touch-none"
-          style={{
-            borderColor: theme.border,
-            boxShadow: `0 0 36px ${theme.centerGlow}`,
-          }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          onWheel={handleWheel}
-          data-testid="monopoly-board-map"
-        >
+        <div className="w-full overflow-x-auto pb-1">
           <div
-            className="w-full h-full grid gap-[1.5px] p-[2px] transition-transform duration-200 ease-out"
+            className="relative w-full min-w-[660px] sm:min-w-0 max-w-[min(100%,86vh)] aspect-square mx-auto rounded-2xl overflow-hidden bg-[#060912] border select-none touch-none"
             style={{
-              gridTemplateColumns: 'repeat(11, minmax(0, 1fr))',
-              gridTemplateRows: 'repeat(11, minmax(0, 1fr))',
-              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-              transformOrigin: 'center center',
+              borderColor: theme.border,
+              boxShadow: `0 0 36px ${theme.centerGlow}`,
             }}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            onWheel={handleWheel}
+            data-testid="monopoly-board-map"
           >
-            {/* Center Medallion spanning rows 2..10, cols 2..10 */}
             <div
-              className="relative rounded-xl overflow-hidden flex flex-col items-center justify-center p-3 text-center border border-slate-800/80"
+              className="w-full h-full grid gap-[2px] p-[3px] transition-transform duration-200 ease-out"
               style={{
-                gridColumn: '2 / 11',
-                gridRow: '2 / 11',
-                background: skinItem?.board3D?.innerHex || '#080C17',
+                gridTemplateColumns: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
+                gridTemplateRows: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+                transformOrigin: 'center center',
               }}
             >
-              {theme.centerImage && !imgError ? (
-                <>
-                  <img
-                    src={theme.centerImage}
-                    alt={theme.title}
-                    referrerPolicy="no-referrer"
-                    onError={() => setImgError(true)}
-                    className="absolute inset-0 w-full h-full object-cover opacity-50"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#07090F]/90 via-[#07090F]/55 to-[#07090F]/70" />
-                </>
-              ) : (
-                <div
-                  className="absolute inset-0"
-                  style={{
-                    background: `radial-gradient(circle at center, ${
-                      skinItem?.accentHex || '#00F0FF'
-                    }26 0%, rgba(7,9,15,0.94) 70%)`,
-                  }}
-                />
-              )}
-
-              <div className="relative z-10 flex flex-col items-center gap-1.5 max-w-[88%]">
-                <div className="text-[10px] sm:text-xs font-medium tracking-wider text-cyan-300/90">
-                  {edition.name} · {theme.title} · Ход {gameState.turnNumber}
-                </div>
-                <div className="font-display text-sm sm:text-xl font-bold text-white tracking-tight leading-tight">
-                  НЕОН МОНОПОЛИЯ
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2.5 text-[11px] sm:text-xs text-slate-300">
-                  <span className="whitespace-nowrap">
-                    Бонус-зона:{' '}
-                    <strong className="font-mono-num text-lime-300">
-                      {gameState.parkingPool} {cur}
-                    </strong>
-                  </span>
-                  <span aria-hidden="true" className="hidden sm:inline">·</span>
-                  <span className="whitespace-nowrap text-slate-400">
-                    {gameState.mode === 'friends' ? 'Рейтинг друзей' : 'Матч с ботами'}
-                  </span>
-                </div>
-
-                {gameState.lastCard ? (
-                  <div className="mt-1 px-3 py-2 rounded-xl bg-[#0D1426]/95 border border-pink-500/45 max-w-xs">
-                    <div className="text-[11px] font-semibold text-pink-300">
-                      {gameState.lastCard.deck === 'chance' ? 'Шанс' : 'Казна'} ·{' '}
-                      {gameState.lastCard.title}
-                    </div>
-                    <div className="text-[11px] text-slate-200 mt-0.5 leading-snug">
-                      {gameState.lastCard.description}
-                    </div>
-                  </div>
-                ) : gameState.logs[0] ? (
-                  <div className="mt-1 px-3 py-1.5 rounded-lg bg-[#0D1426]/85 border border-slate-700/70 max-w-xs text-[11px] sm:text-xs text-slate-200 leading-snug line-clamp-2">
-                    {gameState.logs[0].text}
-                  </div>
-                ) : null}
-              </div>
-            </div>
-
-            {/* 28 Perimeter Tiles with City Photos */}
-            {tiles.map((tile) => {
-              const own = gameState.ownership[tile.id];
-              const owner = own
-                ? gameState.players.find((p) => p.id === own.ownerId)
-                : null;
-              const occupants = playersByTile.get(tile.id) || [];
-              const accent = getTileAccent(tile);
-              const isSelected = selectedTileId === tile.id;
-              const isPending = gameState.pendingTileId === tile.id;
-              const isActiveHere = activePlayer?.position === tile.id;
-              const isMonopoly =
-                own && hasFullMonopoly(gameState, own.ownerId, tile);
-
-              return (
-                <button
-                  key={tile.id}
-                  type="button"
-                  onClick={() => onSelectTile(tile.id)}
-                  aria-label={`${tile.name}${tile.price ? `, цена ${tile.price}` : ''}`}
-                  style={{
-                    gridRow: tile.gridRow + 1,
-                    gridColumn: tile.gridCol + 1,
-                    backgroundColor: theme.tileBg,
-                    borderColor:
-                      isSelected || isPending
-                        ? '#00F0FF'
-                        : owner
-                        ? owner.color
-                        : 'rgba(51, 65, 85, 0.7)',
-                    boxShadow: isActiveHere
-                      ? `inset 0 0 14px ${activePlayer.color}55`
-                      : isMonopoly && owner
-                      ? `inset 0 0 10px ${owner.color}33`
-                      : undefined,
-                  }}
-                  className={`relative flex flex-col justify-between p-1 sm:p-1.5 rounded-md border text-left overflow-hidden transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-                    own?.mortgaged ? 'opacity-55' : ''
-                  }`}
-                >
-                  {/* City Landmark Photo Background */}
-                  {tile.photo && (
-                    <CityPhotoTile
-                      photo={tile.photo}
-                      className="absolute inset-0 pointer-events-none"
-                    >
-                      <div className="absolute inset-0 bg-gradient-to-b from-[#070B14]/45 via-[#070B14]/35 to-[#070B14]/92" />
-                    </CityPhotoTile>
-                  )}
-
-                  {/* District color bar */}
+              {/* Center Medallion spanning rows 2..10, cols 2..10 */}
+              <div
+                className="relative rounded-xl overflow-hidden flex flex-col items-center justify-center p-3 text-center border border-slate-800/80"
+                style={{
+                  gridColumn: '2 / 11',
+                  gridRow: '2 / 11',
+                  background: skinItem?.board3D?.innerHex || '#080C17',
+                }}
+              >
+                {theme.centerImage && !imgError ? (
+                  <>
+                    <img
+                      src={theme.centerImage}
+                      alt={theme.title}
+                      referrerPolicy="no-referrer"
+                      onError={() => setImgError(true)}
+                      className="absolute inset-0 w-full h-full object-cover opacity-50"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#07090F]/90 via-[#07090F]/55 to-[#07090F]/70" />
+                  </>
+                ) : (
                   <div
-                    className="relative z-10 w-full h-1.5 sm:h-2 rounded-xs shrink-0 flex items-center justify-end gap-0.5 px-0.5"
-                    style={{ backgroundColor: accent }}
-                  >
-                    {own && own.houses > 0 && own.houses < 5 && (
-                      <span className="text-[8px] leading-none font-bold text-slate-950 font-mono-num">
-                        {own.houses}д
-                      </span>
-                    )}
-                    {own && own.houses === 5 && (
-                      <span className="text-[8px] leading-none font-bold text-slate-950">
-                        ОТЕЛЬ
-                      </span>
-                    )}
+                    className="absolute inset-0"
+                    style={{
+                      background: `radial-gradient(circle at center, ${
+                        skinItem?.accentHex || '#00F0FF'
+                      }26 0%, rgba(7,9,15,0.94) 70%)`,
+                    }}
+                  />
+                )}
+
+                <div className="relative z-10 flex flex-col items-center gap-1.5 max-w-[88%]">
+                  <div className="text-[10px] sm:text-xs font-medium tracking-wider text-cyan-300/90">
+                    {edition.name} · {theme.title} · Ход {gameState.turnNumber}
+                  </div>
+                  <div className="font-display text-sm sm:text-xl font-bold text-white tracking-tight leading-tight">
+                    {uiTheme.logoOverline} {uiTheme.logoTitle}
                   </div>
 
-                  {/* Tile Name & Price */}
-                  <div className="relative z-10 flex flex-col items-center justify-center text-center leading-tight pt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                    <span className="text-[6.5px] sm:text-[8.5px] font-bold text-white line-clamp-1 break-all sm:break-normal">
-                      {tile.shortName}
+                  <div className="flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2.5 text-[11px] sm:text-xs text-slate-300">
+                    <span className="whitespace-nowrap">
+                      Бонус-зона:{' '}
+                      <strong className="font-mono-num text-lime-300">
+                        {gameState.parkingPool} {cur}
+                      </strong>
                     </span>
-                    {tile.price > 0 && occupants.length === 0 && (
-                      <span className="font-mono-num text-[6px] sm:text-[8px] text-cyan-200 font-semibold">
-                        {own
-                          ? `${calculateRent(gameState, tile.id, 7)}${cur}`
-                          : `${tile.price}${cur}`}
-                      </span>
-                    )}
-                    {tile.kind === 'tax' && occupants.length === 0 && (
-                      <span className="font-mono-num text-[7px] sm:text-[9px] text-rose-300">
-                        -{tile.taxAmount}
-                      </span>
-                    )}
+                    <span aria-hidden="true" className="hidden sm:inline">·</span>
+                    <span className="whitespace-nowrap text-slate-400">
+                      {gameState.mode === 'friends' ? 'Рейтинг друзей' : 'Матч с ботами'}
+                    </span>
                   </div>
 
-                  {/* Player Tokens */}
-                  {occupants.length > 0 && (
-                    <div className="relative z-10 flex items-center justify-center -space-x-1 sm:space-x-0.5 pointer-events-none my-auto">
-                      {occupants.map((occ) => (
-                        <div
-                          key={occ.id}
-                          className={
-                            occ.id === activePlayer?.id ? 'animate-token-hop' : ''
-                          }
-                        >
-                          <TokenSprite
-                            tokenId={occ.equipped.token}
-                            color={occ.color}
-                            size={
-                              occupants.length > 2
-                                ? 15
-                                : occupants.length > 1
-                                ? 18
-                                : 22
-                            }
-                          />
-                        </div>
-                      ))}
+                  {gameState.lastCard ? (
+                    <div className="mt-1 px-3 py-2 rounded-xl bg-[#0D1426]/95 border border-pink-500/45 max-w-xs">
+                      <div className="text-[11px] font-semibold text-pink-300">
+                        {gameState.lastCard.deck === 'chance' ? 'Шанс' : 'Казна'} ·{' '}
+                        {gameState.lastCard.title}
+                      </div>
+                      <div className="text-[11px] text-slate-200 mt-0.5 leading-snug">
+                        {gameState.lastCard.description}
+                      </div>
                     </div>
-                  )}
+                  ) : gameState.logs[0] ? (
+                    <div className="mt-1 px-3 py-1.5 rounded-lg bg-[#0D1426]/85 border border-slate-700/70 max-w-xs text-[11px] sm:text-xs text-slate-200 leading-snug line-clamp-2">
+                      {gameState.logs[0].text}
+                    </div>
+                  ) : null}
 
-                  {/* Owner bar at bottom */}
-                  <div className="relative z-10 h-1 w-full rounded-full bg-slate-800/80 overflow-hidden shrink-0">
+                  <div className="mt-1 text-[10px] text-slate-300/85">
+                    Нажмите на любой город, чтобы открыть карточку собственности
+                  </div>
+                </div>
+              </div>
+
+              {/* 40 Official Perimeter Tiles with Full Non-Truncated Names & Amounts */}
+              {tiles.map((tile) => {
+                const own = gameState.ownership[tile.id];
+                const owner = own
+                  ? gameState.players.find((p) => p.id === own.ownerId)
+                  : null;
+                const occupants = playersByTile.get(tile.id) || [];
+                const accent = getTileAccent(tile);
+                const isSelected = selectedTileId === tile.id;
+                const isPending = gameState.pendingTileId === tile.id;
+                const isActiveHere = activePlayer?.position === tile.id;
+                const isMonopoly =
+                  own && hasFullMonopoly(gameState, own.ownerId, tile);
+                const currentRent = own ? calculateRent(gameState, tile.id, 7) : 0;
+
+                const nameLen = tile.shortName.length;
+                const nameSizeClass =
+                  nameLen >= 10
+                    ? 'text-[7.5px] sm:text-[8.5px]'
+                    : nameLen >= 7
+                    ? 'text-[8.5px] sm:text-[9.5px]'
+                    : 'text-[9.5px] sm:text-[10.5px]';
+
+                const amountText =
+                  tile.price > 0
+                    ? own
+                      ? `${currentRent} ${cur}`
+                      : `${tile.price} ${cur}`
+                    : tile.kind === 'tax' && tile.taxAmount
+                    ? `-${tile.taxAmount} ${cur}`
+                    : tile.kind === 'corner_go'
+                    ? `+${gameState.goSalary}`
+                    : null;
+
+                return (
+                  <button
+                    key={tile.id}
+                    type="button"
+                    onClick={() => onSelectTile(tile.id)}
+                    title={`${tile.name}${
+                      tile.price > 0
+                        ? ` · Цена: ${tile.price} ${cur}${
+                            own ? ` · Владелец: ${owner?.name} · Рента: ${currentRent} ${cur}` : ''
+                          }`
+                        : ''
+                    }`}
+                    aria-label={`${tile.name}${tile.price ? `, цена ${tile.price} ${cur}` : ''}`}
+                    style={{
+                      gridRow: tile.gridRow + 1,
+                      gridColumn: tile.gridCol + 1,
+                      backgroundColor: theme.tileBg,
+                      borderColor:
+                        isSelected || isPending
+                          ? '#00F0FF'
+                          : owner
+                          ? owner.color
+                          : 'rgba(71, 85, 105, 0.72)',
+                      boxShadow: isActiveHere
+                        ? `inset 0 0 12px ${activePlayer.color}66`
+                        : isMonopoly && owner
+                        ? `inset 0 0 10px ${owner.color}44`
+                        : undefined,
+                    }}
+                    className={`relative flex flex-col justify-between p-[2px] rounded-md border text-left overflow-hidden transition-transform duration-150 hover:z-20 hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+                      own?.mortgaged ? 'opacity-65' : ''
+                    }`}
+                  >
+                    {/* City Landmark Photo Background */}
+                    {tile.photo && (
+                      <CityPhotoTile
+                        photo={tile.photo}
+                        className="absolute inset-0 pointer-events-none"
+                      >
+                        <div className="absolute inset-0 bg-gradient-to-b from-[#070B14]/25 via-[#070B14]/35 to-[#060912]/95" />
+                      </CityPhotoTile>
+                    )}
+
+                    {/* Top District Color Bar + Houses/Hotel Indicator */}
+                    <div
+                      className="relative z-10 w-full h-[6px] sm:h-[8px] rounded-[2px] shrink-0 flex items-center justify-end gap-0.5 px-0.5"
+                      style={{ backgroundColor: accent }}
+                    >
+                      {own && own.houses > 0 && own.houses < 5 && (
+                        <span className="text-[7px] leading-none font-black text-slate-950 font-mono-num">
+                          {own.houses}д
+                        </span>
+                      )}
+                      {own && own.houses === 5 && (
+                        <span className="text-[7px] leading-none font-black text-slate-950">
+                          H★
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Player Tokens (positioned cleanly in photo strip without hiding name/price) */}
+                    {occupants.length > 0 && (
+                      <div className="relative z-10 flex items-center justify-center -space-x-1 pointer-events-none my-auto">
+                        {occupants.map((occ) => (
+                          <div
+                            key={occ.id}
+                            className={
+                              occ.id === activePlayer?.id ? 'animate-token-hop' : ''
+                            }
+                          >
+                            <TokenSprite
+                              tokenId={occ.equipped.token}
+                              color={occ.color}
+                              size={occupants.length > 2 ? 14 : occupants.length > 1 ? 16 : 19}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* High-Contrast Bottom Nameplate: Always Full Name + Always Full Amount */}
+                    <div className="relative z-10 w-full mt-auto rounded-[3px] bg-[#060A14]/90 px-[2px] py-[2px] flex flex-col items-center justify-center text-center">
+                      <span
+                        className={`${nameSizeClass} font-bold text-white leading-[1.06] whitespace-normal break-words w-full`}
+                      >
+                        {tile.shortName}
+                      </span>
+                      {amountText && (
+                        <span
+                          className={`font-mono-num text-[7.5px] sm:text-[9px] leading-[1.1] font-bold whitespace-nowrap mt-[1px] ${
+                            tile.kind === 'tax'
+                              ? 'text-rose-300'
+                              : tile.kind === 'corner_go'
+                              ? 'text-emerald-300'
+                              : own
+                              ? 'text-amber-300'
+                              : 'text-cyan-200'
+                          }`}
+                        >
+                          {amountText}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Owner Strip at Bottom Edge */}
                     {owner && (
                       <div
-                        className="h-full w-full"
+                        className="relative z-10 h-[3px] w-full rounded-full mt-[1px] shrink-0"
                         style={{ backgroundColor: owner.color }}
                       />
                     )}
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

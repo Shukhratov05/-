@@ -203,6 +203,7 @@ function verifyTelegramInitData(initData: string): {
   id: string;
   first_name?: string;
   username?: string;
+  photo_url?: string;
 } | null {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken || !initData) return null;
@@ -232,11 +233,13 @@ function verifyTelegramInitData(initData: string): {
       id: number | string;
       first_name?: string;
       username?: string;
+      photo_url?: string;
     };
     return {
       id: String(user.id),
       first_name: user.first_name,
       username: user.username,
+      photo_url: user.photo_url,
     };
   } catch {
     return null;
@@ -249,6 +252,19 @@ function sanitizeDisplayName(input: unknown, fallback: string): string {
   return cleaned || fallback;
 }
 
+function sanitizeAvatarUrl(input: unknown): string | undefined {
+  if (typeof input !== 'string') return undefined;
+  const trimmed = input.trim();
+  if (!trimmed || trimmed.length > 512) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 function getOrCreateProfile(
   userId: string,
   displayName: string,
@@ -258,6 +274,9 @@ function getOrCreateProfile(
   const existing = store.profiles[userId];
   if (existing) return existing;
   const created = createDefaultProfile(userId, displayName, username, telegramId);
+  if (!IS_PROD) {
+    created.coins = 100000;
+  }
   store.profiles[userId] = created;
   saveStore();
   return created;
@@ -377,12 +396,13 @@ async function startServer() {
 
   // 1. Session bootstrap (Telegram Mini App initData or browser guest identity)
   app.post('/api/auth/session', (req, res) => {
-    const { initData, guestId, displayName, username } = req.body ?? {};
+    const { initData, guestId, displayName, username, avatarUrl } = req.body ?? {};
 
     let resolvedUserId: string;
     let resolvedName: string;
     let resolvedUsername: string;
     let telegramId: string | undefined;
+    let resolvedAvatarUrl: string | undefined;
 
     const verifiedTg =
       typeof initData === 'string' ? verifyTelegramInitData(initData) : null;
@@ -395,6 +415,8 @@ async function startServer() {
         verifiedTg.username,
         `tg_${verifiedTg.id}`
       );
+      resolvedAvatarUrl =
+        sanitizeAvatarUrl(verifiedTg.photo_url) || sanitizeAvatarUrl(avatarUrl);
     } else {
       const safeGuest =
         typeof guestId === 'string' && /^[a-zA-Z0-9_-]{4,40}$/.test(guestId)
@@ -403,6 +425,7 @@ async function startServer() {
       resolvedUserId = safeGuest;
       resolvedName = sanitizeDisplayName(displayName, 'Неон Игрок');
       resolvedUsername = sanitizeDisplayName(username, 'neon_player');
+      resolvedAvatarUrl = sanitizeAvatarUrl(avatarUrl);
     }
 
     const profile = getOrCreateProfile(
@@ -411,6 +434,10 @@ async function startServer() {
       resolvedUsername,
       telegramId
     );
+    if (resolvedAvatarUrl && profile.avatarUrl !== resolvedAvatarUrl) {
+      profile.avatarUrl = resolvedAvatarUrl;
+      saveStore();
+    }
     const token = signSessionToken(profile.userId);
     res.json({ token, profile });
   });
@@ -628,6 +655,7 @@ async function startServer() {
         userId: p.userId,
         displayName: p.displayName,
         username: p.username,
+        avatarUrl: p.avatarUrl,
         frameId: p.equipped.frame,
         tokenId: p.equipped.token,
         rankedPoints: p.rankedPoints,
@@ -786,6 +814,7 @@ async function startServer() {
             {
               userId: profile.userId,
               displayName: profile.displayName,
+              avatarUrl: profile.avatarUrl,
               isBot: false,
               ready: true,
               equipped: { ...profile.equipped },
@@ -845,6 +874,7 @@ async function startServer() {
           room.members.push({
             userId: profile.userId,
             displayName: profile.displayName,
+            avatarUrl: profile.avatarUrl,
             isBot: false,
             ready: true,
             equipped: { ...profile.equipped },
@@ -902,6 +932,7 @@ async function startServer() {
           room.members.map((m) => ({
             id: m.userId,
             name: m.displayName,
+            avatarUrl: m.avatarUrl,
             isBot: m.isBot,
             equipped: m.equipped,
           })),

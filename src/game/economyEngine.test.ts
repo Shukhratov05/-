@@ -111,18 +111,29 @@ test('shared bot rewards add coins across Mafia/Crocodile/Durak and enforce frie
   assert.equal(mafiaFriends.profile.sharedBotStats.mafia.wins, 2);
 });
 
-test('shop offers 8 distinct 3D boards and 6 tokens that can be purchased and equipped', async () => {
+test('shop offers expanded 3D boards, smooth tokens, 3D dice, ornate frames, 3D backgrounds, and stickers', async () => {
   const { SHOP_ITEMS } = await import('./catalog');
   const boards = SHOP_ITEMS.filter((i) => i.category === 'board');
   const tokens = SHOP_ITEMS.filter((i) => i.category === 'token');
+  const dice = SHOP_ITEMS.filter((i) => i.category === 'dice');
+  const frames = SHOP_ITEMS.filter((i) => i.category === 'frame');
+  const backgrounds = SHOP_ITEMS.filter((i) => i.category === 'background');
+  const emojis = SHOP_ITEMS.filter((i) => i.category === 'emoji');
+
   assert.equal(boards.length, 8);
-  assert.equal(tokens.length, 6);
+  assert.equal(tokens.length, 12);
+  assert.equal(dice.length, 9);
+  assert.equal(frames.length, 10);
+  assert.equal(backgrounds.length, 8);
+  assert.equal(emojis.length, 12);
+
   for (const b of boards) {
     assert.ok(b.board3D?.sculpture, `Board ${b.id} must have 3D sculpture metadata`);
   }
 
   let profile = createDefaultProfile('u6', 'Тест3D', 'test3d');
-  profile.coins = 5000;
+  profile.coins = 20000;
+
   const boughtBoard = purchaseShopItem(profile, 'board_emerald_classic', 'coins');
   assert.equal(boughtBoard.ok, true);
   if (boughtBoard.ok) {
@@ -130,10 +141,38 @@ test('shop offers 8 distinct 3D boards and 6 tokens that can be purchased and eq
     profile = boughtBoard.profile;
   }
 
-  const boughtCar = purchaseShopItem(profile, 'token_classic_car', 'coins');
-  assert.equal(boughtCar.ok, true);
-  if (boughtCar.ok) {
-    assert.equal(boughtCar.profile.equipped.token, 'token_classic_car');
+  const boughtDragon = purchaseShopItem(profile, 'token_dragon', 'coins');
+  assert.equal(boughtDragon.ok, true);
+  if (boughtDragon.ok) {
+    assert.equal(boughtDragon.profile.equipped.token, 'token_dragon');
+    profile = boughtDragon.profile;
+  }
+
+  const boughtDice = purchaseShopItem(profile, 'dice_imperial_jade', 'coins');
+  assert.equal(boughtDice.ok, true);
+  if (boughtDice.ok) {
+    assert.equal(boughtDice.profile.equipped.dice, 'dice_imperial_jade');
+    profile = boughtDice.profile;
+  }
+
+  const boughtFrame = purchaseShopItem(profile, 'frame_dragon_seal', 'coins');
+  assert.equal(boughtFrame.ok, true);
+  if (boughtFrame.ok) {
+    assert.equal(boughtFrame.profile.equipped.frame, 'frame_dragon_seal');
+    profile = boughtFrame.profile;
+  }
+
+  const boughtBg = purchaseShopItem(profile, 'bg_magma_forge', 'coins');
+  assert.equal(boughtBg.ok, true);
+  if (boughtBg.ok) {
+    assert.equal(boughtBg.profile.equipped.background, 'bg_magma_forge');
+    profile = boughtBg.profile;
+  }
+
+  const boughtSticker = purchaseShopItem(profile, 'emoji_crown_win', 'coins');
+  assert.equal(boughtSticker.ok, true);
+  if (boughtSticker.ok) {
+    assert.ok(boughtSticker.profile.ownedItems.includes('emoji_crown_win'));
   }
 });
 

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import {
+  Briefcase,
   Building2,
   Coins,
   Dices,
   Flag,
+  Home,
   MessageSquare,
   Pause,
   Send,
@@ -83,7 +85,8 @@ export function GameArena({
 }) {
   const [viewMode, setViewMode] = useState<BoardViewMode>('3d');
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
-  const [dockTab, setDockTab] = useState<'controls' | 'chat'>('controls');
+  const [dockTab, setDockTab] = useState<'controls' | 'assets' | 'chat'>('controls');
+  const [assetsFilter, setAssetsFilter] = useState<'mine' | 'all'>('mine');
   const [chatInput, setChatInput] = useState('');
 
   const tiles = getBoardTiles(gameState.editionId);
@@ -107,6 +110,56 @@ export function GameArena({
     (i) => i.category === 'emoji' && profile.ownedItems.includes(i.id)
   );
 
+  // Owned city deeds for Portfolio tab & Player Roster chips
+  const allOwnedEntries = Object.entries(gameState.ownership)
+    .map(([idStr, own]) => ({
+      tile: tiles[Number(idStr)],
+      own,
+      owner: gameState.players.find((p) => p.id === own.ownerId) || null,
+    }))
+    .filter((entry) => Boolean(entry.tile))
+    .sort((a, b) => a.tile.id - b.tile.id);
+
+  const myOwnedEntries = allOwnedEntries.filter(
+    (entry) => entry.own.ownerId === localPlayerId
+  );
+
+  const visibleOwnedEntries =
+    assetsFilter === 'mine' ? myOwnedEntries : allOwnedEntries;
+
+  const inspectedGroupTiles = inspectedTile?.group
+    ? tiles.filter((t) => t.group === inspectedTile.group)
+    : [];
+  const inspectedOwnerGroupCount =
+    inspectedOwn && inspectedTile?.group
+      ? inspectedGroupTiles.filter(
+          (t) => gameState.ownership[t.id]?.ownerId === inspectedOwn.ownerId
+        ).length
+      : 0;
+  const inspectedIsMonopoly = Boolean(
+    inspectedTile &&
+      inspectedOwn &&
+      hasFullMonopoly(gameState, inspectedOwn.ownerId, inspectedTile)
+  );
+  const inspectedOwnerStationCount =
+    inspectedOwn && inspectedTile?.kind === 'station'
+      ? tiles.filter(
+          (t) =>
+            t.kind === 'station' &&
+            gameState.ownership[t.id]?.ownerId === inspectedOwn.ownerId &&
+            !gameState.ownership[t.id]?.mortgaged
+        ).length
+      : 0;
+  const inspectedOwnerUtilityCount =
+    inspectedOwn && inspectedTile?.kind === 'utility'
+      ? tiles.filter(
+          (t) =>
+            t.kind === 'utility' &&
+            gameState.ownership[t.id]?.ownerId === inspectedOwn.ownerId &&
+            !gameState.ownership[t.id]?.mortgaged
+        ).length
+      : 0;
+
   const canBuildOnInspected = Boolean(
     isMyTurn &&
       inspectedTile &&
@@ -119,6 +172,21 @@ export function GameArena({
       activePlayer.money >= inspectedTile.houseCost &&
       hasFullMonopoly(gameState, localPlayerId, inspectedTile)
   );
+
+  const buildDisabledReason = (() => {
+    if (!inspectedTile || inspectedTile.kind !== 'property' || !inspectedOwn) return null;
+    if (inspectedOwn.ownerId !== localPlayerId) return null;
+    if (inspectedOwn.houses >= 5) return 'Максимальный уровень (Отель построен)';
+    if (inspectedOwn.mortgaged) return 'Сначала выкупите город из залога';
+    if (!hasFullMonopoly(gameState, localPlayerId, inspectedTile)) {
+      return `Соберите весь квартал (${inspectedOwnerGroupCount}/${inspectedGroupTiles.length}), чтобы строить дома`;
+    }
+    if (!isMyTurn) return 'Строительство доступно во время вашего хода';
+    if (inspectedTile.houseCost && activePlayer.money < inspectedTile.houseCost) {
+      return `Недостаточно средств (нужно ${inspectedTile.houseCost} ${cur})`;
+    }
+    return null;
+  })();
 
   const canToggleMortgageOnInspected = Boolean(
     isMyTurn &&
@@ -138,12 +206,9 @@ export function GameArena({
   };
 
   const uiTheme = getUiTheme(profile.equipped.theme);
-  const arenaBgStyle: React.CSSProperties =
-    profile.equipped.background === 'bg_obsidian'
-      ? {
-          background: `radial-gradient(circle at 18% 12%, ${uiTheme.accentHex}1A, transparent 42%), radial-gradient(circle at 86% 88%, ${uiTheme.secondaryHex}1A, transparent 48%), ${uiTheme.bgHex}`,
-        }
-      : getArenaBackgroundClass(profile.equipped.background);
+  const arenaBgStyle: React.CSSProperties = getArenaBackgroundClass(
+    profile.equipped.background
+  );
 
   return (
     <div
@@ -161,6 +226,7 @@ export function GameArena({
         <div className="flex items-center gap-2.5 min-w-0">
           <AvatarWithFrame
             name={activePlayer.name}
+            avatarUrl={activePlayer.avatarUrl}
             frameId={activePlayer.equipped.frame}
             tokenId={activePlayer.equipped.token}
             color={activePlayer.color}
@@ -181,9 +247,10 @@ export function GameArena({
           <button
             type="button"
             onClick={() => onOpenHub('shop')}
-            aria-label={`Кошелёк ${profile.coins} коинов, открыть магазин`}
-            className="inline-flex items-center gap-1.5 px-2.5 h-10 btn-theme-surface text-xs font-mono-num font-bold theme-accent-text whitespace-nowrap"
+            aria-label={`Магазин и кошелёк ${profile.coins} коинов`}
+            className="inline-flex items-center gap-1.5 px-3 h-10 btn-theme-surface text-xs font-mono-num font-bold theme-accent-text whitespace-nowrap"
           >
+            <ShoppingBag className="w-3.5 h-3.5" />
             <Coins className="w-3.5 h-3.5" />
             {profile.coins}
           </button>
@@ -236,7 +303,9 @@ export function GameArena({
           <MonopolyBoard
             gameState={gameState}
             boardSkinId={profile.equipped.board}
+            backgroundSkinId={profile.equipped.background}
             uiThemeId={profile.equipped.theme}
+            rollingAnim={rollingAnim}
             viewMode={viewMode}
             onChangeViewMode={setViewMode}
             onSelectTile={setSelectedTileId}
@@ -256,7 +325,7 @@ export function GameArena({
                 <div className="font-display text-base font-bold mt-0.5">
                   {gameState.phase === 'awaiting_roll'
                     ? activePlayer.inJail
-                      ? 'В Кибер-Тюрьме'
+                      ? 'В Тюрьме'
                       : 'Бросок кубиков'
                     : gameState.phase === 'awaiting_buy' && pendingTile
                     ? `Сделка: ${pendingTile.name}`
@@ -264,19 +333,19 @@ export function GameArena({
                 </div>
               </div>
 
-              {/* Active Player's Unique Equipped Dice Display */}
-              <div className="flex items-center gap-2">
+              {/* Active Player's Unique Equipped 3D Engraved Dice Display */}
+              <div className="flex items-center gap-1.5">
                 <NeonDiceFace
                   value={gameState.lastDice?.[0] ?? 5}
                   diceSkinId={activeDiceSkin}
                   rolling={rollingAnim}
-                  size={46}
+                  size={54}
                 />
                 <NeonDiceFace
                   value={gameState.lastDice?.[1] ?? 6}
                   diceSkinId={activeDiceSkin}
                   rolling={rollingAnim}
-                  size={46}
+                  size={54}
                 />
               </div>
             </div>
@@ -391,10 +460,10 @@ export function GameArena({
             )}
           </div>
 
-          {/* Dock Switcher: Players & Log vs Live Chat & Exclusive Emojis */}
+          {/* Dock Switcher: Players & Log vs Acquired City Deeds vs Live Chat & Stickers */}
           <div className="theme-surface overflow-hidden">
             <div
-              className="grid grid-cols-2"
+              className="grid grid-cols-3"
               style={{ borderBottom: '1px solid var(--t-border)' }}
             >
               <button
@@ -406,36 +475,48 @@ export function GameArena({
                     : 'theme-muted hover:text-white'
                 }`}
               >
-                Игроки и События
+                Игроки
+              </button>
+              <button
+                type="button"
+                onClick={() => setDockTab('assets')}
+                className={`py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
+                  dockTab === 'assets'
+                    ? 'tab-theme-active'
+                    : 'theme-muted hover:text-white'
+                }`}
+              >
+                <Briefcase className="w-3.5 h-3.5" />
+                Активы ({myOwnedEntries.length})
               </button>
               <button
                 type="button"
                 onClick={() => setDockTab('chat')}
-                className={`py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                className={`py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
                   dockTab === 'chat'
                     ? 'tab-theme-active'
                     : 'theme-muted hover:text-white'
                 }`}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
-                Чат и Стикеры
+                Чат
               </button>
             </div>
 
             {dockTab === 'controls' ? (
               <div className="p-3.5 space-y-3.5">
-                {/* Players List with Equipped Frames & Balances */}
+                {/* Players List with Equipped Frames, Telegram Avatars & Clickable Deed Chips */}
                 <div className="space-y-2">
                   {gameState.players.map((p, idx) => {
                     const isTurn = idx === gameState.currentPlayerIndex;
-                    const propCount = Object.values(gameState.ownership).filter(
-                      (o) => o.ownerId === p.id
-                    ).length;
+                    const ownedTiles = allOwnedEntries.filter(
+                      (entry) => entry.own.ownerId === p.id
+                    );
 
                     return (
                       <div
                         key={p.id}
-                        className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border ${
+                        className={`p-2.5 rounded-xl border space-y-2 ${
                           p.bankrupt
                             ? 'bg-slate-950/60 border-slate-900 opacity-50'
                             : isTurn
@@ -443,35 +524,73 @@ export function GameArena({
                             : 'bg-[#080C17] border-slate-800/80'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <AvatarWithFrame
-                            name={p.name}
-                            frameId={p.equipped.frame}
-                            tokenId={p.equipped.token}
-                            color={p.color}
-                            size="sm"
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-white truncate">
-                              {p.name}
-                              {p.id === localPlayerId && ' (Вы)'}
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <AvatarWithFrame
+                              name={p.name}
+                              avatarUrl={p.avatarUrl}
+                              frameId={p.equipped.frame}
+                              tokenId={p.equipped.token}
+                              color={p.color}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-white truncate">
+                                {p.name}
+                                {p.id === localPlayerId && ' (Вы)'}
+                              </div>
+                              <div className="text-[11px] text-slate-400 truncate">
+                                {p.bankrupt
+                                  ? 'Банкрот'
+                                  : `${tiles[p.position].shortName} · Активов: ${ownedTiles.length}`}
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-400 truncate">
-                              {p.bankrupt
-                                ? 'Банкрот'
-                                : `${tiles[p.position].shortName} · Активов: ${propCount}`}
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <div className="font-mono-num text-sm font-bold text-amber-300">
+                              {p.money.toLocaleString('ru-RU')} {cur}
+                            </div>
+                            <div className="font-mono-num text-[10px] text-slate-500">
+                              Кап: {calculateNetWorth(gameState, p.id).toLocaleString('ru-RU')}
                             </div>
                           </div>
                         </div>
 
-                        <div className="text-right shrink-0">
-                          <div className="font-mono-num text-sm font-bold text-amber-300">
-                            {p.money.toLocaleString('ru-RU')} {cur}
+                        {/* Clickable Mini City Deed Chips -> Open full City Deed Card */}
+                        {ownedTiles.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-800/70">
+                            {ownedTiles.map(({ tile, own }) => {
+                              const dotColor = tile.group
+                                ? DISTRICT_COLORS[tile.group].hex
+                                : tile.kind === 'station'
+                                ? '#38BDF8'
+                                : '#A3E635';
+                              return (
+                                <button
+                                  key={tile.id}
+                                  type="button"
+                                  onClick={() => setSelectedTileId(tile.id)}
+                                  title={`Открыть карту города «${tile.name}»`}
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 hover:border-cyan-400/60 text-[10px] text-slate-200 transition-colors ${
+                                    own.mortgaged ? 'opacity-55 line-through' : ''
+                                  }`}
+                                >
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: dotColor }}
+                                  />
+                                  <span className="font-medium">{tile.shortName}</span>
+                                  {own.houses > 0 && (
+                                    <span className="font-mono-num text-[9px] font-bold text-emerald-300">
+                                      {own.houses === 5 ? 'H★' : `${own.houses}д`}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
                           </div>
-                          <div className="font-mono-num text-[10px] text-slate-500">
-                            Кап: {calculateNetWorth(gameState, p.id).toLocaleString('ru-RU')}
-                          </div>
-                        </div>
+                        )}
                       </div>
                     );
                   })}
@@ -501,6 +620,140 @@ export function GameArena({
                     ))}
                   </div>
                 </div>
+              </div>
+            ) : dockTab === 'assets' ? (
+              /* Acquired City Deeds Portfolio Tab */
+              <div className="p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex rounded-lg bg-[#070B14] border border-slate-800 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setAssetsFilter('mine')}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        assetsFilter === 'mine'
+                          ? 'tab-theme-active'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Мои ({myOwnedEntries.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAssetsFilter('all')}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        assetsFilter === 'all'
+                          ? 'tab-theme-active'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Все купленные ({allOwnedEntries.length})
+                    </button>
+                  </div>
+                  <span className="text-[10px] text-slate-400">
+                    Клик — полная карта
+                  </span>
+                </div>
+
+                {visibleOwnedEntries.length === 0 ? (
+                  <div className="py-8 px-4 text-center rounded-xl bg-[#070B14] border border-slate-800/80 space-y-1.5">
+                    <Briefcase className="w-6 h-6 text-slate-500 mx-auto" />
+                    <div className="text-xs font-semibold text-slate-300">
+                      {assetsFilter === 'mine'
+                        ? 'У вас пока нет приобретённых городов'
+                        : 'Пока никто не купил ни одного города'}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      Покупайте города на доске — здесь появятся все карточки собственности с ценой, улучшениями и таблицей ренты.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="max-h-[380px] overflow-y-auto space-y-2 pr-1">
+                    {visibleOwnedEntries.map(({ tile, own, owner }) => {
+                      const stripeHex = tile.group
+                        ? DISTRICT_COLORS[tile.group].hex
+                        : tile.kind === 'station'
+                        ? '#38BDF8'
+                        : '#A3E635';
+                      const rentNow = calculateRent(gameState, tile.id, 7);
+                      const isMono = hasFullMonopoly(gameState, own.ownerId, tile);
+                      const groupTotal = tile.group
+                        ? tiles.filter((t) => t.group === tile.group).length
+                        : 0;
+                      const groupOwned = tile.group
+                        ? tiles.filter(
+                            (t) =>
+                              t.group === tile.group &&
+                              gameState.ownership[t.id]?.ownerId === own.ownerId
+                          ).length
+                        : 0;
+
+                      return (
+                        <button
+                          key={tile.id}
+                          type="button"
+                          onClick={() => setSelectedTileId(tile.id)}
+                          className={`w-full text-left rounded-xl bg-[#080C17] hover:bg-[#10192D] border border-slate-800 hover:border-cyan-400/60 overflow-hidden transition-colors ${
+                            own.mortgaged ? 'opacity-65' : ''
+                          }`}
+                        >
+                          <div
+                            className="h-1.5 w-full"
+                            style={{ backgroundColor: stripeHex }}
+                          />
+                          <div className="p-2.5 flex items-center gap-2.5">
+                            {tile.photo && (
+                              <CityPhotoTile
+                                photo={tile.photo}
+                                className="w-12 h-12 rounded-lg shrink-0 border border-slate-700/70"
+                              />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-white truncate">
+                                  {tile.name}
+                                </span>
+                                <span className="font-mono-num text-xs font-bold text-cyan-300 shrink-0">
+                                  Рента {rentNow} {cur}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
+                                <span className="truncate">
+                                  Цена:{' '}
+                                  <strong className="font-mono-num text-amber-300">
+                                    {tile.price} {cur}
+                                  </strong>
+                                  {tile.houseCost ? ` · Дом: ${tile.houseCost}` : ''}
+                                </span>
+                                <span className="shrink-0 font-semibold">
+                                  {own.mortgaged ? (
+                                    <span className="text-rose-400">В залоге</span>
+                                  ) : own.houses === 5 ? (
+                                    <span className="text-rose-300">Отель ★</span>
+                                  ) : own.houses > 0 ? (
+                                    <span className="text-emerald-300">{own.houses} дом(а)</span>
+                                  ) : isMono ? (
+                                    <span className="text-amber-300">Монополия ×2</span>
+                                  ) : groupTotal > 0 ? (
+                                    <span className="text-slate-400">
+                                      Квартал {groupOwned}/{groupTotal}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400">Актив</span>
+                                  )}
+                                </span>
+                              </div>
+                              {assetsFilter === 'all' && owner && (
+                                <div className="text-[10px] mt-0.5 truncate" style={{ color: owner.color }}>
+                                  Владелец: {owner.name}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ) : (
               /* Live Emoji & Message Chat */
@@ -574,18 +827,35 @@ export function GameArena({
         </aside>
       </div>
 
-      {/* Property Inspector Sheet / Modal with Real City Photo */}
+      {/* Official City Title Deed Card Modal (Стоимость, Улучшения, Рента, Залог) */}
       {inspectedTile && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-40 bg-black/75 flex items-end sm:items-center justify-center sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={`Карточка клетки ${inspectedTile.name}`}
+          aria-label={`Карточка города ${inspectedTile.name}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedTileId(null);
+          }}
         >
-          <div className="w-full max-w-sm rounded-t-3xl sm:rounded-2xl bg-[#0D1322] border border-slate-700 overflow-hidden shadow-2xl">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#0D1322] border border-slate-700 shadow-2xl">
+            {/* Top District Color Ribbon */}
+            <div
+              className="h-2 w-full"
+              style={{
+                backgroundColor: inspectedTile.group
+                  ? DISTRICT_COLORS[inspectedTile.group].hex
+                  : inspectedTile.kind === 'station'
+                  ? '#38BDF8'
+                  : inspectedTile.kind === 'utility'
+                  ? '#A3E635'
+                  : '#64748B',
+              }}
+            />
+
             {inspectedTile.photo && (
               <CityPhotoTile photo={inspectedTile.photo} className="w-full h-36">
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0D1322] via-[#0D1322]/25 to-black/30" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0D1322] via-[#0D1322]/30 to-black/35" />
                 <button
                   type="button"
                   onClick={() => setSelectedTileId(null)}
@@ -594,6 +864,9 @@ export function GameArena({
                 >
                   <X className="w-4 h-4" />
                 </button>
+                <div className="absolute top-3 left-3 px-2 py-0.5 rounded bg-[#070B14]/85 border border-white/10 text-[10px] font-semibold text-cyan-200">
+                  Карточка собственности
+                </div>
                 {inspectedTile.photo.landmark && (
                   <div className="absolute bottom-2.5 left-4 text-[11px] font-medium text-slate-200 drop-shadow">
                     {inspectedTile.country ? `${inspectedTile.country} · ` : ''}
@@ -606,15 +879,25 @@ export function GameArena({
             <div className="p-5 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  {inspectedTile.group && (
+                  {inspectedTile.group ? (
                     <div
                       className="text-xs font-semibold mb-0.5"
                       style={{ color: DISTRICT_COLORS[inspectedTile.group].hex }}
                     >
                       {DISTRICT_COLORS[inspectedTile.group].name}
+                      {inspectedOwner &&
+                        ` · Собрано ${inspectedOwnerGroupCount}/${inspectedGroupTiles.length}`}
+                    </div>
+                  ) : (
+                    <div className="text-xs font-semibold text-sky-300 mb-0.5">
+                      {inspectedTile.kind === 'station'
+                        ? 'Транспортный узел'
+                        : inspectedTile.kind === 'utility'
+                        ? 'Инфраструктура'
+                        : 'Особая клетка'}
                     </div>
                   )}
-                  <h3 className="font-display text-lg font-bold text-white">
+                  <h3 className="font-display text-xl font-bold text-white">
                     {inspectedTile.name}
                   </h3>
                 </div>
@@ -631,77 +914,247 @@ export function GameArena({
               </div>
 
               {inspectedTile.price > 0 ? (
-                <div className="space-y-3 text-xs">
-                  <div className="flex justify-between py-2 border-y border-slate-800">
-                    <span className="text-slate-400">Стоимость</span>
-                    <span className="font-mono-num font-bold text-amber-300">
-                      {inspectedTile.price} {cur}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Владелец</span>
-                    <span className="font-semibold text-white">
-                      {inspectedOwner ? inspectedOwner.name : 'Свободно'}
-                      {inspectedOwn?.mortgaged ? ' (В залоге)' : ''}
-                    </span>
-                  </div>
-
-                  {inspectedOwn && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Текущая рента</span>
-                      <span className="font-mono-num font-bold text-cyan-300">
-                        {calculateRent(gameState, inspectedTile.id, 7)} {cur}
-                      </span>
-                    </div>
-                  )}
-
-                  {inspectedTile.rents && inspectedTile.kind === 'property' && (
-                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-3 space-y-1">
-                      <div className="text-[11px] font-semibold text-slate-400 mb-1">
-                        Шкала ренты (постройка: {inspectedTile.houseCost} {cur})
-                      </div>
-                      {inspectedTile.rents.map((r, i) => (
-                        <div
-                          key={i}
-                          className={`flex justify-between font-mono-num ${
-                            inspectedOwn?.houses === i
-                              ? 'text-cyan-300 font-bold'
-                              : 'text-slate-300'
-                          }`}
-                        >
-                          <span>
-                            {i === 0 ? 'Без домов' : i === 5 ? 'Неон-Отель' : `${i} дом(а)`}
-                          </span>
-                          <span>
-                            {Math.round(r * gameState.rentMultiplier)} {cur}
-                          </span>
+                <div className="space-y-3.5 text-xs">
+                  {/* Owner Banner with Telegram Avatar */}
+                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#070B14] border border-slate-800">
+                    {inspectedOwner ? (
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AvatarWithFrame
+                          name={inspectedOwner.name}
+                          avatarUrl={inspectedOwner.avatarUrl}
+                          frameId={inspectedOwner.equipped.frame}
+                          tokenId={inspectedOwner.equipped.token}
+                          color={inspectedOwner.color}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-slate-400">Владелец карты</div>
+                          <div className="text-xs font-bold text-white truncate">
+                            {inspectedOwner.name}
+                            {inspectedOwner.id === localPlayerId && ' (Вы)'}
+                          </div>
                         </div>
-                      ))}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-300">
+                        Владелец: <strong className="text-emerald-300">Свободно для покупки</strong>
+                      </div>
+                    )}
+
+                    <div className="text-right shrink-0">
+                      {inspectedOwn?.mortgaged ? (
+                        <span className="px-2 py-1 rounded-md bg-rose-500/20 border border-rose-400/40 text-rose-300 font-bold text-[11px]">
+                          В залоге
+                        </span>
+                      ) : inspectedOwn && inspectedOwn.houses === 5 ? (
+                        <span className="px-2 py-1 rounded-md bg-rose-500/20 border border-rose-400/40 text-rose-200 font-bold text-[11px]">
+                          Отель ★
+                        </span>
+                      ) : inspectedOwn && inspectedOwn.houses > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold text-[11px]">
+                          <Home className="w-3 h-3" />
+                          {inspectedOwn.houses} дом(а)
+                        </span>
+                      ) : inspectedIsMonopoly ? (
+                        <span className="px-2 py-1 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-200 font-bold text-[11px]">
+                          Монополия ×2
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* 3-Column Financial Summary: Cost, Active Rent, Mortgage */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="p-2.5 rounded-xl bg-[#070B14] border border-slate-800 text-center">
+                      <div className="text-[10px] text-slate-400">Стоимость</div>
+                      <div className="font-mono-num text-sm font-bold text-amber-300 mt-0.5">
+                        {inspectedTile.price} {cur}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#070B14] border border-slate-800 text-center">
+                      <div className="text-[10px] text-slate-400">
+                        {inspectedOwn ? 'Текущая рента' : 'Базовая рента'}
+                      </div>
+                      <div className="font-mono-num text-sm font-bold text-cyan-300 mt-0.5">
+                        {inspectedOwn
+                          ? `${calculateRent(gameState, inspectedTile.id, 7)} ${cur}`
+                          : inspectedTile.kind === 'station'
+                          ? `${Math.round(250 * gameState.rentMultiplier)} ${cur}`
+                          : inspectedTile.kind === 'utility'
+                          ? '×40 куб.'
+                          : `${Math.round((inspectedTile.rents?.[0] ?? 0) * gameState.rentMultiplier)} ${cur}`}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#070B14] border border-slate-800 text-center">
+                      <div className="text-[10px] text-slate-400">Залог / Выкуп</div>
+                      <div className="font-mono-num text-xs font-bold text-slate-200 mt-1">
+                        {Math.floor(inspectedTile.price * 0.5)} / {Math.floor(inspectedTile.price * 0.55)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Full Rent & Upgrades Schedule for Properties */}
+                  {inspectedTile.rents && inspectedTile.kind === 'property' && (
+                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 pb-1 border-b border-slate-800/80">
+                        <span>Шкала ренты и улучшений</span>
+                        <span className="font-mono-num text-amber-300">
+                          Улучшение: {inspectedTile.houseCost} {cur}
+                        </span>
+                      </div>
+
+                      {/* Base Rent row */}
+                      <div
+                        className={`flex justify-between items-center px-2 py-1 rounded-md font-mono-num ${
+                          inspectedOwn && !inspectedOwn.mortgaged && inspectedOwn.houses === 0 && !inspectedIsMonopoly
+                            ? 'bg-cyan-400/15 text-cyan-200 font-bold'
+                            : 'text-slate-300'
+                        }`}
+                      >
+                        <span>Базовая рента (без домов)</span>
+                        <span>
+                          {Math.round(inspectedTile.rents[0] * gameState.rentMultiplier)} {cur}
+                        </span>
+                      </div>
+
+                      {/* Full Monopoly 2x Rent row */}
+                      <div
+                        className={`flex justify-between items-center px-2 py-1 rounded-md font-mono-num ${
+                          inspectedOwn && !inspectedOwn.mortgaged && inspectedOwn.houses === 0 && inspectedIsMonopoly
+                            ? 'bg-amber-400/15 text-amber-200 font-bold'
+                            : 'text-slate-300'
+                        }`}
+                      >
+                        <span>Полный квартал (Монополия ×2)</span>
+                        <span>
+                          {Math.round(inspectedTile.rents[0] * 2 * gameState.rentMultiplier)} {cur}
+                        </span>
+                      </div>
+
+                      {/* 1..4 Houses & Hotel rows */}
+                      {inspectedTile.rents.slice(1).map((r, idx) => {
+                        const lvl = idx + 1;
+                        const activeLvl =
+                          inspectedOwn && !inspectedOwn.mortgaged && inspectedOwn.houses === lvl;
+                        return (
+                          <div
+                            key={lvl}
+                            className={`flex justify-between items-center px-2 py-1 rounded-md font-mono-num ${
+                              activeLvl
+                                ? 'bg-cyan-400/15 text-cyan-200 font-bold'
+                                : 'text-slate-300'
+                            }`}
+                          >
+                            <span>
+                              {lvl === 5
+                                ? 'Отель (5-й уровень)'
+                                : `${lvl} ${lvl === 1 ? 'дом' : 'дома'}`}
+                            </span>
+                            <span>
+                              {Math.round(r * gameState.rentMultiplier)} {cur}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
+                  {/* Full Rent Schedule for Stations */}
+                  {inspectedTile.kind === 'station' && (
+                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-3 space-y-1">
+                      <div className="text-[11px] font-semibold text-slate-300 pb-1 border-b border-slate-800/80">
+                        Шкала ренты транспортных узлов
+                      </div>
+                      {[1, 2, 3, 4].map((count) => {
+                        const rentVal = Math.round(
+                          250 * Math.pow(2, count - 1) * gameState.rentMultiplier
+                        );
+                        const isActiveTier = inspectedOwnerStationCount === count;
+                        return (
+                          <div
+                            key={count}
+                            className={`flex justify-between items-center px-2 py-1 rounded-md font-mono-num ${
+                              isActiveTier
+                                ? 'bg-cyan-400/15 text-cyan-200 font-bold'
+                                : 'text-slate-300'
+                            }`}
+                          >
+                            <span>
+                              Если у владельца {count} {count === 1 ? 'станция' : 'станции'}
+                            </span>
+                            <span>
+                              {rentVal} {cur}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Full Rent Schedule for Utilities */}
+                  {inspectedTile.kind === 'utility' && (
+                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-3 space-y-1">
+                      <div className="text-[11px] font-semibold text-slate-300 pb-1 border-b border-slate-800/80">
+                        Тариф коммунальной инфраструктуры
+                      </div>
+                      <div
+                        className={`flex justify-between px-2 py-1 rounded-md font-mono-num ${
+                          inspectedOwnerUtilityCount === 1
+                            ? 'bg-cyan-400/15 text-cyan-200 font-bold'
+                            : 'text-slate-300'
+                        }`}
+                      >
+                        <span>1 предприятие у владельца</span>
+                        <span>Кубики × {Math.round(40 * gameState.rentMultiplier)}</span>
+                      </div>
+                      <div
+                        className={`flex justify-between px-2 py-1 rounded-md font-mono-num ${
+                          inspectedOwnerUtilityCount >= 2
+                            ? 'bg-cyan-400/15 text-cyan-200 font-bold'
+                            : 'text-slate-300'
+                        }`}
+                      >
+                        <span>Оба предприятия у владельца</span>
+                        <span>Кубики × {Math.round(100 * gameState.rentMultiplier)}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Owner Action Controls: Build House/Hotel + Mortgage/Redeem */}
                   {inspectedOwn?.ownerId === localPlayerId && (
-                    <div className="flex gap-2 pt-1">
-                      {inspectedTile.kind === 'property' && (
+                    <div className="space-y-2 pt-1">
+                      <div className="flex gap-2">
+                        {inspectedTile.kind === 'property' && inspectedTile.houseCost && (
+                          <button
+                            type="button"
+                            disabled={!canBuildOnInspected}
+                            onClick={() => onBuildHouse(inspectedTile.id)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 min-h-[44px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold"
+                          >
+                            <Building2 className="w-4 h-4 shrink-0" />
+                            <span>
+                              {inspectedOwn.houses === 4
+                                ? `Отель (${inspectedTile.houseCost})`
+                                : `Улучшить (${inspectedTile.houseCost})`}
+                            </span>
+                          </button>
+                        )}
                         <button
                           type="button"
-                          disabled={!canBuildOnInspected}
-                          onClick={() => onBuildHouse(inspectedTile.id)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[42px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold"
+                          disabled={!canToggleMortgageOnInspected}
+                          onClick={() => onToggleMortgage(inspectedTile.id)}
+                          className="flex-1 py-2.5 px-3 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 font-semibold"
                         >
-                          <Building2 className="w-4 h-4" />
-                          Построить
+                          {inspectedOwn.mortgaged
+                            ? `Выкупить (-${Math.floor(inspectedTile.price * 0.55)})`
+                            : `Заложить (+${Math.floor(inspectedTile.price * 0.5)})`}
                         </button>
+                      </div>
+                      {buildDisabledReason && (
+                        <div className="text-[11px] text-slate-400 text-center">
+                          {buildDisabledReason}
+                        </div>
                       )}
-                      <button
-                        type="button"
-                        disabled={!canToggleMortgageOnInspected}
-                        onClick={() => onToggleMortgage(inspectedTile.id)}
-                        className="flex-1 py-2.5 min-h-[42px] rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 font-semibold"
-                      >
-                        {inspectedOwn.mortgaged ? 'Выкупить' : 'Заложить'}
-                      </button>
                     </div>
                   )}
                 </div>

@@ -57,6 +57,7 @@ export const DEFAULT_BOT_PROFILES: Array<{
 export interface CreatePlayerInput {
   id: string;
   name: string;
+  avatarUrl?: string;
   isBot: boolean;
   equipped: EquippedLoadout;
 }
@@ -83,6 +84,7 @@ export function createInitialGameState(
   const players: GamePlayer[] = playersInput.slice(0, 4).map((p, idx) => ({
     id: p.id,
     name: p.name,
+    avatarUrl: p.avatarUrl,
     isBot: p.isBot,
     color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
     money: edition.startingMoney,
@@ -431,11 +433,7 @@ function resolveLanding(
       }
       player.position = nextPos;
       const movedTile = tiles[nextPos];
-      if (
-        movedTile.kind === 'property' ||
-        movedTile.kind === 'station' ||
-        movedTile.kind === 'utility'
-      ) {
+      if (movedTile.kind !== 'chance' && movedTile.kind !== 'treasury') {
         resolveLanding(state, player, diceSum);
         return;
       }

@@ -6,12 +6,16 @@ import type { MonopolyGameState } from '../game/types';
 
 export function PauseModal({
   open,
+  canFinishEarly = true,
+  canRestart = true,
   onResume,
   onFinishEarly,
   onRestart,
   onExitToTitle,
 }: {
   open: boolean;
+  canFinishEarly?: boolean;
+  canRestart?: boolean;
   onResume: () => void;
   onFinishEarly: () => void;
   onRestart: () => void;
@@ -44,22 +48,26 @@ export function PauseModal({
             Продолжить
           </button>
 
-          <button
-            type="button"
-            onClick={onFinishEarly}
-            className="btn-theme-secondary w-full py-3 min-h-[44px] text-sm font-semibold"
-          >
-            Завершить по капиталу и забрать коины
-          </button>
+          {canFinishEarly && (
+            <button
+              type="button"
+              onClick={onFinishEarly}
+              className="btn-theme-secondary w-full py-3 min-h-[44px] text-sm font-semibold"
+            >
+              Завершить по капиталу и забрать коины
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={onRestart}
-            className="btn-theme-surface w-full inline-flex items-center justify-center gap-2 py-3 min-h-[44px] text-sm font-semibold"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Начать заново
-          </button>
+          {canRestart && (
+            <button
+              type="button"
+              onClick={onRestart}
+              className="btn-theme-surface w-full inline-flex items-center justify-center gap-2 py-3 min-h-[44px] text-sm font-semibold"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Начать заново
+            </button>
+          )}
 
           <button
             type="button"

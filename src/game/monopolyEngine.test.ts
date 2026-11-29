@@ -223,3 +223,32 @@ test('all 4 official Monopoly editions have 40 tiles, official counts, zero over
   assert.equal(ruTiles[37].name, 'Малая Бронная');
   assert.equal(ruTiles[39].name, 'ул. Арбат');
 });
+
+test('Chance moveSteps resolves destination tile and early finish picks richest player', async () => {
+  const { declareEarlyFinishByNetWorth } = await import('./monopolyEngine');
+  const { getEdition } = await import('./catalog');
+
+  const ed = getEdition('world');
+  const moveCardIdx = ed.chanceCards.findIndex((c) => typeof c.moveSteps === 'number');
+  assert.ok(moveCardIdx >= 0, 'World edition should have a moveSteps Chance card');
+  const moveSteps = ed.chanceCards[moveCardIdx].moveSteps!;
+
+  // Start at position 33, roll 1+2=3 -> lands on tile 36 (Chance) -> moveSteps moves to 36 + moveSteps
+  let state = makeTwoPlayerGame('bots');
+  state.players[0].position = 33;
+  state = rollDiceAndMove(state, [1, 2], moveCardIdx);
+  const expectedPos = (36 + moveSteps + 40) % 40;
+  assert.equal(state.players[0].position, expectedPos);
+  // Tile 39 (when moveSteps === 3) is buyable, so phase transitions to awaiting_buy
+  if (expectedPos === 39) {
+    assert.equal(state.phase, 'awaiting_buy');
+    assert.equal(state.pendingTileId, 39);
+  }
+
+  // Early finish picks player with highest net worth
+  state.players[0].money = 25000;
+  state.players[1].money = 9000;
+  const finished = declareEarlyFinishByNetWorth(state);
+  assert.equal(finished.phase, 'game_over');
+  assert.equal(finished.winnerId, 'p1');
+});

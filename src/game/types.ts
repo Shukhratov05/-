@@ -156,6 +156,7 @@ export interface PlayerProfile {
   displayName: string;
   username: string;
   telegramId?: string;
+  avatarUrl?: string;
   coins: number;
   seasonalPoints: number;
   rankedPoints: number; // Strictly earned from games with friends only
@@ -182,6 +183,7 @@ export interface LeaderboardEntry {
   userId: string;
   displayName: string;
   username: string;
+  avatarUrl?: string;
   frameId: string;
   tokenId: string;
   rankedPoints: number;
@@ -214,6 +216,7 @@ export interface GamePlayer {
   id: string;
   name: string;
   isBot: boolean;
+  avatarUrl?: string;
   color: string;
   money: number;
   position: number;
@@ -299,6 +302,7 @@ export interface ChatMessage {
 export interface RoomMember {
   userId: string;
   displayName: string;
+  avatarUrl?: string;
   isBot: boolean;
   ready: boolean;
   equipped: EquippedLoadout;

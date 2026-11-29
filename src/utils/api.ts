@@ -47,6 +47,7 @@ export async function bootstrapSession(seed: {
   initData?: string;
   displayName?: string;
   username?: string;
+  avatarUrl?: string;
 }): Promise<PlayerProfile> {
   const guestId = getOrCreateGuestId();
   const data = await apiFetch<{ token: string; profile: PlayerProfile }>(
@@ -58,6 +59,7 @@ export async function bootstrapSession(seed: {
         guestId,
         displayName: seed.displayName || 'Неон Игрок',
         username: seed.username || 'neon_player',
+        avatarUrl: seed.avatarUrl || '',
       }),
     }
   );
