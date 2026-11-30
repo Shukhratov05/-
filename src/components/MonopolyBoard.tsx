@@ -16,6 +16,12 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  clamp2DPan,
+  compute2DBoardBounds,
+  computeFocusTilePan,
+  mapRotatedPointerDelta,
+} from '../game/boardCamera';
+import {
   BOARD_SIZE,
   DISTRICT_COLORS,
   getBoardTiles,
@@ -63,6 +69,8 @@ export function MonopolyBoard({
   backgroundSkinId,
   uiThemeId,
   rollingAnim,
+  landscapeMode = false,
+  landscapeRotated = false,
   viewMode,
   onChangeViewMode,
   onSelectTile,
@@ -73,6 +81,8 @@ export function MonopolyBoard({
   backgroundSkinId?: string;
   uiThemeId?: string;
   rollingAnim?: boolean;
+  landscapeMode?: boolean;
+  landscapeRotated?: boolean;
   viewMode: BoardViewMode;
   onChangeViewMode: (m: BoardViewMode) => void;
   onSelectTile: (tileId: number) => void;
@@ -93,20 +103,68 @@ export function MonopolyBoard({
     title: skinItem?.name || 'Неон Мегаполис',
   };
 
-  // Interactive zoom & pan camera state for 2D Map mode
+  // Interactive zoom & full X/Y swipe-pan camera state for 2D Map mode
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
   const [imgError, setImgError] = useState(false);
+  const [viewportSize, setViewportSize] = useState({ width: 640, height: 640 });
+
+  const mapViewportRef = useRef<HTMLDivElement | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ initialDist: number; initialZoom: number } | null>(null);
+  const suppressClickUntilRef = useRef<number>(0);
 
   const dragRef = useRef<{
-    dragging: boolean;
+    active: boolean;
+    moved: boolean;
+    pointerId: number | null;
     startX: number;
     startY: number;
     originX: number;
     originY: number;
-  }>({ dragging: false, startX: 0, startY: 0, originX: 0, originY: 0 });
+  }>({
+    active: false,
+    moved: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+  });
   const trackScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const bounds = compute2DBoardBounds(viewportSize, zoom);
+
+  // Track exact 2D board viewport dimensions on mobile, desktop, and landscape toggle
+  useEffect(() => {
+    if (viewMode !== 'map') return;
+    const el = mapViewportRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setViewportSize((prev) =>
+          Math.abs(prev.width - w) > 2 || Math.abs(prev.height - h) > 2
+            ? { width: w, height: h }
+            : prev
+        );
+      }
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [viewMode, landscapeMode, landscapeRotated]);
+
+  // Keep pan clamped whenever viewport or zoom changes
+  useEffect(() => {
+    setPan((prev) => clamp2DPan(prev, bounds));
+  }, [bounds.maxPanX, bounds.maxPanY]);
 
   useEffect(() => {
     setImgError(false);
@@ -114,20 +172,22 @@ export function MonopolyBoard({
 
   useEffect(() => {
     if (!autoFollow || !activePlayer || viewMode !== 'map') return;
-    if (zoom <= 1.05) {
+    if (!bounds.canSwipe) {
       setPan({ x: 0, y: 0 });
       return;
     }
     const tile = tiles[activePlayer.position];
     if (!tile) return;
-    const normX = (tile.gridCol - 5) / 5;
-    const normY = (tile.gridRow - 5) / 5;
-    const maxShift = (zoom - 1) * 185;
-    setPan({
-      x: Math.round(-normX * maxShift),
-      y: Math.round(-normY * maxShift),
-    });
-  }, [activePlayer?.position, zoom, autoFollow, viewMode, tiles]);
+    setPan(computeFocusTilePan(tile.gridCol, tile.gridRow, bounds));
+  }, [
+    activePlayer?.position,
+    autoFollow,
+    viewMode,
+    tiles,
+    bounds.canSwipe,
+    bounds.maxPanX,
+    bounds.maxPanY,
+  ]);
 
   useEffect(() => {
     if (viewMode === 'track' && trackScrollRef.current) {
@@ -136,13 +196,12 @@ export function MonopolyBoard({
   }, [activePlayer?.position, viewMode]);
 
   const handleZoomIn = () => {
-    setZoom((z) => Math.min(2.1, Number((z + 0.25).toFixed(2))));
+    setZoom((z) => Math.min(bounds.maxZoom, Number((z + 0.25).toFixed(2))));
   };
 
   const handleZoomOut = () => {
     setZoom((z) => {
-      const next = Math.max(1, Number((z - 0.25).toFixed(2)));
-      if (next <= 1) setPan({ x: 0, y: 0 });
+      const next = Math.max(bounds.minZoom, Number((z - 0.25).toFixed(2)));
       return next;
     });
   };
@@ -154,42 +213,107 @@ export function MonopolyBoard({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (zoom <= 1) return;
-    if ((e.target as HTMLElement).closest('button')) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Start 2-finger pinch zoom if two touch pointers are down
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pinchRef.current = { initialDist: Math.max(10, dist), initialZoom: zoom };
+      dragRef.current.active = false;
+      setIsDragging(false);
+      return;
+    }
+
+    if (!bounds.canSwipe) return;
+
     dragRef.current = {
-      dragging: true,
+      active: true,
+      moved: false,
+      pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       originX: pan.x,
       originY: pan.y,
     };
-    setAutoFollow(false);
-    e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current.dragging) return;
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
-    const limit = (zoom - 1) * 260;
-    setPan({
-      x: Math.max(-limit, Math.min(limit, dragRef.current.originX + dx)),
-      y: Math.max(-limit, Math.min(limit, dragRef.current.originY + dy)),
-    });
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Pinch-to-zoom with 2 fingers
+    if (activePointersRef.current.size === 2 && pinchRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const ratio = dist / pinchRef.current.initialDist;
+      const nextZoom = Math.max(
+        bounds.minZoom,
+        Math.min(bounds.maxZoom, Number((pinchRef.current.initialZoom * ratio).toFixed(2)))
+      );
+      setZoom(nextZoom);
+      setAutoFollow(false);
+      suppressClickUntilRef.current = Date.now() + 240;
+      return;
+    }
+
+    if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
+
+    const rawDx = e.clientX - dragRef.current.startX;
+    const rawDy = e.clientY - dragRef.current.startY;
+    const delta = mapRotatedPointerDelta(rawDx, rawDy, landscapeRotated);
+
+    if (!dragRef.current.moved) {
+      if (Math.hypot(delta.x, delta.y) < 6) return;
+      dragRef.current.moved = true;
+      setIsDragging(true);
+      setAutoFollow(false);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture edge cases
+      }
+    }
+
+    setPan(
+      clamp2DPan(
+        {
+          x: dragRef.current.originX + delta.x,
+          y: dragRef.current.originY + delta.y,
+        },
+        bounds
+      )
+    );
   };
 
-  const handlePointerUp = () => {
-    dragRef.current.dragging = false;
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current = null;
+    }
+    if (dragRef.current.pointerId === e.pointerId) {
+      if (dragRef.current.moved) {
+        suppressClickUntilRef.current = Date.now() + 220;
+      }
+      dragRef.current.active = false;
+      dragRef.current.moved = false;
+      dragRef.current.pointerId = null;
+      setIsDragging(false);
+    }
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (!e.ctrlKey && Math.abs(e.deltaY) < 4) return;
     const delta = e.deltaY < 0 ? 0.15 : -0.15;
-    setZoom((prev) => {
-      const next = Math.max(1, Math.min(2.1, Number((prev + delta).toFixed(2))));
-      if (next <= 1) setPan({ x: 0, y: 0 });
-      return next;
-    });
+    setZoom((prev) =>
+      Math.max(bounds.minZoom, Math.min(bounds.maxZoom, Number((prev + delta).toFixed(2))))
+    );
+  };
+
+  const handleTileTap = (tileId: number) => {
+    if (Date.now() < suppressClickUntilRef.current) return;
+    onSelectTile(tileId);
   };
 
   const playersByTile = new Map<number, typeof gameState.players>();
@@ -207,11 +331,11 @@ export function MonopolyBoard({
   });
 
   return (
-    <div className="flex flex-col w-full h-full gap-2.5">
+    <div className={`flex flex-col w-full h-full ${landscapeMode ? 'gap-1.5' : 'gap-2.5'}`}>
       {/* Compact Camera & View Toolbar */}
-      <div className="flex items-center justify-between gap-2 px-0.5 flex-wrap">
+      <div className="flex items-center justify-between gap-1.5 px-0.5 flex-wrap shrink-0">
         <div
-          className="inline-flex items-center p-1 theme-surface"
+          className="inline-flex items-center p-0.5 sm:p-1 theme-surface"
           role="tablist"
           aria-label="Режим отображения доски"
         >
@@ -220,72 +344,88 @@ export function MonopolyBoard({
             role="tab"
             aria-selected={viewMode === '3d'}
             onClick={() => onChangeViewMode('3d')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              landscapeMode
+                ? 'px-2 py-1 min-h-[30px] text-[11px]'
+                : 'px-3 py-1.5 min-h-[36px] text-xs'
+            } ${
               viewMode === '3d'
                 ? 'tab-theme-active'
                 : 'theme-muted hover:text-white'
             }`}
           >
             <Box className="w-3.5 h-3.5" />
-            3D Доска
+            {landscapeMode ? '3D' : '3D Доска'}
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'map'}
             onClick={() => onChangeViewMode('map')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              landscapeMode
+                ? 'px-2 py-1 min-h-[30px] text-[11px]'
+                : 'px-3 py-1.5 min-h-[36px] text-xs'
+            } ${
               viewMode === 'map'
                 ? 'tab-theme-active'
                 : 'theme-muted hover:text-white'
             }`}
           >
             <Grid2X2 className="w-3.5 h-3.5" />
-            2D Карта
+            {landscapeMode ? '2D Карта' : '2D Карта'}
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'track'}
             onClick={() => onChangeViewMode('track')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              landscapeMode
+                ? 'px-2 py-1 min-h-[30px] text-[11px]'
+                : 'px-3 py-1.5 min-h-[36px] text-xs'
+            } ${
               viewMode === 'track'
                 ? 'tab-theme-active'
                 : 'theme-muted hover:text-white'
             }`}
           >
             <Rows3 className="w-3.5 h-3.5" />
-            Лента пути
+            {landscapeMode ? 'Лента' : 'Лента пути'}
           </button>
         </div>
 
         {viewMode === 'map' ? (
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => {
                 const next = !autoFollow;
                 setAutoFollow(next);
-                if (next && zoom === 1) setZoom(1.45);
+                if (next && !bounds.canSwipe) setZoom(1.4);
               }}
               aria-label="Авто-фокус на активного игрока"
-              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 min-h-[36px] rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
-                autoFollow && zoom > 1
+              className={`inline-flex items-center gap-1 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                landscapeMode ? 'px-2 h-7' : 'px-2 sm:px-2.5 py-1.5 min-h-[34px]'
+              } ${
+                autoFollow && bounds.canSwipe
                   ? 'bg-cyan-400/15 border-cyan-400/45 text-cyan-200'
                   : 'bg-[#0D1322] border-slate-800 text-slate-300 hover:border-slate-600'
               }`}
             >
               <Focus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Фокус</span>
+              {!landscapeMode && <span className="hidden sm:inline">Фокус</span>}
             </button>
             <button
               type="button"
               onClick={handleZoomOut}
-              disabled={zoom <= 1}
+              disabled={zoom <= bounds.minZoom + 0.01}
               aria-label="Уменьшить масштаб доски"
-              className="w-8 h-9 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-200 hover:border-slate-600 disabled:opacity-40"
+              className={`inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-200 hover:border-slate-600 disabled:opacity-40 ${
+                landscapeMode ? 'w-7 h-7' : 'w-8 h-8 sm:w-9 sm:h-9'
+              }`}
             >
-              <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Minus className="w-3.5 h-3.5" />
             </button>
             <span className="font-mono-num text-[11px] sm:text-xs text-slate-300 w-9 text-center">
               {Math.round(zoom * 100)}%
@@ -293,18 +433,22 @@ export function MonopolyBoard({
             <button
               type="button"
               onClick={handleZoomIn}
-              disabled={zoom >= 2.1}
+              disabled={zoom >= bounds.maxZoom - 0.01}
               aria-label="Увеличить масштаб доски"
-              className="w-8 h-9 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-200 hover:border-slate-600 disabled:opacity-40"
+              className={`inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-200 hover:border-slate-600 disabled:opacity-40 ${
+                landscapeMode ? 'w-7 h-7' : 'w-8 h-8 sm:w-9 sm:h-9'
+              }`}
             >
-              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Plus className="w-3.5 h-3.5" />
             </button>
-            {zoom > 1 && (
+            {(zoom !== 1 || pan.x !== 0 || pan.y !== 0) && (
               <button
                 type="button"
                 onClick={handleResetView}
-                aria-label="Сбросить масштаб"
-                className="w-8 h-9 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-300 hover:text-cyan-300"
+                aria-label="Сбросить масштаб и позицию"
+                className={`inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-300 hover:text-cyan-300 ${
+                  landscapeMode ? 'w-7 h-7' : 'w-8 h-8 sm:w-9 sm:h-9'
+                }`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -326,7 +470,11 @@ export function MonopolyBoard({
       {/* MODE 0: FULL INTERACTIVE 3D THREE.JS BOARD */}
       {viewMode === '3d' && (
         <div
-          className="w-full h-[54vh] min-h-[370px] sm:h-[64vh] lg:h-[75vh] max-h-[760px]"
+          className={
+            landscapeMode
+              ? 'w-full flex-1 min-h-[240px]'
+              : 'w-full h-[54vh] min-h-[370px] sm:h-[64vh] lg:h-[75vh] max-h-[760px]'
+          }
           data-testid="monopoly-board-3d"
         >
           <MonopolyBoard3D
@@ -335,37 +483,62 @@ export function MonopolyBoard({
             backgroundSkinId={backgroundSkinId}
             uiThemeId={uiThemeId}
             rollingAnim={rollingAnim}
+            landscapeRotated={landscapeRotated}
             selectedTileId={selectedTileId}
             onSelectTile={onSelectTile}
           />
         </div>
       )}
 
-      {/* MODE 1: INTERACTIVE 2D PHOTO MAP WITH ZOOM & PAN (OFFICIAL 11x11 40-TILE BOARD) */}
+      {/* MODE 1: INTERACTIVE 2D PHOTO MAP WITH FREE X/Y SWIPE & PINCH ZOOM */}
       {viewMode === 'map' && (
-        <div className="w-full overflow-x-auto pb-1">
+        <div
+          ref={mapViewportRef}
+          className={`relative w-full rounded-2xl overflow-hidden bg-[#060912] border select-none touch-none ${
+            bounds.canSwipe
+              ? isDragging
+                ? 'cursor-grabbing'
+                : 'cursor-grab'
+              : 'cursor-default'
+          } ${
+            landscapeMode
+              ? 'flex-1 min-h-[240px]'
+              : 'h-[56vh] min-h-[370px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
+          }`}
+          style={{
+            borderColor: theme.border,
+            boxShadow: `0 0 36px ${theme.centerGlow}`,
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onWheel={handleWheel}
+          data-testid="monopoly-board-map"
+          data-pan-x={pan.x}
+          data-pan-y={pan.y}
+          data-zoom={zoom}
+          data-can-swipe={String(bounds.canSwipe)}
+        >
+          {bounds.canSwipe && (
+            <div className="pointer-events-none absolute top-2 left-2 z-30 px-2 py-0.5 rounded-md bg-[#060912]/80 border border-slate-700/70 text-[10px] text-cyan-200/90">
+              Свайп по доске · Клик — город
+            </div>
+          )}
+
           <div
-            className="relative w-full min-w-[660px] sm:min-w-0 max-w-[min(100%,86vh)] aspect-square mx-auto rounded-2xl overflow-hidden bg-[#060912] border select-none touch-none"
+            className={`absolute left-1/2 top-1/2 grid gap-[2px] p-[3px] ${
+              isDragging ? '' : 'transition-transform duration-200 ease-out'
+            }`}
             style={{
-              borderColor: theme.border,
-              boxShadow: `0 0 36px ${theme.centerGlow}`,
+              width: `${bounds.boardSize}px`,
+              height: `${bounds.boardSize}px`,
+              gridTemplateColumns: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
+              gridTemplateRows: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
+              transform: `translate3d(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px), 0) scale(${zoom})`,
+              transformOrigin: 'center center',
             }}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            onWheel={handleWheel}
-            data-testid="monopoly-board-map"
           >
-            <div
-              className="w-full h-full grid gap-[2px] p-[3px] transition-transform duration-200 ease-out"
-              style={{
-                gridTemplateColumns: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
-                gridTemplateRows: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
-                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-                transformOrigin: 'center center',
-              }}
-            >
               {/* Center Medallion spanning rows 2..10, cols 2..10 */}
               <div
                 className="relative rounded-xl overflow-hidden flex flex-col items-center justify-center p-3 text-center border border-slate-800/80"
@@ -478,7 +651,7 @@ export function MonopolyBoard({
                   <button
                     key={tile.id}
                     type="button"
-                    onClick={() => onSelectTile(tile.id)}
+                    onClick={() => handleTileTap(tile.id)}
                     title={`${tile.name}${
                       tile.price > 0
                         ? ` · Цена: ${tile.price} ${cur}${
@@ -589,7 +762,6 @@ export function MonopolyBoard({
                 );
               })}
             </div>
-          </div>
         </div>
       )}
 

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Compass, Eye, LocateFixed } from 'lucide-react';
+import { computeRaycasterNDC } from '../game/boardCamera';
 import { getBoardTiles, getEdition, getShopItemById } from '../game/catalog';
 import { getUiTheme } from '../game/themes';
 import {
@@ -29,6 +30,7 @@ interface MonopolyBoard3DProps {
   backgroundSkinId?: string;
   uiThemeId?: string;
   rollingAnim?: boolean;
+  landscapeRotated?: boolean;
   selectedTileId: number | null;
   onSelectTile: (tileId: number) => void;
 }
@@ -85,6 +87,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   backgroundSkinId = 'bg_obsidian',
   uiThemeId,
   rollingAnim = false,
+  landscapeRotated = false,
   selectedTileId,
   onSelectTile,
 }) => {
@@ -103,6 +106,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
   const rollingRef = useRef<boolean>(rollingAnim);
   rollingRef.current = rollingAnim;
+
+  const landscapeRotatedRef = useRef<boolean>(landscapeRotated);
+  landscapeRotatedRef.current = landscapeRotated;
 
   const atlasCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
@@ -530,8 +536,14 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (dist > 7) return;
       const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      const ndc = computeRaycasterNDC(
+        e.clientX,
+        e.clientY,
+        rect,
+        landscapeRotatedRef.current
+      );
+      pointer.x = ndc.x;
+      pointer.y = ndc.y;
       raycaster.setFromCamera(pointer, camera);
       const meshes = Array.from(ctxObj.tileMeshes.values());
       const hits = raycaster.intersectObjects(meshes, false);

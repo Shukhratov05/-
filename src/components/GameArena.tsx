@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Briefcase,
   Building2,
@@ -9,9 +9,13 @@ import {
   Home,
   MessageSquare,
   Pause,
+  RotateCw,
+  ScrollText,
   Send,
   ShoppingBag,
+  Smartphone,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
   X,
@@ -94,9 +98,76 @@ export function GameArena({
 }) {
   const [viewMode, setViewMode] = useState<BoardViewMode>('3d');
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
-  const [dockTab, setDockTab] = useState<'controls' | 'assets' | 'chat'>('controls');
+  const [dockTab, setDockTab] = useState<'log' | 'players' | 'assets' | 'chat'>('log');
   const [assetsFilter, setAssetsFilter] = useState<'mine' | 'all'>('mine');
   const [chatInput, setChatInput] = useState('');
+  const [orientationMode, setOrientationMode] = useState<'portrait' | 'landscape'>('portrait');
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 800,
+  }));
+
+  // Reset dock to Chronicle ("Хроника") by default whenever a new match starts
+  useEffect(() => {
+    setDockTab('log');
+  }, [gameState.id]);
+
+  // Track viewport size for smart landscape rotation on portrait phones
+  useEffect(() => {
+    const syncViewport = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+    };
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+    };
+  }, []);
+
+  // Unlock native orientation cleanly on unmount
+  useEffect(() => {
+    return () => {
+      try {
+        (window.screen?.orientation as { unlock?: () => void } | undefined)?.unlock?.();
+      } catch {
+        // Ignore unsupported browsers
+      }
+    };
+  }, []);
+
+  const isLandscape = orientationMode === 'landscape';
+  const landscapeRotated = isLandscape && viewport.h > viewport.w;
+
+  // Prevent background page bounce/scroll while fixed rotated landscape mode is active
+  useEffect(() => {
+    if (!landscapeRotated) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [landscapeRotated]);
+
+  const handleToggleOrientation = () => {
+    setOrientationMode((prev) => {
+      const next = prev === 'landscape' ? 'portrait' : 'landscape';
+      try {
+        const orient = window.screen?.orientation as
+          | { lock?: (mode: string) => Promise<void>; unlock?: () => void }
+          | undefined;
+        if (next === 'landscape') {
+          orient?.lock?.('landscape')?.catch?.(() => {});
+          window.Telegram?.WebApp?.expand?.();
+        } else {
+          orient?.unlock?.();
+        }
+      } catch {
+        // Fallback CSS landscape layout handles Telegram WebViews seamlessly
+      }
+      return next;
+    });
+  };
 
   const tiles = getBoardTiles(gameState.editionId);
   const edition = getEdition(gameState.editionId);
@@ -236,14 +307,38 @@ export function GameArena({
     profile.equipped.background
   );
 
+  const containerClassName = landscapeRotated
+    ? 'fixed top-1/2 left-1/2 z-20 flex flex-col overflow-hidden'
+    : isLandscape
+    ? 'h-dvh w-full flex flex-col overflow-hidden'
+    : 'min-h-screen w-full flex flex-col';
+
+  const containerStyle: React.CSSProperties = landscapeRotated
+    ? {
+        ...arenaBgStyle,
+        color: 'var(--t-text)',
+        width: '100dvh',
+        height: '100vw',
+        transform: 'translate(-50%, -50%) rotate(90deg)',
+        transformOrigin: 'center center',
+      }
+    : {
+        ...arenaBgStyle,
+        color: 'var(--t-text)',
+      };
+
   return (
     <div
-      className="min-h-screen w-full flex flex-col"
-      style={{ ...arenaBgStyle, color: 'var(--t-text)' }}
+      className={containerClassName}
+      style={containerStyle}
+      data-orientation-mode={orientationMode}
+      data-landscape-rotated={String(landscapeRotated)}
     >
-      {/* Compact Perimeter Top HUD Strip (<= 15% mobile height cap) */}
+      {/* Compact Perimeter Top HUD Strip */}
       <div
-        className="sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-5 h-14 shrink-0"
+        className={`sticky top-0 z-30 flex items-center justify-between gap-2 shrink-0 ${
+          isLandscape ? 'px-3 h-11' : 'px-3 sm:px-5 h-14'
+        }`}
         style={{
           backgroundColor: `${uiTheme.surfaceHex}F0`,
           borderBottom: '1px solid var(--t-border)',
@@ -270,17 +365,54 @@ export function GameArena({
           </div>
         </div>
 
-        {/* Utility Icon Buttons (Game Shell top-right cluster) */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Utility Icon Buttons (Wallet, Orientation Toggle, Leaderboard, Mute, Pause) */}
+        <div className={`flex items-center shrink-0 ${isLandscape ? 'gap-1.5' : 'gap-1 sm:gap-1.5'}`}>
           <button
             type="button"
             onClick={() => onOpenHub('shop')}
             aria-label={`Магазин и кошелёк ${profile.coins} коинов`}
-            className="inline-flex items-center gap-1.5 px-3 h-10 btn-theme-surface text-xs font-mono-num font-bold theme-accent-text whitespace-nowrap"
+            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 btn-theme-surface text-[11px] sm:text-xs font-mono-num font-bold theme-accent-text whitespace-nowrap ${
+              isLandscape ? 'h-8' : 'h-9 sm:h-10'
+            }`}
           >
-            <ShoppingBag className="w-3.5 h-3.5" />
+            <ShoppingBag className="w-3.5 h-3.5 hidden sm:inline" />
             <Coins className="w-3.5 h-3.5" />
             {profile.coins}
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            data-orientation-toggle="true"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              handleToggleOrientation();
+            }}
+            aria-pressed={isLandscape}
+            aria-label={
+              isLandscape
+                ? 'Переключить в вертикальный режим'
+                : 'Переключить в альбомный режим'
+            }
+            title={
+              isLandscape
+                ? 'Вернуть вертикальный режим'
+                : 'Открыть альбомный режим'
+            }
+            className={`inline-flex items-center justify-center gap-1.5 btn-theme-surface text-xs font-semibold whitespace-nowrap transition-colors ${
+              isLandscape
+                ? 'h-8 px-2.5 tab-theme-active'
+                : 'w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 theme-muted hover:text-white'
+            }`}
+          >
+            {isLandscape ? (
+              <Smartphone className="w-4 h-4" />
+            ) : (
+              <RotateCw className="w-4 h-4" />
+            )}
+            <span className={isLandscape ? 'inline' : 'hidden sm:inline'}>
+              {isLandscape ? 'Вертикальный' : 'Альбомный'}
+            </span>
           </button>
 
           <button
@@ -291,7 +423,9 @@ export function GameArena({
               onOpenHub('leaderboard');
             }}
             aria-label="Таблица лидеров"
-            className="w-10 h-10 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+            className={`btn-theme-surface flex items-center justify-center theme-muted hover:text-white ${
+              isLandscape ? 'w-8 h-8' : 'w-9 h-9 sm:w-10 sm:h-10'
+            }`}
           >
             <Trophy className="w-4 h-4" />
           </button>
@@ -304,7 +438,9 @@ export function GameArena({
               onToggleMute();
             }}
             aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-            className="w-10 h-10 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+            className={`btn-theme-surface flex items-center justify-center theme-muted hover:text-white ${
+              isLandscape ? 'w-8 h-8' : 'w-9 h-9 sm:w-10 sm:h-10'
+            }`}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -317,23 +453,39 @@ export function GameArena({
               onOpenPause();
             }}
             aria-label="Пауза"
-            className="w-10 h-10 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+            className={`btn-theme-surface flex items-center justify-center theme-muted hover:text-white ${
+              isLandscape ? 'w-8 h-8' : 'w-9 h-9 sm:w-10 sm:h-10'
+            }`}
           >
             <Pause className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Main Panoramic Arena: Desktop 2-Col | Mobile Vertical Stack */}
-      <div className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-5 py-3 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      {/* Main Panoramic Arena: Landscape Side-by-Side vs Standard Responsive Stack */}
+      <div
+        className={
+          isLandscape
+            ? 'flex-1 min-h-0 w-full px-2.5 py-2 grid grid-cols-12 gap-2.5 overflow-hidden'
+            : 'flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-5 py-3 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start'
+        }
+      >
         {/* LEFT / PRIMARY: Interactive 3D & 2D Monopoly Board */}
-        <div className="lg:col-span-8 flex flex-col">
+        <div
+          className={
+            isLandscape
+              ? 'col-span-7 h-full min-h-0 flex flex-col'
+              : 'lg:col-span-8 flex flex-col'
+          }
+        >
           <MonopolyBoard
             gameState={gameState}
             boardSkinId={profile.equipped.board}
             backgroundSkinId={profile.equipped.background}
             uiThemeId={profile.equipped.theme}
             rollingAnim={rollingAnim}
+            landscapeMode={isLandscape}
+            landscapeRotated={landscapeRotated}
             viewMode={viewMode}
             onChangeViewMode={setViewMode}
             onSelectTile={setSelectedTileId}
@@ -341,10 +493,16 @@ export function GameArena({
           />
         </div>
 
-        {/* RIGHT / PERIMETER DOCK: Dice Tray, Actions, Players, Chat */}
-        <aside className="lg:col-span-4 flex flex-col gap-3.5 pb-4">
+        {/* RIGHT / PERIMETER DOCK: Dice Tray, Actions, Chronicle, Players, Assets, Chat */}
+        <aside
+          className={
+            isLandscape
+              ? 'col-span-5 h-full min-h-0 overflow-y-auto flex flex-col gap-2.5 pr-0.5'
+              : 'lg:col-span-4 flex flex-col gap-3.5 pb-4'
+          }
+        >
           {/* Active Turn & Custom Dice Tray */}
-          <div className="theme-surface p-4 space-y-4">
+          <div className={`theme-surface ${isLandscape ? 'p-3 space-y-2.5' : 'p-4 space-y-4'}`}>
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="text-xs theme-muted">
@@ -584,51 +742,125 @@ export function GameArena({
             )}
           </div>
 
-          {/* Dock Switcher: Players & Log vs Acquired City Deeds vs Live Chat & Stickers */}
+          {/* Dock Switcher: Chronicle (Default) | Players | Acquired City Deeds | Live Chat */}
           <div className="theme-surface overflow-hidden">
             <div
-              className="grid grid-cols-3"
+              className="grid grid-cols-4"
+              role="tablist"
+              aria-label="Разделы панели партии"
               style={{ borderBottom: '1px solid var(--t-border)' }}
             >
               <button
                 type="button"
-                onClick={() => setDockTab('controls')}
-                className={`py-2.5 text-xs font-semibold transition-colors ${
-                  dockTab === 'controls'
+                role="tab"
+                aria-selected={dockTab === 'log'}
+                data-dock-tab="log"
+                onClick={() => setDockTab('log')}
+                className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                  dockTab === 'log'
                     ? 'tab-theme-active'
                     : 'theme-muted hover:text-white'
                 }`}
               >
-                Игроки
+                <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                <span>Хроника</span>
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={dockTab === 'players'}
+                data-dock-tab="players"
+                onClick={() => setDockTab('players')}
+                className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                  dockTab === 'players'
+                    ? 'tab-theme-active'
+                    : 'theme-muted hover:text-white'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>Игроки</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={dockTab === 'assets'}
+                data-dock-tab="assets"
                 onClick={() => setDockTab('assets')}
-                className={`py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
+                className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
                   dockTab === 'assets'
                     ? 'tab-theme-active'
                     : 'theme-muted hover:text-white'
                 }`}
               >
-                <Briefcase className="w-3.5 h-3.5" />
-                Активы ({myOwnedEntries.length})
+                <Briefcase className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Активы{myOwnedEntries.length > 0 ? ` (${myOwnedEntries.length})` : ''}
+                </span>
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={dockTab === 'chat'}
+                data-dock-tab="chat"
                 onClick={() => setDockTab('chat')}
-                className={`py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
+                className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
                   dockTab === 'chat'
                     ? 'tab-theme-active'
                     : 'theme-muted hover:text-white'
                 }`}
               >
-                <MessageSquare className="w-3.5 h-3.5" />
-                Чат
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <span>Чат</span>
               </button>
             </div>
 
-            {dockTab === 'controls' ? (
-              <div className="p-3.5 space-y-3.5">
+            {dockTab === 'log' ? (
+              /* Match Chronicle Tab (Default on match start) */
+              <div className="p-3.5 space-y-2.5" data-testid="match-chronicle-panel">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                  <span className="font-semibold text-slate-300">
+                    Хроника партии · Ход {gameState.turnNumber}
+                  </span>
+                  {localGamePlayer && (
+                    <span className="font-mono-num text-amber-300 font-bold">
+                      {localGamePlayer.money.toLocaleString('ru-RU')} {cur}
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  className={`${
+                    isLandscape ? 'max-h-44' : 'max-h-[340px]'
+                  } overflow-y-auto space-y-1.5 pr-1`}
+                >
+                  {gameState.logs.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-slate-500">
+                      События партии появятся здесь после первого броска
+                    </div>
+                  ) : (
+                    gameState.logs.slice(0, 35).map((log, idx) => (
+                      <div
+                        key={log.id}
+                        className={`px-2.5 py-2 rounded-lg border text-xs leading-snug ${
+                          log.tone === 'combo'
+                            ? 'bg-cyan-950/35 border-cyan-500/35 text-cyan-200 font-medium'
+                            : log.tone === 'cash'
+                            ? 'bg-amber-950/25 border-amber-500/30 text-amber-200'
+                            : log.tone === 'alert'
+                            ? 'bg-rose-950/35 border-rose-500/35 text-rose-200'
+                            : idx === 0
+                            ? 'bg-[#10192D] border-slate-700/80 text-slate-100'
+                            : 'bg-[#080C17] border-slate-800/80 text-slate-300'
+                        }`}
+                      >
+                        {log.text}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : dockTab === 'players' ? (
+              <div className="p-3.5 space-y-3">
                 {/* Players List with Equipped Frames, Telegram Avatars & Clickable Deed Chips */}
                 <div className="space-y-2">
                   {gameState.players.map((p, idx) => {
@@ -740,31 +972,6 @@ export function GameArena({
                       </div>
                     );
                   })}
-                </div>
-
-                {/* Recent Turn Events */}
-                <div className="border-t border-slate-800/80 pt-3">
-                  <div className="text-[11px] font-semibold text-slate-400 mb-2">
-                    Хроника партии
-                  </div>
-                  <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
-                    {gameState.logs.slice(0, 8).map((log) => (
-                      <div
-                        key={log.id}
-                        className={`text-xs leading-snug ${
-                          log.tone === 'combo'
-                            ? 'text-cyan-300 font-medium'
-                            : log.tone === 'cash'
-                            ? 'text-amber-200'
-                            : log.tone === 'alert'
-                            ? 'text-rose-300'
-                            : 'text-slate-400'
-                        }`}
-                      >
-                        {log.text}
-                      </div>
-                    ))}
-                  </div>
                 </div>
               </div>
             ) : dockTab === 'assets' ? (
@@ -976,7 +1183,9 @@ export function GameArena({
       {/* Official City Title Deed Card Modal (Стоимость, Улучшения, Рента, Залог) */}
       {inspectedTile && (
         <div
-          className="fixed inset-0 z-40 bg-black/75 flex items-end sm:items-center justify-center sm:p-4"
+          className={`${
+            landscapeRotated ? 'absolute' : 'fixed'
+          } inset-0 z-40 bg-black/75 flex items-end sm:items-center justify-center sm:p-4`}
           role="dialog"
           aria-modal="true"
           aria-label={`Карточка города ${inspectedTile.name}`}
