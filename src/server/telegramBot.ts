@@ -18,7 +18,7 @@ export interface BotCommandContext {
   profile: PlayerProfile;
   leaderboard: LeaderboardEntry[];
   miniAppUrl: string;
-  createQuickRoomCode?: () => string;
+  createQuickRoomCode?: (profile: PlayerProfile) => string;
 }
 
 export interface BotRuntimeStatus {
@@ -186,12 +186,12 @@ export function handleBotCommand(
   }
 
   if (cmd === '/room') {
-    const code = sanitizeRoomCode(ctx.createQuickRoomCode?.()) || 'DEMO40';
+    const code = sanitizeRoomCode(ctx.createQuickRoomCode?.(ctx.profile)) || 'DEMO40';
     const inviteUrl = resolveMiniAppUrl(ctx.miniAppUrl, code);
     return {
       text: [
-        `Создана ссылка для игры с друзьями (код: ${code}).`,
-        'Перешлите сообщение в чат или откройте лобби друзей в Mini App, чтобы собрать до 4 игроков.',
+        `Комната Монополии #${code} создана!`,
+        'Перешлите это сообщение друзьям или нажмите кнопку ниже — ссылка сразу откроет комнату в Mini App.',
       ].join('\n'),
       buttons: [
         {
@@ -257,7 +257,7 @@ interface TelegramApiUser {
 interface TelegramUpdate {
   update_id: number;
   message?: {
-    chat: { id: number };
+    chat: { id: number; type?: string };
     from?: TelegramApiUser;
     text?: string;
   };
@@ -273,7 +273,7 @@ export interface LiveBotOptions {
     username: string;
   }) => PlayerProfile;
   getLeaderboard: () => LeaderboardEntry[];
-  createQuickRoomCode: () => string;
+  createQuickRoomCode: (profile: PlayerProfile) => string;
 }
 
 export function startTelegramBotRunner(options: LiveBotOptions): {
@@ -356,6 +356,8 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
       });
     }
 
+    await tgCall('deleteWebhook', { drop_pending_updates: false });
+
     while (!stopped) {
       const updates = await tgCall<TelegramUpdate[]>('getUpdates', {
         offset,
@@ -387,6 +389,7 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
           createQuickRoomCode: options.createQuickRoomCode,
         });
 
+        const isGroupChat = msg.chat.type && msg.chat.type !== 'private';
         const inlineRows: Array<Array<Record<string, unknown>>> = [];
         for (const btn of reply.buttons) {
           if (
@@ -394,7 +397,22 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
             btn.url &&
             isTelegramWebAppUrl(btn.url)
           ) {
-            inlineRows.push([{ text: btn.label, web_app: { url: btn.url } }]);
+            if (isGroupChat && status.botUsername) {
+              // Telegram forbids web_app buttons inside group chats; use direct t.me startapp link
+              let startAppParam = '';
+              try {
+                const parsed = new URL(btn.url);
+                startAppParam = parsed.searchParams.get('startapp') || '';
+              } catch {
+                startAppParam = '';
+              }
+              const groupUrl = startAppParam
+                ? `https://t.me/${status.botUsername}?startapp=${encodeURIComponent(startAppParam)}`
+                : `https://t.me/${status.botUsername}?startapp`;
+              inlineRows.push([{ text: btn.label, url: groupUrl }]);
+            } else {
+              inlineRows.push([{ text: btn.label, web_app: { url: btn.url } }]);
+            }
           }
         }
 

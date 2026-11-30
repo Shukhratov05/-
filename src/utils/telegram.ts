@@ -30,6 +30,79 @@ declare global {
   }
 }
 
+const ROOM_CODE_STRICT_RE = /^[A-Z0-9]{4,8}$/;
+
+/**
+ * Normalizes any Telegram start_param or URL query value into a clean room code.
+ * Accepts: "room_ABC123", "ROOM_abc123", "ABC123". Returns null for invalid strings.
+ */
+export function parseRoomInviteCode(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const withoutPrefix = /^room_/i.test(trimmed) ? trimmed.slice(5) : trimmed;
+  const normalized = withoutPrefix.trim().toUpperCase();
+  return ROOM_CODE_STRICT_RE.test(normalized) ? normalized : null;
+}
+
+/**
+ * Extracts an invited room code from Telegram start_param, URL search params, or URL hash.
+ */
+export function extractInviteRoomCode(options?: {
+  startParam?: string | null;
+  search?: string;
+  hash?: string;
+}): string | null {
+  const tg = getTelegramWebApp();
+  const startParam =
+    options?.startParam !== undefined
+      ? options.startParam
+      : tg?.initDataUnsafe?.start_param ?? null;
+
+  const fromStartParam = parseRoomInviteCode(startParam);
+  if (fromStartParam) return fromStartParam;
+
+  const search =
+    options?.search !== undefined
+      ? options.search
+      : typeof window !== 'undefined'
+      ? window.location.search
+      : '';
+  if (search) {
+    const params = new URLSearchParams(search);
+    const candidates = [
+      params.get('startapp'),
+      params.get('tgWebAppStartParam'),
+      params.get('room'),
+    ];
+    for (const c of candidates) {
+      const code = parseRoomInviteCode(c);
+      if (code) return code;
+    }
+  }
+
+  const hash =
+    options?.hash !== undefined
+      ? options.hash
+      : typeof window !== 'undefined'
+      ? window.location.hash
+      : '';
+  if (hash && hash.length > 1) {
+    const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+    const hashCandidates = [
+      hashParams.get('tgWebAppStartParam'),
+      hashParams.get('startapp'),
+      hashParams.get('room'),
+    ];
+    for (const c of hashCandidates) {
+      const code = parseRoomInviteCode(c);
+      if (code) return code;
+    }
+  }
+
+  return null;
+}
+
 export function getTelegramWebApp(): TelegramWebApp | null {
   if (typeof window === 'undefined') return null;
   return window.Telegram?.WebApp ?? null;
@@ -59,7 +132,7 @@ export function getTelegramAuthSeed() {
     username: user?.username,
     avatarUrl: user?.photo_url,
     isTelegramEnv: Boolean(tg?.initData || user),
-    startRoomCode: tg?.initDataUnsafe?.start_param || null,
+    startRoomCode: extractInviteRoomCode(),
   };
 }
 
@@ -74,10 +147,58 @@ export function hapticImpact(style: 'light' | 'medium' | 'heavy' = 'light') {
   }
 }
 
-export function buildTelegramShareUrl(roomCode: string): string {
+/**
+ * Builds the direct room invite URL.
+ * When botUsername is known, returns a true Telegram Mini App deep link (https://t.me/<bot>?startapp=room_<CODE>)
+ * so tapping the link in Telegram immediately opens the Mini App directly inside that room.
+ */
+export function buildDirectInviteUrl(
+  roomCode: string,
+  botUsername?: string | null,
+  fallbackOrigin?: string
+): string {
+  const cleanCode = parseRoomInviteCode(roomCode) || roomCode.trim().toUpperCase();
+  const cleanBot = botUsername?.trim().replace(/^@/, '');
+  if (cleanBot && /^[A-Za-z0-9_]{3,64}$/.test(cleanBot)) {
+    return `https://t.me/${cleanBot}?startapp=room_${encodeURIComponent(cleanCode)}`;
+  }
   const origin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://t.me';
-  const joinUrl = `${origin}/?room=${encodeURIComponent(roomCode)}`;
-  const text = `Го играть в Неон Монополию! Код комнаты: ${roomCode} (очки идут в глобальный рейтинг Общего Бота)`;
+    fallbackOrigin ||
+    (typeof window !== 'undefined' ? window.location.origin : 'https://t.me');
+  return `${origin.replace(/\/+$/, '')}/?startapp=room_${encodeURIComponent(cleanCode)}`;
+}
+
+export function buildTelegramShareUrl(
+  roomCode: string,
+  botUsername?: string | null,
+  fallbackOrigin?: string
+): string {
+  const cleanCode = parseRoomInviteCode(roomCode) || roomCode.trim().toUpperCase();
+  const joinUrl = buildDirectInviteUrl(cleanCode, botUsername, fallbackOrigin);
+  const text = `Го играть в Монополию 3D! Заходи сразу в комнату #${cleanCode} — очки идут в рейтинг друзей!`;
   return `https://t.me/share/url?url=${encodeURIComponent(joinUrl)}&text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Opens Telegram's native chat-picker share sheet when running inside Telegram Mini App,
+ * or falls back to navigating safely outside Telegram.
+ */
+export function openTelegramRoomShare(
+  roomCode: string,
+  botUsername?: string | null
+): string {
+  const shareUrl = buildTelegramShareUrl(roomCode, botUsername);
+  const tg = getTelegramWebApp();
+  if (tg?.openTelegramLink) {
+    try {
+      tg.openTelegramLink(shareUrl);
+      return shareUrl;
+    } catch {
+      // Fallback below
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.location.assign(shareUrl);
+  }
+  return shareUrl;
 }

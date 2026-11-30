@@ -1,10 +1,13 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
+
+// Load local gitignored .env (not present in production deploys like Render)
+dotenv.config({ path: path.resolve(process.cwd(), '.env'), override: true });
 import {
   applySharedBotMatchReward,
   claimAchievement,
@@ -24,7 +27,9 @@ import {
   declareEarlyFinishByNetWorth,
   declineCurrentProperty,
   endTurn,
+  passAuction,
   payJailBail,
+  placeAuctionBid,
   rollDiceAndMove,
   toggleMortgage,
   useJailFreeCard,
@@ -36,6 +41,7 @@ import {
   startTelegramBotRunner,
 } from './src/server/telegramBot.ts';
 import type {
+  ActiveRoomSummary,
   ChatMessage,
   GameMode,
   LeaderboardEntry,
@@ -54,9 +60,12 @@ const SESSION_SECRET =
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
+const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+
 interface PersistedStore {
   profiles: Record<string, PlayerProfile>;
   seedLeaderboard: LeaderboardEntry[];
+  rooms: Record<string, MultiplayerRoom>;
 }
 
 const DEFAULT_SEED_LEADERBOARD: LeaderboardEntry[] = [
@@ -134,9 +143,23 @@ function loadStore(): PersistedStore {
           p.equipped.theme = 'theme_dynasty';
         }
       }
+      const rawRooms = parsed.rooms ?? {};
+      const now = Date.now();
+      const restoredRooms: Record<string, MultiplayerRoom> = {};
+      for (const [code, room] of Object.entries(rawRooms)) {
+        if (!room || !room.code || room.status === 'finished') continue;
+        const lastActive = room.updatedAt ?? room.createdAt ?? 0;
+        if (now - lastActive <= ROOM_TTL_MS) {
+          restoredRooms[code] = {
+            ...room,
+            connectedUserIds: undefined,
+          };
+        }
+      }
       return {
         profiles,
         seedLeaderboard: parsed.seedLeaderboard ?? DEFAULT_SEED_LEADERBOARD,
+        rooms: restoredRooms,
       };
     }
   } catch (err) {
@@ -145,6 +168,7 @@ function loadStore(): PersistedStore {
   return {
     profiles: {},
     seedLeaderboard: DEFAULT_SEED_LEADERBOARD,
+    rooms: {},
   };
 }
 
@@ -286,11 +310,142 @@ function todayDateKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-// Live Multiplayer Rooms
-const rooms = new Map<string, MultiplayerRoom>();
+// Live Multiplayer Rooms (rehydrated from disk so progress survives reconnects & restarts)
+const rooms = new Map<string, MultiplayerRoom>(Object.entries(store.rooms ?? {}));
 const roomSockets = new Map<string, Set<WebSocket>>();
 const socketMeta = new Map<WebSocket, { userId: string; roomCode: string | null }>();
 const roomBotTimers = new Map<string, NodeJS.Timeout>();
+
+function persistRooms() {
+  const now = Date.now();
+  const nextRooms: Record<string, MultiplayerRoom> = {};
+  for (const [code, room] of rooms.entries()) {
+    const lastActive = room.updatedAt ?? room.createdAt ?? now;
+    if (now - lastActive > ROOM_TTL_MS && room.status !== 'playing') {
+      rooms.delete(code);
+      continue;
+    }
+    if (room.status !== 'finished') {
+      const { connectedUserIds: _transient, ...clean } = room;
+      nextRooms[code] = clean;
+    }
+  }
+  store.rooms = nextRooms;
+  saveStore();
+}
+
+function getConnectedUserIdsForRoom(code: string): string[] {
+  const clients = roomSockets.get(code);
+  if (!clients) return [];
+  const ids = new Set<string>();
+  for (const ws of clients) {
+    if (ws.readyState === WebSocket.OPEN) {
+      const meta = socketMeta.get(ws);
+      if (meta?.userId) ids.add(meta.userId);
+    }
+  }
+  return Array.from(ids);
+}
+
+function serializeRoom(room: MultiplayerRoom): MultiplayerRoom {
+  return {
+    ...room,
+    connectedUserIds: getConnectedUserIdsForRoom(room.code),
+  };
+}
+
+function createRoomForHost(
+  profile: PlayerProfile,
+  rawName?: unknown,
+  rawEditionId?: unknown
+): MultiplayerRoom {
+  const code = generateRoomCode();
+  const roomName = sanitizeDisplayName(
+    rawName,
+    `Комната ${profile.displayName}`
+  );
+  const edition = getEdition(
+    typeof rawEditionId === 'string' ? rawEditionId : 'world'
+  );
+  const now = Date.now();
+  const room: MultiplayerRoom = {
+    code,
+    hostId: profile.userId,
+    name: roomName,
+    editionId: edition.id,
+    status: 'lobby',
+    members: [
+      {
+        userId: profile.userId,
+        displayName: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+        isBot: false,
+        ready: true,
+        equipped: { ...profile.equipped },
+      },
+    ],
+    gameState: null,
+    chat: [
+      {
+        id: `sys_${now}`,
+        roomId: code,
+        senderId: 'system',
+        senderName: 'Бот Монополии',
+        frameId: 'frame_cyber',
+        text: `Комната ${code} (${edition.name}) создана! Отправьте ссылку друзьям в Telegram — она откроет сразу эту комнату.`,
+        timestamp: now,
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+  };
+  rooms.set(code, room);
+  persistRooms();
+  return room;
+}
+
+function findUserActiveRoom(userId: string): MultiplayerRoom | null {
+  let best: MultiplayerRoom | null = null;
+  for (const room of rooms.values()) {
+    if (room.status === 'finished') continue;
+    if (!room.members.some((m) => m.userId === userId)) continue;
+    if (!best) {
+      best = room;
+      continue;
+    }
+    // Always prioritize an active 'playing' match over a 'lobby', then most recently updated
+    if (room.status === 'playing' && best.status !== 'playing') {
+      best = room;
+    } else if (
+      room.status === best.status &&
+      (room.updatedAt ?? room.createdAt) > (best.updatedAt ?? best.createdAt)
+    ) {
+      best = room;
+    }
+  }
+  return best;
+}
+
+function buildActiveRoomSummary(
+  room: MultiplayerRoom,
+  userId: string
+): ActiveRoomSummary {
+  const gs = room.gameState;
+  const activePlayer = gs ? gs.players[gs.currentPlayerIndex] : null;
+  const isMyAuction =
+    gs?.phase === 'awaiting_auction' &&
+    Boolean(gs.auction) &&
+    gs.auction!.activeBidderIds[gs.auction!.turnBidderIndex] === userId;
+  return {
+    code: room.code,
+    name: room.name,
+    editionId: room.editionId,
+    status: room.status === 'playing' ? 'playing' : 'lobby',
+    playersCount: room.members.length,
+    turnNumber: gs?.turnNumber ?? 0,
+    isMyTurn: Boolean(isMyAuction || (gs?.phase !== 'awaiting_auction' && activePlayer?.id === userId)),
+  };
+}
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -304,7 +459,19 @@ function generateRoomCode(): string {
 function broadcastRoom(code: string, payload: unknown) {
   const clients = roomSockets.get(code);
   if (!clients) return;
-  const msg = JSON.stringify(payload);
+  let finalPayload = payload;
+  if (
+    payload &&
+    typeof payload === 'object' &&
+    (payload as { type?: string; room?: MultiplayerRoom }).type === 'room:state' &&
+    (payload as { room?: MultiplayerRoom }).room
+  ) {
+    finalPayload = {
+      ...(payload as Record<string, unknown>),
+      room: serializeRoom((payload as { room: MultiplayerRoom }).room),
+    };
+  }
+  const msg = JSON.stringify(finalPayload);
   for (const ws of clients) {
     if (ws.readyState === WebSocket.OPEN) {
       ws.send(msg);
@@ -345,8 +512,8 @@ function scheduleBotStepForRoom(code: string) {
 
   const room = rooms.get(code);
   if (!room || !room.gameState || room.gameState.phase === 'game_over') return;
-  const current = room.gameState.players[room.gameState.currentPlayerIndex];
-  if (!current || !current.isBot) return;
+  const pendingAction = chooseBotAction(room.gameState);
+  if (!pendingAction) return;
 
   const timer = setTimeout(() => {
     roomBotTimers.delete(code);
@@ -361,14 +528,19 @@ function scheduleBotStepForRoom(code: string) {
     else if (action.type === 'roll') next = rollDiceAndMove(next);
     else if (action.type === 'buy') next = buyCurrentProperty(next);
     else if (action.type === 'decline') next = declineCurrentProperty(next);
+    else if (action.type === 'auction_bid')
+      next = placeAuctionBid(next, action.playerId, action.amount);
+    else if (action.type === 'auction_pass') next = passAuction(next, action.playerId);
     else if (action.type === 'build') next = buildHouse(next, action.tileId);
     else if (action.type === 'end_turn') next = endTurn(next);
 
     liveRoom.gameState = next;
+    liveRoom.updatedAt = Date.now();
     finalizeMultiplayerMatchIfEnded(liveRoom);
+    persistRooms();
     broadcastRoom(code, { type: 'room:state', room: liveRoom });
     scheduleBotStepForRoom(code);
-  }, 850);
+  }, pendingAction.type === 'auction_bid' || pendingAction.type === 'auction_pass' ? 700 : 850);
 
   roomBotTimers.set(code, timer);
 }
@@ -699,7 +871,13 @@ async function startServer() {
         telegramId
       ),
     getLeaderboard: buildLeaderboardEntries,
-    createQuickRoomCode: () => generateRoomCode(),
+    createQuickRoomCode: (hostProfile) => {
+      const existing = findUserActiveRoom(hostProfile.userId);
+      if (existing && existing.status === 'lobby' && existing.hostId === hostProfile.userId) {
+        return existing.code;
+      }
+      return createRoomForHost(hostProfile).code;
+    },
   });
 
   app.get('/api/bot/status', (_req, res) => {
@@ -719,7 +897,13 @@ async function startServer() {
       profile,
       leaderboard: buildLeaderboardEntries(),
       miniAppUrl: telegramBot.getStatus().miniAppUrl,
-      createQuickRoomCode: () => generateRoomCode(),
+      createQuickRoomCode: (hostProfile) => {
+        const existing = findUserActiveRoom(hostProfile.userId);
+        if (existing && existing.status === 'lobby' && existing.hostId === hostProfile.userId) {
+          return existing.code;
+        }
+        return createRoomForHost(hostProfile).code;
+      },
     });
     res.json({
       command: rawCommand || '/start',
@@ -733,7 +917,7 @@ async function startServer() {
     res.json({ leaderboard: buildLeaderboardEntries() });
   });
 
-  // 7. Public room summary list
+  // 7. Public room summary list & current player's active resumable room
   app.get('/api/rooms', (_req, res) => {
     const list = Array.from(rooms.values())
       .filter((r) => r.status === 'lobby')
@@ -745,6 +929,21 @@ async function startServer() {
       }));
     res.json({ rooms: list });
   });
+
+  app.get('/api/rooms/my-active', requireAuth, (req, res) => {
+    const userId = (req as express.Request & { userId: string }).userId;
+    const active = findUserActiveRoom(userId);
+    res.json({
+      activeRoom: active ? buildActiveRoomSummary(active, userId) : null,
+    });
+  });
+
+  // Resume bot timers for any rehydrated active rooms on startup
+  for (const room of rooms.values()) {
+    if (room.status === 'playing' && room.gameState) {
+      scheduleBotStepForRoom(room.code);
+    }
+  }
 
   // HTTP server + WebSocket attachment on port 3000
   const server = http.createServer(app);
@@ -761,6 +960,17 @@ async function startServer() {
 
     socketMeta.set(ws, { userId, roomCode: null });
 
+    // Immediately inform connecting client if they have a resumable active room/match
+    const existingActive = findUserActiveRoom(userId);
+    if (existingActive) {
+      ws.send(
+        JSON.stringify({
+          type: 'room:active_summary',
+          activeRoom: buildActiveRoomSummary(existingActive, userId),
+        })
+      );
+    }
+
     ws.on('message', (raw) => {
       let msg: { type?: string; [key: string]: unknown };
       try {
@@ -773,14 +983,36 @@ async function startServer() {
       const profile = store.profiles[meta.userId];
       if (!profile) return;
 
-      const leaveCurrentRoom = () => {
+      if (msg.type === 'room:ping') {
+        ws.send(JSON.stringify({ type: 'room:pong', ts: Date.now() }));
+        return;
+      }
+
+      if (msg.type === 'room:sync') {
+        const target =
+          (meta.roomCode ? rooms.get(meta.roomCode) : null) ??
+          findUserActiveRoom(profile.userId);
+        if (target && target.members.some((m) => m.userId === profile.userId)) {
+          if (!roomSockets.has(target.code)) roomSockets.set(target.code, new Set());
+          roomSockets.get(target.code)!.add(ws);
+          meta.roomCode = target.code;
+          ws.send(JSON.stringify({ type: 'room:state', room: serializeRoom(target) }));
+        } else {
+          ws.send(JSON.stringify({ type: 'room:active_summary', activeRoom: null }));
+        }
+        return;
+      }
+
+      const leaveCurrentRoom = (explicitLeave = false) => {
         if (!meta.roomCode) return;
         const oldCode = meta.roomCode;
         roomSockets.get(oldCode)?.delete(ws);
         meta.roomCode = null;
         const oldRoom = rooms.get(oldCode);
-        if (oldRoom && oldRoom.status === 'lobby') {
+        if (!oldRoom) return;
+        if (oldRoom.status === 'lobby' && explicitLeave) {
           oldRoom.members = oldRoom.members.filter((m) => m.userId !== meta.userId);
+          oldRoom.updatedAt = Date.now();
           if (oldRoom.members.filter((m) => !m.isBot).length === 0) {
             rooms.delete(oldCode);
             roomSockets.delete(oldCode);
@@ -791,53 +1023,19 @@ async function startServer() {
             }
             broadcastRoom(oldCode, { type: 'room:state', room: oldRoom });
           }
+          persistRooms();
+        } else {
+          // For playing matches (or non-explicit detach), preserve the player's seat & progress so they can rejoin!
+          broadcastRoom(oldCode, { type: 'room:state', room: oldRoom });
         }
       };
 
       if (msg.type === 'room:create') {
-        leaveCurrentRoom();
-        const code = generateRoomCode();
-        const roomName = sanitizeDisplayName(
-          msg.name,
-          `Комната ${profile.displayName}`
-        );
-        const edition = getEdition(
-          typeof msg.editionId === 'string' ? msg.editionId : 'world'
-        );
-        const room: MultiplayerRoom = {
-          code,
-          hostId: profile.userId,
-          name: roomName,
-          editionId: edition.id,
-          status: 'lobby',
-          members: [
-            {
-              userId: profile.userId,
-              displayName: profile.displayName,
-              avatarUrl: profile.avatarUrl,
-              isBot: false,
-              ready: true,
-              equipped: { ...profile.equipped },
-            },
-          ],
-          gameState: null,
-          chat: [
-            {
-              id: `sys_${Date.now()}`,
-              roomId: code,
-              senderId: 'system',
-              senderName: 'Бот Монополии',
-              frameId: 'frame_cyber',
-              text: `Комната ${code} (${edition.name}) создана! Пригласите друзей в Telegram — игры с друзьями приносят очки в глобальный рейтинг.`,
-              timestamp: Date.now(),
-            },
-          ],
-          createdAt: Date.now(),
-        };
-        rooms.set(code, room);
-        roomSockets.set(code, new Set([ws]));
-        meta.roomCode = code;
-        ws.send(JSON.stringify({ type: 'room:state', room }));
+        leaveCurrentRoom(true);
+        const room = createRoomForHost(profile, msg.name, msg.editionId);
+        roomSockets.set(room.code, new Set([ws]));
+        meta.roomCode = room.code;
+        ws.send(JSON.stringify({ type: 'room:state', room: serializeRoom(room) }));
         return;
       }
 
@@ -849,22 +1047,45 @@ async function startServer() {
           typeof msg.editionId === 'string' ? msg.editionId : 'world'
         );
         room.editionId = nextEdition.id as MonopolyEditionId;
+        room.updatedAt = Date.now();
+        persistRooms();
         broadcastRoom(room.code, { type: 'room:state', room });
         return;
       }
 
       if (msg.type === 'room:join') {
-        const code = String(msg.code || '').trim().toUpperCase();
+        const rawCode = String(msg.code || '').trim().toUpperCase();
+        const code = rawCode.startsWith('ROOM_') ? rawCode.slice(5) : rawCode;
         const room = rooms.get(code);
         if (!room) {
           ws.send(JSON.stringify({ type: 'room:error', error: 'Комната с таким кодом не найдена' }));
           return;
         }
-        leaveCurrentRoom();
-        const alreadyMember = room.members.some((m) => m.userId === profile.userId);
-        if (!alreadyMember) {
+        if (meta.roomCode && meta.roomCode !== code) {
+          leaveCurrentRoom(false);
+        }
+        const existingMember = room.members.find((m) => m.userId === profile.userId);
+        if (existingMember) {
+          // Seamless rejoin: refresh latest profile avatar/cosmetics and reconnect to exact match state!
+          existingMember.displayName = profile.displayName;
+          existingMember.avatarUrl = profile.avatarUrl;
+          existingMember.equipped = { ...profile.equipped };
+          if (room.gameState) {
+            const gsPlayer = room.gameState.players.find((p) => p.id === profile.userId);
+            if (gsPlayer) {
+              gsPlayer.name = profile.displayName;
+              gsPlayer.avatarUrl = profile.avatarUrl;
+              gsPlayer.equipped = { ...profile.equipped };
+            }
+          }
+        } else {
           if (room.status !== 'lobby') {
-            ws.send(JSON.stringify({ type: 'room:error', error: 'Партия в этой комнате уже началась' }));
+            ws.send(
+              JSON.stringify({
+                type: 'room:error',
+                error: 'Партия в этой комнате уже идёт (присоединиться могут только участники матча)',
+              })
+            );
             return;
           }
           if (room.members.length >= 4) {
@@ -880,16 +1101,31 @@ async function startServer() {
             equipped: { ...profile.equipped },
           });
         }
+        room.updatedAt = Date.now();
         if (!roomSockets.has(code)) roomSockets.set(code, new Set());
         roomSockets.get(code)!.add(ws);
         meta.roomCode = code;
+        persistRooms();
         broadcastRoom(code, { type: 'room:state', room });
+        if (room.status === 'playing' && room.gameState) {
+          scheduleBotStepForRoom(code);
+        }
         return;
       }
 
       if (msg.type === 'room:leave') {
-        leaveCurrentRoom();
-        ws.send(JSON.stringify({ type: 'room:left' }));
+        const prevRoom = meta.roomCode ? rooms.get(meta.roomCode) : null;
+        const explicitLobbyLeave = prevRoom?.status === 'lobby';
+        leaveCurrentRoom(explicitLobbyLeave);
+        ws.send(
+          JSON.stringify({
+            type: 'room:left',
+            activeRoom:
+              prevRoom && prevRoom.status === 'playing'
+                ? buildActiveRoomSummary(prevRoom, profile.userId)
+                : null,
+          })
+        );
         return;
       }
 
@@ -907,6 +1143,8 @@ async function startServer() {
           ready: true,
           equipped: { ...preset.equipped },
         });
+        room.updatedAt = Date.now();
+        persistRooms();
         broadcastRoom(room.code, { type: 'room:state', room });
         return;
       }
@@ -928,6 +1166,7 @@ async function startServer() {
         const humanCount = room.members.filter((m) => !m.isBot).length;
         const mode: GameMode = humanCount >= 2 ? 'friends' : 'bots';
         room.status = 'playing';
+        room.updatedAt = Date.now();
         room.gameState = createInitialGameState(
           room.members.map((m) => ({
             id: m.userId,
@@ -940,6 +1179,7 @@ async function startServer() {
           `room_${room.code}`,
           room.editionId
         );
+        persistRooms();
         broadcastRoom(room.code, { type: 'room:state', room });
         scheduleBotStepForRoom(room.code);
         return;
@@ -955,8 +1195,31 @@ async function startServer() {
 
         if (action === 'finish_early' && room.hostId === profile.userId) {
           room.gameState = declareEarlyFinishByNetWorth(gs);
+          room.updatedAt = Date.now();
           finalizeMultiplayerMatchIfEnded(room);
+          persistRooms();
           broadcastRoom(room.code, { type: 'room:state', room });
+          return;
+        }
+
+        // Auction bids & passes are validated against the current auction bidder
+        if (action === 'auction_bid' || action === 'auction_pass') {
+          if (gs.phase !== 'awaiting_auction' || !gs.auction) return;
+          const expectedBidderId =
+            gs.auction.activeBidderIds[gs.auction.turnBidderIndex];
+          if (expectedBidderId !== profile.userId) {
+            ws.send(JSON.stringify({ type: 'room:error', error: 'Сейчас ставка другого игрока' }));
+            return;
+          }
+          room.gameState =
+            action === 'auction_bid'
+              ? placeAuctionBid(gs, profile.userId, Number(msg.amount))
+              : passAuction(gs, profile.userId);
+          room.updatedAt = Date.now();
+          finalizeMultiplayerMatchIfEnded(room);
+          persistRooms();
+          broadcastRoom(room.code, { type: 'room:state', room });
+          scheduleBotStepForRoom(room.code);
           return;
         }
 
@@ -976,7 +1239,9 @@ async function startServer() {
         else if (action === 'end_turn') next = endTurn(gs);
 
         room.gameState = next;
+        room.updatedAt = Date.now();
         finalizeMultiplayerMatchIfEnded(room);
+        persistRooms();
         broadcastRoom(room.code, { type: 'room:state', room });
         scheduleBotStepForRoom(room.code);
         return;
@@ -1007,16 +1272,24 @@ async function startServer() {
           timestamp: Date.now(),
         };
         room.chat = [...room.chat, chatMsg].slice(-50);
+        room.updatedAt = Date.now();
+        persistRooms();
         broadcastRoom(room.code, { type: 'chat:message', message: chatMsg });
       }
     });
 
     ws.on('close', () => {
       const meta = socketMeta.get(ws);
-      if (meta?.roomCode) {
-        roomSockets.get(meta.roomCode)?.delete(ws);
-      }
       socketMeta.delete(ws);
+      if (meta?.roomCode) {
+        const oldCode = meta.roomCode;
+        roomSockets.get(oldCode)?.delete(ws);
+        const oldRoom = rooms.get(oldCode);
+        if (oldRoom) {
+          // Keep member & match state intact so player can rejoin seamlessly; only update presence list
+          broadcastRoom(oldCode, { type: 'room:state', room: oldRoom });
+        }
+      }
     });
   });
 

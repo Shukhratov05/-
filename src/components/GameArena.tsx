@@ -5,6 +5,7 @@ import {
   Coins,
   Dices,
   Flag,
+  Gavel,
   Home,
   MessageSquare,
   Pause,
@@ -51,12 +52,16 @@ export function GameArena({
   rollingAnim,
   muted,
   chatMessages,
+  roomCode,
+  connectedUserIds,
   onToggleMute,
   onOpenPause,
   onOpenHub,
   onRoll,
   onBuy,
   onDecline,
+  onAuctionBid,
+  onAuctionPass,
   onPayBail,
   onUseJailCard,
   onBuildHouse,
@@ -70,12 +75,16 @@ export function GameArena({
   rollingAnim: boolean;
   muted: boolean;
   chatMessages: ChatMessage[];
+  roomCode?: string | null;
+  connectedUserIds?: string[];
   onToggleMute: () => void;
   onOpenPause: () => void;
   onOpenHub: (tab: HubTab) => void;
   onRoll: () => void;
   onBuy: () => void;
   onDecline: () => void;
+  onAuctionBid: (amount: number) => void;
+  onAuctionPass: () => void;
   onPayBail: () => void;
   onUseJailCard: () => void;
   onBuildHouse: (tileId: number) => void;
@@ -98,6 +107,23 @@ export function GameArena({
   const activeDiceMeta = getShopItemById(activeDiceSkin);
   const pendingTile =
     gameState.pendingTileId !== null ? tiles[gameState.pendingTileId] : null;
+  const auction = gameState.auction;
+  const auctionTile = auction ? tiles[auction.tileId] : null;
+  const auctionTurnBidderId = auction
+    ? auction.activeBidderIds[auction.turnBidderIndex]
+    : null;
+  const auctionTurnBidder = auctionTurnBidderId
+    ? gameState.players.find((p) => p.id === auctionTurnBidderId) ?? null
+    : null;
+  const auctionHighestBidder = auction?.highestBidderId
+    ? gameState.players.find((p) => p.id === auction.highestBidderId) ?? null
+    : null;
+  const isMyAuctionTurn =
+    gameState.phase === 'awaiting_auction' &&
+    Boolean(auction) &&
+    auctionTurnBidderId === localPlayerId;
+  const localGamePlayer =
+    gameState.players.find((p) => p.id === localPlayerId) ?? null;
   const inspectedTile =
     selectedTileId !== null ? tiles[selectedTileId] : null;
   const inspectedOwn =
@@ -237,7 +263,9 @@ export function GameArena({
               Ход: <span style={{ color: activePlayer.color }}>{activePlayer.name}</span>
             </div>
             <div className="text-[11px] theme-muted truncate">
-              {edition.shortName} · {uiTheme.shortName} · {activeDiceMeta?.name || 'Плазма'}
+              {edition.shortName}
+              {roomCode ? ` · Комната #${roomCode}` : ''} · {uiTheme.shortName} ·{' '}
+              {activeDiceMeta?.name || 'Плазма'}
             </div>
           </div>
         </div>
@@ -320,10 +348,18 @@ export function GameArena({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="text-xs theme-muted">
-                  {isMyTurn ? 'Ваш ход' : `Ходит ${activePlayer.name}`}
+                  {gameState.phase === 'awaiting_auction'
+                    ? isMyAuctionTurn
+                      ? 'Ваш ход на аукционе'
+                      : `Ставка: ${auctionTurnBidder?.name ?? '...'}`
+                    : isMyTurn
+                    ? 'Ваш ход'
+                    : `Ходит ${activePlayer.name}`}
                 </div>
                 <div className="font-display text-base font-bold mt-0.5">
-                  {gameState.phase === 'awaiting_roll'
+                  {gameState.phase === 'awaiting_auction' && auctionTile
+                    ? `Аукцион: ${auctionTile.name}`
+                    : gameState.phase === 'awaiting_roll'
                     ? activePlayer.inJail
                       ? 'В Тюрьме'
                       : 'Бросок кубиков'
@@ -351,7 +387,94 @@ export function GameArena({
             </div>
 
             {/* Contextual Primary Action Controls (Ergonomic >= 48px touch targets) */}
-            {isMyTurn ? (
+            {gameState.phase === 'awaiting_auction' && auction && auctionTile ? (
+              <div className="space-y-2.5">
+                <div className="rounded-xl bg-[#070B14] border border-amber-400/45 overflow-hidden">
+                  {auctionTile.photo && (
+                    <CityPhotoTile photo={auctionTile.photo} className="w-full h-20">
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-transparent to-black/35" />
+                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/90 text-[#070B14] text-[10px] font-bold">
+                        <Gavel className="w-3 h-3" />
+                        Аукцион
+                      </span>
+                      <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-[#070B14]/85 text-[10px] font-mono-num text-slate-200">
+                        Номинал {auctionTile.price} {cur}
+                      </span>
+                    </CityPhotoTile>
+                  )}
+                  <div className="p-3 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-white truncate">
+                        {auctionTile.name}
+                      </div>
+                      <div className="text-slate-400 mt-0.5 truncate">
+                        {auctionHighestBidder
+                          ? `Лидер: ${auctionHighestBidder.name}`
+                          : 'Стартовая ставка'}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                        {auctionHighestBidder ? 'Текущая ставка' : 'Старт от'}
+                      </div>
+                      <div className="font-mono-num text-base font-bold text-amber-300">
+                        {auction.currentBid} {cur}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {isMyAuctionTurn ? (() => {
+                  const minBid =
+                    auction.highestBidderId === null
+                      ? auction.currentBid
+                      : auction.currentBid + auction.minIncrement;
+                  const myCash = localGamePlayer?.money ?? 0;
+                  const bidOptions =
+                    auction.highestBidderId === null
+                      ? [
+                          { label: `${minBid} ${cur}`, amount: minBid },
+                          { label: `${minBid + 100} ${cur}`, amount: minBid + 100 },
+                          { label: `${minBid + 250} ${cur}`, amount: minBid + 250 },
+                        ]
+                      : [
+                          { label: `+50 (${minBid})`, amount: minBid },
+                          { label: `+100 (${auction.currentBid + 100})`, amount: auction.currentBid + 100 },
+                          { label: `+250 (${auction.currentBid + 250})`, amount: auction.currentBid + 250 },
+                        ];
+                  return (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {bidOptions.map((opt) => (
+                          <button
+                            key={opt.amount}
+                            type="button"
+                            disabled={myCash < opt.amount}
+                            onClick={() => onAuctionBid(opt.amount)}
+                            className="btn-theme-primary py-2.5 px-1.5 min-h-[44px] font-mono-num text-xs font-bold disabled:opacity-40"
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onAuctionPass}
+                        className="btn-theme-surface w-full py-2.5 min-h-[42px] text-xs font-semibold text-slate-300 hover:text-white"
+                      >
+                        Пас (выйти из торгов)
+                      </button>
+                    </div>
+                  );
+                })() : (
+                  <div className="py-2.5 px-3 theme-surface-deep text-xs theme-muted text-center">
+                    {auctionTurnBidder?.isBot
+                      ? `${auctionTurnBidder.name} оценивает лот...`
+                      : `Ожидаем ставку от ${auctionTurnBidder?.name ?? 'участника'}...`}
+                  </div>
+                )}
+              </div>
+            ) : isMyTurn ? (
               <div className="space-y-2.5">
                 {gameState.phase === 'awaiting_roll' && (
                   <>
@@ -430,9 +553,10 @@ export function GameArena({
                       <button
                         type="button"
                         onClick={onDecline}
-                        className="btn-theme-surface py-3 min-h-[48px] text-xs sm:text-sm font-semibold"
+                        className="btn-theme-surface py-3 min-h-[48px] inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold"
                       >
-                        Пропустить
+                        <Gavel className="w-3.5 h-3.5" />
+                        На аукцион
                       </button>
                     </div>
                   </div>
@@ -535,14 +659,36 @@ export function GameArena({
                               size="sm"
                             />
                             <div className="min-w-0">
-                              <div className="text-xs font-bold text-white truncate">
-                                {p.name}
-                                {p.id === localPlayerId && ' (Вы)'}
+                              <div className="text-xs font-bold text-white truncate flex items-center gap-1.5">
+                                {!p.isBot && connectedUserIds && (
+                                  <span
+                                    className={`w-2 h-2 rounded-full shrink-0 ${
+                                      connectedUserIds.includes(p.id)
+                                        ? 'bg-emerald-400'
+                                        : 'bg-amber-400'
+                                    }`}
+                                    title={
+                                      connectedUserIds.includes(p.id)
+                                        ? 'В сети'
+                                        : 'Временно отошёл (может вернуться)'
+                                    }
+                                  />
+                                )}
+                                <span className="truncate">
+                                  {p.name}
+                                  {p.id === localPlayerId && ' (Вы)'}
+                                </span>
                               </div>
                               <div className="text-[11px] text-slate-400 truncate">
                                 {p.bankrupt
                                   ? 'Банкрот'
-                                  : `${tiles[p.position].shortName} · Активов: ${ownedTiles.length}`}
+                                  : `${tiles[p.position].shortName} · Активов: ${ownedTiles.length}${
+                                      !p.isBot &&
+                                      connectedUserIds &&
+                                      !connectedUserIds.includes(p.id)
+                                        ? ' · Отошёл'
+                                        : ''
+                                    }`}
                               </div>
                             </div>
                           </div>

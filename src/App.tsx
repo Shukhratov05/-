@@ -15,12 +15,15 @@ import {
   declareEarlyFinishByNetWorth,
   declineCurrentProperty,
   endTurn,
+  passAuction,
   payJailBail,
+  placeAuctionBid,
   rollDiceAndMove,
   toggleMortgage,
   useJailFreeCard,
 } from './game/monopolyEngine';
 import type {
+  ActiveRoomSummary,
   ChatMessage,
   MonopolyEditionId,
   MonopolyGameState,
@@ -36,24 +39,94 @@ import {
   buildWsUrl,
   completeBotMatchApi,
   equipShopItemApi,
+  fetchBotStatusApi,
+  fetchMyActiveRoomApi,
   fetchProfile,
 } from './utils/api';
 import { soundFX } from './utils/sound';
 import {
+  extractInviteRoomCode,
   getTelegramAuthSeed,
   hapticImpact,
   initTelegramMiniApp,
 } from './utils/telegram';
+
+const SOLO_SAVE_TTL_MS = 24 * 60 * 60 * 1000;
+
+function getSoloSaveKey(userId: string): string {
+  return `monopoly_solo_save_${userId}`;
+}
+
+function loadSavedSoloGame(userId: string): MonopolyGameState | null {
+  try {
+    const raw = window.localStorage.getItem(getSoloSaveKey(userId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      gameState?: MonopolyGameState;
+      savedAt?: number;
+    };
+    if (
+      !parsed?.gameState ||
+      !Array.isArray(parsed.gameState.players) ||
+      parsed.gameState.phase === 'game_over'
+    ) {
+      return null;
+    }
+    if (parsed.savedAt && Date.now() - parsed.savedAt > SOLO_SAVE_TTL_MS) {
+      window.localStorage.removeItem(getSoloSaveKey(userId));
+      return null;
+    }
+    return parsed.gameState;
+  } catch {
+    return null;
+  }
+}
+
+function persistSavedSoloGame(userId: string, state: MonopolyGameState | null) {
+  try {
+    const key = getSoloSaveKey(userId);
+    if (!state || state.phase === 'game_over') {
+      window.localStorage.removeItem(key);
+      return;
+    }
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({ gameState: state, savedAt: Date.now() })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearInviteParamsFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    let changed = false;
+    for (const key of ['room', 'startapp', 'tgWebAppStartParam']) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+  } catch {
+    // Ignore history API restrictions
+  }
+}
 
 export default function App() {
   const [shellState, setShellState] = useState<ShellState>('title');
   const [selectedEdition, setSelectedEdition] = useState<MonopolyEditionId>('world');
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [soloGame, setSoloGame] = useState<MonopolyGameState | null>(null);
+  const [savedSoloGame, setSavedSoloGame] = useState<MonopolyGameState | null>(null);
   const [soloChat, setSoloChat] = useState<ChatMessage[]>([]);
   const [rollingAnim, setRollingAnim] = useState(false);
   const [activeCombo, setActiveCombo] = useState<RareComboInfo | null>(null);
   const [muted, setMuted] = useState(false);
+  const [botUsername, setBotUsername] = useState<string | null>(null);
 
   // Hub & Friends Lobby Modals
   const [hubOpen, setHubOpen] = useState(false);
@@ -61,15 +134,32 @@ export default function App() {
   const [hubShopCategory, setHubShopCategory] = useState<ShopCategory>('theme');
   const [friendsOpen, setFriendsOpen] = useState(false);
 
-  // Live WebSocket Multiplayer Room State
+  // Live WebSocket Multiplayer Room State & Seamless Rejoin
   const wsRef = useRef<WebSocket | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [activeRoom, setActiveRoom] = useState<MultiplayerRoom | null>(null);
+  const [rejoinableRoom, setRejoinableRoom] = useState<ActiveRoomSummary | null>(null);
+  const [joiningInviteCode, setJoiningInviteCode] = useState<string | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
+
+  // Refs for fresh state inside WS event handlers & reconnect loops
+  const shellStateRef = useRef<ShellState>('title');
+  const activeRoomCodeRef = useRef<string | null>(null);
+  const pendingInviteCodeRef = useRef<string | null>(null);
+  const explicitlyExitedRoomRef = useRef<boolean>(false);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const reconnectAttemptsRef = useRef<number>(0);
+  const unmountedRef = useRef<boolean>(false);
 
   const reportedMatchIds = useRef<Set<string>>(new Set());
   const lastComboTimestampRef = useRef<number>(0);
+  const lastSoundEventIdRef = useRef<string | null>(null);
   const rollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    shellStateRef.current = shellState;
+  }, [shellState]);
 
   const clearRollTimer = useCallback(() => {
     if (rollTimerRef.current) {
@@ -99,6 +189,17 @@ export default function App() {
     document.documentElement.dataset.uiTheme = activeTheme.id;
   }, [activeTheme.id]);
 
+  // Persist solo match progress to localStorage so closing Telegram never loses a solo match
+  useEffect(() => {
+    if (!profile || !soloGame) return;
+    persistSavedSoloGame(profile.userId, soloGame);
+    if (soloGame.phase === 'game_over') {
+      setSavedSoloGame(null);
+    } else {
+      setSavedSoloGame(soloGame);
+    }
+  }, [soloGame, profile]);
+
   // Trigger Rare Combo FX + Web Audio whenever lastCombo updates
   useEffect(() => {
     const combo = activeGameState?.lastCombo;
@@ -108,6 +209,25 @@ export default function App() {
     soundFX.rareCombo(combo.type);
     hapticImpact('heavy');
   }, [activeGameState?.lastCombo]);
+
+  // Trigger unique Web Audio soundFX whenever any Monopoly gameplay event occurs (solo & multiplayer)
+  useEffect(() => {
+    const ev = activeGameState?.lastSoundEvent;
+    if (!ev || ev.id === lastSoundEventIdRef.current) return;
+    lastSoundEventIdRef.current = ev.id;
+    soundFX.playGameEvent(ev, profile?.userId);
+    if (ev.type === 'jail_enter' || ev.type === 'bankruptcy' || ev.type === 'auction_win') {
+      hapticImpact('heavy');
+    } else if (
+      ev.type === 'property_buy' ||
+      ev.type === 'monopoly_complete' ||
+      ev.type === 'auction_start' ||
+      ev.type === 'income_salary' ||
+      ev.type === 'rent_received'
+    ) {
+      hapticImpact('medium');
+    }
+  }, [activeGameState?.lastSoundEvent, profile?.userId]);
 
   // Transition to gameover when activeGameState ends, and persist solo match coins
   useEffect(() => {
@@ -124,6 +244,8 @@ export default function App() {
       !reportedMatchIds.current.has(activeGameState.id)
     ) {
       reportedMatchIds.current.add(activeGameState.id);
+      persistSavedSoloGame(profile.userId, null);
+      setSavedSoloGame(null);
       const localP = activeGameState.players.find((p) => p.id === profile.userId);
       completeBotMatchApi({
         won: activeGameState.winnerId === profile.userId,
@@ -134,6 +256,7 @@ export default function App() {
         .then((res) => setProfile(res.profile))
         .catch(() => {});
     } else if (activeRoom && activeRoom.status === 'finished') {
+      setRejoinableRoom(null);
       // Refresh server-persisted profile after multiplayer match finishes
       fetchProfile()
         .then(setProfile)
@@ -150,6 +273,7 @@ export default function App() {
         document.activeElement.blur();
       }
       clearRollTimer();
+      activeRoomCodeRef.current = null;
       setActiveRoom(null);
       const initial = createInitialGameState(
         [
@@ -172,6 +296,8 @@ export default function App() {
         edition
       );
       setSoloGame(initial);
+      setSavedSoloGame(initial);
+      persistSavedSoloGame(p.userId, initial);
       setSoloChat([
         {
           id: `welcome_${Date.now()}`,
@@ -188,8 +314,23 @@ export default function App() {
       setShellState('playing');
       soundFX.click();
     },
-    [profile, selectedEdition]
+    [profile, selectedEdition, clearRollTimer]
   );
+
+  const resumeSavedSoloMatch = useCallback(() => {
+    if (!savedSoloGame) return;
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    clearRollTimer();
+    activeRoomCodeRef.current = null;
+    setActiveRoom(null);
+    setSoloGame(savedSoloGame);
+    setHubOpen(false);
+    setFriendsOpen(false);
+    setShellState('playing');
+    soundFX.click();
+  }, [savedSoloGame, clearRollTimer]);
 
   // Sync live player cosmetics into active solo game when player equips new items in Shop
   useEffect(() => {
@@ -212,27 +353,115 @@ export default function App() {
     });
   }, [profile?.equipped, profile?.displayName, profile?.avatarUrl]);
 
-  // Connect WebSocket for real multiplayer rooms
+  // Connect WebSocket for real multiplayer rooms with auto-reconnect, keepalive & auto-join
   const connectWebSocket = useCallback(() => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return;
+    if (unmountedRef.current) return;
+    if (
+      wsRef.current &&
+      (wsRef.current.readyState === WebSocket.OPEN ||
+        wsRef.current.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+
     try {
       const ws = new WebSocket(buildWsUrl());
       wsRef.current = ws;
-      ws.onopen = () => setWsConnected(true);
-      ws.onclose = () => {
-        setWsConnected(false);
-        wsRef.current = null;
+
+      ws.onopen = () => {
+        if (unmountedRef.current) {
+          ws.close();
+          return;
+        }
+        reconnectAttemptsRef.current = 0;
+        setWsConnected(true);
+
+        if (pingTimerRef.current) clearInterval(pingTimerRef.current);
+        pingTimerRef.current = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'room:ping' }));
+          }
+        }, 20_000);
+
+        // Priority 1: Direct Telegram invite link -> immediately join that exact room
+        if (pendingInviteCodeRef.current) {
+          const inviteCode = pendingInviteCodeRef.current;
+          pendingInviteCodeRef.current = null;
+          explicitlyExitedRoomRef.current = false;
+          setJoiningInviteCode(inviteCode);
+          clearInviteParamsFromUrl();
+          ws.send(JSON.stringify({ type: 'room:join', code: inviteCode }));
+          return;
+        }
+
+        // Priority 2: Reattach silently after a mobile network drop
+        if (activeRoomCodeRef.current) {
+          ws.send(
+            JSON.stringify({ type: 'room:join', code: activeRoomCodeRef.current })
+          );
+        }
       };
+
+      ws.onclose = () => {
+        if (pingTimerRef.current) {
+          clearInterval(pingTimerRef.current);
+          pingTimerRef.current = null;
+        }
+        setWsConnected(false);
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+        }
+        if (!unmountedRef.current) {
+          const delay = Math.min(5000, 1000 * Math.pow(1.6, reconnectAttemptsRef.current));
+          reconnectAttemptsRef.current += 1;
+          reconnectTimerRef.current = setTimeout(() => {
+            reconnectTimerRef.current = null;
+            connectWebSocket();
+          }, delay);
+        }
+      };
+
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
-          if (msg.type === 'room:state' && msg.room) {
+          if (msg.type === 'room:pong') return;
+
+          if (msg.type === 'room:active_summary') {
+            const summary = (msg.activeRoom ?? null) as ActiveRoomSummary | null;
+            setRejoinableRoom(summary);
+            // If user reopened Telegram while in an active live match (and wasn't invited elsewhere & didn't explicitly exit to Title),
+            // seamlessly put them right back onto the live board!
+            if (
+              summary &&
+              summary.status === 'playing' &&
+              !activeRoomCodeRef.current &&
+              !pendingInviteCodeRef.current &&
+              !explicitlyExitedRoomRef.current &&
+              shellStateRef.current === 'title' &&
+              ws.readyState === WebSocket.OPEN
+            ) {
+              setJoiningInviteCode(summary.code);
+              ws.send(JSON.stringify({ type: 'room:join', code: summary.code }));
+            }
+          } else if (msg.type === 'room:state' && msg.room) {
             const nextRoom = msg.room as MultiplayerRoom;
+            activeRoomCodeRef.current = nextRoom.code;
             setActiveRoom(nextRoom);
+            setJoiningInviteCode(null);
             setRoomError(null);
-            if (nextRoom.status === 'playing') {
+            if (nextRoom.status === 'finished') {
+              setRejoinableRoom(null);
+            } else if (nextRoom.status === 'playing') {
+              setRejoinableRoom(null);
               setFriendsOpen(false);
               setShellState('playing');
+            } else if (nextRoom.status === 'lobby' && shellStateRef.current === 'title') {
+              setFriendsOpen(true);
             }
           } else if (msg.type === 'chat:message' && msg.message) {
             setActiveRoom((prev) =>
@@ -241,8 +470,12 @@ export default function App() {
                 : prev
             );
           } else if (msg.type === 'room:left') {
+            activeRoomCodeRef.current = null;
             setActiveRoom(null);
+            setJoiningInviteCode(null);
+            setRejoinableRoom((msg.activeRoom ?? null) as ActiveRoomSummary | null);
           } else if (msg.type === 'room:error') {
+            setJoiningInviteCode(null);
             setRoomError(msg.error || 'Ошибка комнаты');
           }
         } catch {
@@ -254,25 +487,75 @@ export default function App() {
     }
   }, []);
 
+  // Resync room state when user switches back to Telegram or unlocks their phone
+  useEffect(() => {
+    const handleResumeForeground = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+        connectWebSocket();
+      } else if (activeRoomCodeRef.current) {
+        wsRef.current.send(JSON.stringify({ type: 'room:sync' }));
+      }
+    };
+    document.addEventListener('visibilitychange', handleResumeForeground);
+    window.addEventListener('focus', handleResumeForeground);
+    return () => {
+      document.removeEventListener('visibilitychange', handleResumeForeground);
+      window.removeEventListener('focus', handleResumeForeground);
+    };
+  }, [connectWebSocket]);
+
   // Bootstrap Telegram Mini App & Server Session on Mount
   useEffect(() => {
+    unmountedRef.current = false;
     initTelegramMiniApp();
     const seed = getTelegramAuthSeed();
     const params = new URLSearchParams(window.location.search);
     const autostart = params.get('autostart') === '1';
-    const roomParam = params.get('room') || seed.startRoomCode;
+    const inviteRoomCode = extractInviteRoomCode() || seed.startRoomCode;
+
+    if (inviteRoomCode) {
+      pendingInviteCodeRef.current = inviteRoomCode;
+      setJoiningInviteCode(inviteRoomCode);
+      setFriendsOpen(true);
+    }
 
     bootstrapSession(seed)
       .then((loaded) => {
+        if (unmountedRef.current) return;
         setProfile(loaded);
+
+        const persistedSolo = loadSavedSoloGame(loaded.userId);
+        if (persistedSolo) {
+          setSavedSoloGame(persistedSolo);
+        }
+
+        // Load configured Telegram bot username so invite links use https://t.me/<bot>?startapp=room_<CODE>
+        fetchBotStatusApi()
+          .then((status) => {
+            if (!unmountedRef.current && status.botUsername) {
+              setBotUsername(status.botUsername);
+            }
+          })
+          .catch(() => {});
+
+        // Pre-fetch active room summary via HTTP in parallel with WebSocket connect
+        fetchMyActiveRoomApi()
+          .then((summary) => {
+            if (!unmountedRef.current && summary) {
+              setRejoinableRoom(summary);
+            }
+          })
+          .catch(() => {});
+
         connectWebSocket();
-        if (autostart) {
+
+        if (autostart && !inviteRoomCode) {
           startSoloBotMatch(loaded);
-        } else if (roomParam) {
-          setFriendsOpen(true);
         }
       })
       .catch(() => {
+        if (unmountedRef.current) return;
         // Offline resilience fallback so the game never dead-ends
         const fallback = createDefaultProfile(
           'local_player',
@@ -281,49 +564,66 @@ export default function App() {
         );
         if (seed.avatarUrl) fallback.avatarUrl = seed.avatarUrl;
         setProfile(fallback);
+        const persistedSolo = loadSavedSoloGame(fallback.userId);
+        if (persistedSolo) setSavedSoloGame(persistedSolo);
         if (autostart) {
           startSoloBotMatch(fallback);
         }
       });
 
     return () => {
+      unmountedRef.current = true;
       if (rollTimerRef.current) {
         clearTimeout(rollTimerRef.current);
         rollTimerRef.current = null;
       }
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      if (pingTimerRef.current) {
+        clearInterval(pingTimerRef.current);
+        pingTimerRef.current = null;
+      }
       wsRef.current?.close();
     };
-  }, []);
+  }, [connectWebSocket]);
 
-  // Automated AI Bot Turn Runner for Solo Bot Mode
+  // Automated AI Bot Turn & Auction Runner for Solo Bot Mode
   useEffect(() => {
     if (shellState !== 'playing' || !soloGame || activeRoom) return;
-    const active = soloGame.players[soloGame.currentPlayerIndex];
-    if (!active || !active.isBot || soloGame.phase === 'game_over') return;
+    if (soloGame.phase === 'game_over') return;
+
+    const action = chooseBotAction(soloGame);
+    if (!action) return;
+
+    const delayMs =
+      action.type === 'auction_bid' || action.type === 'auction_pass' ? 680 : 780;
 
     const timer = setTimeout(() => {
-      const action = chooseBotAction(soloGame);
-      if (!action) return;
-
       if (action.type === 'roll') {
         soundFX.diceRoll();
         setSoloGame((prev) => (prev ? rollDiceAndMove(prev) : prev));
       } else if (action.type === 'buy') {
-        soundFX.buyProperty();
         setSoloGame((prev) => (prev ? buyCurrentProperty(prev) : prev));
       } else if (action.type === 'decline') {
         setSoloGame((prev) => (prev ? declineCurrentProperty(prev) : prev));
+      } else if (action.type === 'auction_bid') {
+        setSoloGame((prev) =>
+          prev ? placeAuctionBid(prev, action.playerId, action.amount) : prev
+        );
+      } else if (action.type === 'auction_pass') {
+        setSoloGame((prev) => (prev ? passAuction(prev, action.playerId) : prev));
       } else if (action.type === 'jail_bail') {
         setSoloGame((prev) => (prev ? payJailBail(prev) : prev));
       } else if (action.type === 'jail_card') {
         setSoloGame((prev) => (prev ? useJailFreeCard(prev) : prev));
       } else if (action.type === 'build') {
-        soundFX.cashGain();
         setSoloGame((prev) => (prev ? buildHouse(prev, action.tileId) : prev));
       } else if (action.type === 'end_turn') {
         setSoloGame((prev) => (prev ? endTurn(prev) : prev));
       }
-    }, 780);
+    }, delayMs);
 
     return () => clearTimeout(timer);
   }, [soloGame, shellState, activeRoom]);
@@ -369,10 +669,24 @@ export default function App() {
     wsRef.current.send(JSON.stringify(payload));
   };
 
+  const handleJoinOrRejoinRoom = (code: string) => {
+    const clean = code.trim().toUpperCase().replace(/^ROOM_/, '');
+    if (!clean) return;
+    explicitlyExitedRoomRef.current = false;
+    setRoomError(null);
+    setJoiningInviteCode(clean);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'room:join', code: clean }));
+    } else {
+      pendingInviteCodeRef.current = clean;
+      connectWebSocket();
+    }
+  };
+
   // Player Gameplay Actions (routed either to Solo state or WebSocket server)
-  const dispatchAction = (action: string, tileId?: number) => {
+  const dispatchAction = (action: string, tileId?: number, amount?: number) => {
     if (activeRoom && activeRoom.status === 'playing') {
-      sendWs({ type: 'game:action', action, tileId });
+      sendWs({ type: 'game:action', action, tileId, amount });
       return;
     }
     if (!profile) return;
@@ -381,6 +695,9 @@ export default function App() {
       if (action === 'roll') return rollDiceAndMove(prev);
       if (action === 'buy') return buyCurrentProperty(prev);
       if (action === 'decline') return declineCurrentProperty(prev);
+      if (action === 'auction_bid' && amount !== undefined)
+        return placeAuctionBid(prev, profile.userId, amount);
+      if (action === 'auction_pass') return passAuction(prev, profile.userId);
       if (action === 'jail_bail') return payJailBail(prev);
       if (action === 'jail_card') return useJailFreeCard(prev);
       if (action === 'build' && tileId !== undefined)
@@ -457,6 +774,38 @@ export default function App() {
     });
   };
 
+  const handleExitGameToTitle = () => {
+    clearRollTimer();
+    if (activeRoom) {
+      explicitlyExitedRoomRef.current = true;
+      const wasPlaying = activeRoom.status === 'playing';
+      const fallbackSummary: ActiveRoomSummary | null = wasPlaying
+        ? {
+            code: activeRoom.code,
+            name: activeRoom.name,
+            editionId: activeRoom.editionId,
+            status: 'playing',
+            playersCount: activeRoom.members.length,
+            turnNumber: activeRoom.gameState?.turnNumber ?? 1,
+            isMyTurn:
+              activeRoom.gameState?.players[
+                activeRoom.gameState.currentPlayerIndex
+              ]?.id === profile?.userId,
+          }
+        : null;
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'room:leave' }));
+      }
+      activeRoomCodeRef.current = null;
+      setActiveRoom(null);
+      if (fallbackSummary) {
+        setRejoinableRoom(fallbackSummary);
+      }
+    }
+    setSoloGame(null);
+    setShellState('title');
+  };
+
   return (
     <div
       data-ui-theme={activeTheme.id}
@@ -467,11 +816,22 @@ export default function App() {
         <TitleScreen
           profile={profile}
           selectedEdition={selectedEdition}
+          rejoinableRoom={rejoinableRoom}
+          savedSoloTurn={
+            savedSoloGame && savedSoloGame.phase !== 'game_over'
+              ? savedSoloGame.turnNumber
+              : null
+          }
           onSelectEdition={(ed) => {
             soundFX.click();
             setSelectedEdition(ed);
           }}
           onQuickEquipTheme={handleQuickEquipTheme}
+          onRejoinRoom={(code) => {
+            soundFX.click();
+            handleJoinOrRejoinRoom(code);
+          }}
+          onResumeSolo={resumeSavedSoloMatch}
           onStartBots={() => startSoloBotMatch()}
           onOpenFriends={() => {
             soundFX.click();
@@ -492,37 +852,37 @@ export default function App() {
             rollingAnim={rollingAnim}
             muted={muted}
             chatMessages={activeChat}
+            roomCode={activeRoom?.code ?? null}
+            connectedUserIds={activeRoom?.connectedUserIds}
             onToggleMute={handleToggleMute}
             onOpenPause={() => setShellState('paused')}
             onOpenHub={handleOpenHub}
             onRoll={handleRoll}
             onBuy={() => {
-              soundFX.buyProperty();
-              hapticImpact('medium');
               dispatchAction('buy');
             }}
             onDecline={() => {
-              soundFX.click();
               dispatchAction('decline');
             }}
+            onAuctionBid={(amount) => {
+              dispatchAction('auction_bid', undefined, amount);
+            }}
+            onAuctionPass={() => {
+              dispatchAction('auction_pass');
+            }}
             onPayBail={() => {
-              soundFX.cashGain();
               dispatchAction('jail_bail');
             }}
             onUseJailCard={() => {
-              soundFX.cashGain();
               dispatchAction('jail_card');
             }}
             onBuildHouse={(tileId) => {
-              soundFX.buyProperty();
               dispatchAction('build', tileId);
             }}
             onToggleMortgage={(tileId) => {
-              soundFX.click();
               dispatchAction('mortgage', tileId);
             }}
             onEndTurn={() => {
-              soundFX.click();
               dispatchAction('end_turn');
             }}
             onSendChat={handleSendChat}
@@ -561,21 +921,28 @@ export default function App() {
         open={friendsOpen}
         profile={profile}
         room={activeRoom}
+        rejoinableRoom={rejoinableRoom}
+        joiningInviteCode={joiningInviteCode}
+        botUsername={botUsername}
         roomError={roomError}
         wsConnected={wsConnected}
         selectedEdition={selectedEdition}
         onSelectEdition={setSelectedEdition}
-        onCreateRoom={(name, editionId) =>
-          sendWs({ type: 'room:create', name, editionId })
-        }
-        onJoinRoom={(code) => sendWs({ type: 'room:join', code })}
+        onCreateRoom={(name, editionId) => {
+          explicitlyExitedRoomRef.current = false;
+          sendWs({ type: 'room:create', name, editionId });
+        }}
+        onJoinRoom={(code) => handleJoinOrRejoinRoom(code)}
+        onRejoinRoom={(code) => handleJoinOrRejoinRoom(code)}
         onSetRoomEdition={(editionId) =>
           sendWs({ type: 'room:set_edition', editionId })
         }
         onAddBot={() => sendWs({ type: 'room:add_bot' })}
         onStartRoom={() => sendWs({ type: 'room:start' })}
         onLeaveRoom={() => {
+          explicitlyExitedRoomRef.current = true;
           sendWs({ type: 'room:leave' });
+          activeRoomCodeRef.current = null;
           setActiveRoom(null);
         }}
         onSendChat={handleSendChat}
@@ -594,15 +961,7 @@ export default function App() {
           setShellState('playing');
         }}
         onRestart={() => startSoloBotMatch()}
-        onExitToTitle={() => {
-          clearRollTimer();
-          if (activeRoom) {
-            sendWs({ type: 'room:leave' });
-          }
-          setActiveRoom(null);
-          setSoloGame(null);
-          setShellState('title');
-        }}
+        onExitToTitle={handleExitGameToTitle}
       />
 
       {/* Victory / Game Over Modal */}
@@ -611,15 +970,7 @@ export default function App() {
         gameState={activeGameState}
         localPlayerId={profile?.userId || ''}
         onPlayAgain={() => startSoloBotMatch()}
-        onExitToTitle={() => {
-          clearRollTimer();
-          if (activeRoom) {
-            sendWs({ type: 'room:leave' });
-          }
-          setActiveRoom(null);
-          setSoloGame(null);
-          setShellState('title');
-        }}
+        onExitToTitle={handleExitGameToTitle}
       />
     </div>
   );

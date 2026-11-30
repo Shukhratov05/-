@@ -1,4 +1,5 @@
 import type {
+  ActiveRoomSummary,
   LeaderboardEntry,
   PlayerProfile,
   SharedBotGameId,
@@ -12,15 +13,26 @@ export function getSessionToken(): string | null {
 }
 
 function getOrCreateGuestId(): string {
+  const key = 'neon_monopoly_guest_uid';
   try {
-    const key = 'neon_monopoly_guest_uid';
-    const existing = window.sessionStorage.getItem(key);
-    if (existing) return existing;
+    const existing = window.localStorage.getItem(key) || window.sessionStorage.getItem(key);
+    if (existing) {
+      window.localStorage.setItem(key, existing);
+      return existing;
+    }
     const next = `u_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
-    window.sessionStorage.setItem(key, next);
+    window.localStorage.setItem(key, next);
     return next;
   } catch {
-    return `u_${Math.random().toString(36).slice(2, 10)}`;
+    try {
+      const existing = window.sessionStorage.getItem(key);
+      if (existing) return existing;
+      const next = `u_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+      window.sessionStorage.setItem(key, next);
+      return next;
+    } catch {
+      return `u_${Math.random().toString(36).slice(2, 10)}`;
+    }
   }
 }
 
@@ -188,6 +200,11 @@ export async function sendLocalBotCommandApi(command: string): Promise<{
     method: 'POST',
     body: JSON.stringify({ command }),
   });
+}
+
+export async function fetchMyActiveRoomApi(): Promise<ActiveRoomSummary | null> {
+  const res = await apiFetch<{ activeRoom: ActiveRoomSummary | null }>('/api/rooms/my-active');
+  return res.activeRoom ?? null;
 }
 
 export function buildWsUrl(): string {

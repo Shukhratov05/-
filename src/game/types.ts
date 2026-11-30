@@ -256,8 +256,50 @@ export interface EventCard {
 export type TurnPhase =
   | 'awaiting_roll'
   | 'awaiting_buy'
+  | 'awaiting_auction'
   | 'awaiting_end_turn'
   | 'game_over';
+
+export type GameSoundEffectType =
+  | 'property_buy'
+  | 'monopoly_complete'
+  | 'build_house'
+  | 'build_hotel'
+  | 'mortgage'
+  | 'redeem'
+  | 'jail_enter'
+  | 'jail_exit'
+  | 'income_salary'
+  | 'rent_received'
+  | 'rent_paid'
+  | 'tax_paid'
+  | 'card_draw'
+  | 'auction_start'
+  | 'auction_bid'
+  | 'auction_pass'
+  | 'auction_win'
+  | 'bankruptcy'
+  | 'turn_change';
+
+export interface GameSoundEvent {
+  id: string;
+  type: GameSoundEffectType;
+  actorId?: string;
+  beneficiaryId?: string;
+  amount?: number;
+  step?: number;
+  timestamp: number;
+}
+
+export interface AuctionState {
+  tileId: number;
+  currentBid: number;
+  highestBidderId: string | null;
+  activeBidderIds: string[];
+  turnBidderIndex: number;
+  minIncrement: number;
+  bidsCount: number;
+}
 
 export interface GameLogEntry {
   id: string;
@@ -281,8 +323,10 @@ export interface MonopolyGameState {
   lastDice: [number, number] | null;
   consecutiveDoubles: number;
   pendingTileId: number | null;
+  auction: AuctionState | null;
   lastCard: EventCard | null;
   lastCombo: RareComboInfo | null;
+  lastSoundEvent: GameSoundEvent | null;
   winnerId: string | null;
   parkingPool: number;
   logs: GameLogEntry[];
@@ -315,7 +359,19 @@ export interface MultiplayerRoom {
   editionId: MonopolyEditionId;
   status: 'lobby' | 'playing' | 'finished';
   members: RoomMember[];
+  connectedUserIds?: string[];
   gameState: MonopolyGameState | null;
   chat: ChatMessage[];
   createdAt: number;
+  updatedAt?: number;
+}
+
+export interface ActiveRoomSummary {
+  code: string;
+  name: string;
+  editionId: MonopolyEditionId;
+  status: 'lobby' | 'playing';
+  playersCount: number;
+  turnNumber: number;
+  isMyTurn: boolean;
 }

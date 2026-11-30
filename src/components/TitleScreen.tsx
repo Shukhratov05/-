@@ -4,29 +4,43 @@ import {
   Globe2,
   Palette,
   Play,
+  RotateCcw,
   ShoppingBag,
   Trophy,
   Users,
 } from 'lucide-react';
 import { EDITION_LIST, getEdition } from '../game/catalog';
 import { UI_THEME_LIST, getUiTheme } from '../game/themes';
-import type { MonopolyEditionId, PlayerProfile, ShopCategory } from '../game/types';
+import type {
+  ActiveRoomSummary,
+  MonopolyEditionId,
+  PlayerProfile,
+  ShopCategory,
+} from '../game/types';
 import { AvatarWithFrame, ThemedMonopolyLogo } from './IconsAndSprites';
 import type { HubTab } from './HubOverlay';
 
 export function TitleScreen({
   profile,
   selectedEdition,
+  rejoinableRoom,
+  savedSoloTurn,
   onSelectEdition,
   onQuickEquipTheme,
+  onRejoinRoom,
+  onResumeSolo,
   onStartBots,
   onOpenFriends,
   onOpenHub,
 }: {
   profile: PlayerProfile | null;
   selectedEdition: MonopolyEditionId;
+  rejoinableRoom?: ActiveRoomSummary | null;
+  savedSoloTurn?: number | null;
   onSelectEdition: (id: MonopolyEditionId) => void;
   onQuickEquipTheme: (themeId: string) => void;
+  onRejoinRoom?: (code: string) => void;
+  onResumeSolo?: () => void;
   onStartBots: () => void;
   onOpenFriends: () => void;
   onOpenHub: (tab: HubTab, category?: ShopCategory) => void;
@@ -203,16 +217,63 @@ export function TitleScreen({
             </div>
           </div>
 
+          {/* Seamless Rejoin Banner for Active Multiplayer Room */}
+          {rejoinableRoom && onRejoinRoom && (
+            <div className="w-full max-w-lg rounded-2xl bg-emerald-950/75 border border-emerald-400/55 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <span>
+                    {rejoinableRoom.status === 'playing'
+                      ? `Активная партия #${rejoinableRoom.code} · Ход ${rejoinableRoom.turnNumber}`
+                      : `Комната ожидания #${rejoinableRoom.code}`}
+                  </span>
+                  {rejoinableRoom.isMyTurn && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-bold">
+                      Ваш ход!
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-emerald-100/80 truncate mt-0.5">
+                  {rejoinableRoom.name} · Участников: {rejoinableRoom.playersCount}/4 · Прогресс сохранён
+                </div>
+              </div>
+              <button
+                type="button"
+                data-rejoin-room="true"
+                onClick={() => onRejoinRoom(rejoinableRoom.code)}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Вернуться в игру
+              </button>
+            </div>
+          )}
+
           {/* Core World-Styled Menu Actions */}
           <div className="w-full sm:w-auto flex flex-col sm:flex-row flex-wrap gap-3 pt-1">
+            {savedSoloTurn && onResumeSolo && (
+              <button
+                type="button"
+                data-resume-solo="true"
+                onClick={onResumeSolo}
+                className="btn-theme-primary inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[52px] font-display text-sm sm:text-base font-bold tracking-wide whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Продолжить (Ход {savedSoloTurn})
+              </button>
+            )}
+
             <button
               type="button"
               data-start="true"
               onClick={onStartBots}
-              className="btn-theme-primary inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[52px] font-display text-base sm:text-lg font-bold tracking-wide whitespace-nowrap shrink-0"
+              className={`${
+                savedSoloTurn ? 'btn-theme-secondary text-sm' : 'btn-theme-primary text-base sm:text-lg'
+              } inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[52px] font-display font-bold tracking-wide whitespace-nowrap shrink-0`}
             >
               <Play className="w-4 h-4 fill-current" />
-              Играть с ботами
+              {savedSoloTurn ? 'Новая игра с ботами' : 'Играть с ботами'}
             </button>
 
             <button

@@ -3,15 +3,26 @@ import {
   Bot,
   Check,
   Copy,
+  Link2,
+  Loader2,
   Play,
+  RotateCcw,
   Send,
   Share2,
   Users,
   X,
 } from 'lucide-react';
 import { EDITION_LIST, SHOP_ITEMS, getEdition, getShopItemById } from '../game/catalog';
-import type { MonopolyEditionId, MultiplayerRoom, PlayerProfile } from '../game/types';
-import { buildTelegramShareUrl } from '../utils/telegram';
+import type {
+  ActiveRoomSummary,
+  MonopolyEditionId,
+  MultiplayerRoom,
+  PlayerProfile,
+} from '../game/types';
+import {
+  buildDirectInviteUrl,
+  openTelegramRoomShare,
+} from '../utils/telegram';
 import {
   AvatarWithFrame,
   ChatEmojiSticker,
@@ -22,12 +33,16 @@ export function FriendsLobbyModal({
   open,
   profile,
   room,
+  rejoinableRoom,
+  joiningInviteCode,
+  botUsername,
   roomError,
   wsConnected,
   selectedEdition,
   onSelectEdition,
   onCreateRoom,
   onJoinRoom,
+  onRejoinRoom,
   onSetRoomEdition,
   onAddBot,
   onStartRoom,
@@ -38,12 +53,16 @@ export function FriendsLobbyModal({
   open: boolean;
   profile: PlayerProfile | null;
   room: MultiplayerRoom | null;
+  rejoinableRoom?: ActiveRoomSummary | null;
+  joiningInviteCode?: string | null;
+  botUsername?: string | null;
   roomError: string | null;
   wsConnected: boolean;
   selectedEdition: MonopolyEditionId;
   onSelectEdition: (editionId: MonopolyEditionId) => void;
   onCreateRoom: (roomName: string, editionId: MonopolyEditionId) => void;
   onJoinRoom: (code: string) => void;
+  onRejoinRoom?: (code: string) => void;
   onSetRoomEdition: (editionId: MonopolyEditionId) => void;
   onAddBot: () => void;
   onStartRoom: () => void;
@@ -55,6 +74,7 @@ export function FriendsLobbyModal({
   const [roomTitle, setRoomTitle] = useState('');
   const [chatText, setChatText] = useState('');
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   if (!open || !profile) return null;
 
@@ -63,12 +83,20 @@ export function FriendsLobbyModal({
   const unlockedEmojis = SHOP_ITEMS.filter(
     (i) => i.category === 'emoji' && profile.ownedItems.includes(i.id)
   );
+  const directInviteUrl = room ? buildDirectInviteUrl(room.code, botUsername) : '';
 
   const handleCopyCode = () => {
     if (!room) return;
     navigator.clipboard?.writeText(room.code).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleCopyInviteLink = () => {
+    if (!room || !directInviteUrl) return;
+    navigator.clipboard?.writeText(directInviteUrl).catch(() => {});
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
   };
 
   const handleChatSubmit = (e: React.FormEvent) => {
@@ -119,8 +147,46 @@ export function FriendsLobbyModal({
           )}
 
           {!room ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Create Room Card */}
+            <div className="space-y-4">
+              {joiningInviteCode && (
+                <div className="px-4 py-3 rounded-xl bg-cyan-950/70 border border-cyan-400/50 text-xs sm:text-sm text-cyan-100 flex items-center gap-2.5">
+                  <Loader2 className="w-4 h-4 animate-spin text-cyan-300 shrink-0" />
+                  <span>
+                    Подключаемся к комнате{' '}
+                    <strong className="font-mono-num">#{joiningInviteCode}</strong> по
+                    ссылке-приглашению...
+                  </span>
+                </div>
+              )}
+
+              {rejoinableRoom && onRejoinRoom && (
+                <div className="rounded-2xl bg-emerald-950/70 border border-emerald-400/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-emerald-300 flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                      <span>
+                        {rejoinableRoom.status === 'playing'
+                          ? `У вас идёт партия #${rejoinableRoom.code} · Ход ${rejoinableRoom.turnNumber}`
+                          : `Ваша открытая комната #${rejoinableRoom.code}`}
+                      </span>
+                    </div>
+                    <div className="text-xs text-emerald-100/80 mt-0.5 truncate">
+                      {rejoinableRoom.name} · Игроков: {rejoinableRoom.playersCount}/4 · Прогресс сохранён
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRejoinRoom(rejoinableRoom.code)}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    Вернуться в игру
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Create Room Card */}
               <div className="theme-surface-elev p-5 flex flex-col justify-between gap-4">
                 <div className="space-y-3">
                   <h3 className="font-display text-lg font-bold">
@@ -219,42 +285,73 @@ export function FriendsLobbyModal({
                   Присоединиться
                 </button>
               </form>
+              </div>
             </div>
           ) : (
             <div className="space-y-5">
               {/* Active Room Invite Banner */}
-              <div className="rounded-2xl bg-[#11182A] border border-cyan-400/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs text-slate-400">{room.name}</div>
-                  <div className="flex items-center gap-3 mt-1">
-                    <span className="font-mono-num text-2xl font-bold tracking-widest text-cyan-300">
-                      {room.code}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyCode}
-                      aria-label="Скопировать код комнаты"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200"
-                    >
-                      {copied ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      {copied ? 'Скопировано' : 'Копировать'}
-                    </button>
+              <div className="rounded-2xl bg-[#11182A] border border-cyan-400/40 p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs text-slate-400">{room.name}</div>
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
+                      <span
+                        data-room-code={room.code}
+                        className="font-mono-num text-2xl font-bold tracking-widest text-cyan-300"
+                      >
+                        {room.code}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyCode}
+                        aria-label="Скопировать код комнаты"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200"
+                      >
+                        {copied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        {copied ? 'Код скопирован' : 'Код'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyInviteLink}
+                        data-invite-url={directInviteUrl}
+                        aria-label="Скопировать прямую ссылку-приглашение"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-cyan-200"
+                      >
+                        {copiedLink ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Link2 className="w-3.5 h-3.5" />
+                        )}
+                        {copiedLink ? 'Ссылка скопирована' : 'Ссылка'}
+                      </button>
+                    </div>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => openTelegramRoomShare(room.code, botUsername)}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    Позвать в Telegram
+                  </button>
                 </div>
 
-                <a
-                  href={buildTelegramShareUrl(room.code)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Share2 className="w-4 h-4" />
-                  Позвать в Telegram
-                </a>
+                <div className="text-[11px] text-slate-400 flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                  <span className="truncate">
+                    Прямой вход в комнату:{' '}
+                    <span className="font-mono-num text-cyan-300/90">
+                      {directInviteUrl.replace(/^https?:\/\//, '')}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-emerald-400/90">
+                    Прогресс сохраняется
+                  </span>
+                </div>
               </div>
 
               {/* Active Room Official Edition Picker */}
@@ -303,6 +400,10 @@ export function FriendsLobbyModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {room.members.map((member) => {
                     const diceItem = getShopItemById(member.equipped.dice);
+                    const isOnline =
+                      member.isBot ||
+                      !room.connectedUserIds ||
+                      room.connectedUserIds.includes(member.userId);
                     return (
                       <div
                         key={member.userId}
@@ -317,12 +418,27 @@ export function FriendsLobbyModal({
                             size="sm"
                           />
                           <div className="min-w-0">
-                            <div className="text-sm font-semibold text-white truncate">
-                              {member.displayName}
-                              {member.userId === room.hostId && ' · Хост'}
+                            <div className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                              {!member.isBot && (
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${
+                                    isOnline ? 'bg-emerald-400' : 'bg-amber-400'
+                                  }`}
+                                  title={isOnline ? 'В сети' : 'Переподключается'}
+                                />
+                              )}
+                              <span className="truncate">
+                                {member.displayName}
+                                {member.userId === room.hostId && ' · Хост'}
+                              </span>
                             </div>
                             <div className="text-xs text-slate-400 truncate">
-                              {member.isBot ? 'Бот' : 'Игрок'} · Кубы: {diceItem?.name || 'Плазма'}
+                              {member.isBot
+                                ? 'Бот'
+                                : isOnline
+                                ? 'В сети'
+                                : 'Переподключается...'}{' '}
+                              · Кубы: {diceItem?.name || 'Плазма'}
                             </div>
                           </div>
                         </div>
