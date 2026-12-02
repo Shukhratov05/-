@@ -164,9 +164,15 @@ export const CHANCE_CARDS: EventCard[] = [
   { id: 'c3', deck: 'chance', title: 'Дипломатический пропуск', description: 'Карта бесплатного выхода из Тюрьмы!', jailFree: true },
   { id: 'c4', deck: 'chance', title: 'Биржевой взлёт', description: 'Каждый соперник выплачивает вам по 350 дивидендов.', collectFromEach: 350 },
   { id: 'c5', deck: 'chance', title: 'Ремонт мегаполиса', description: 'Оплатите модернизацию квартала: -800 в Бонус-Зону.', cashDelta: -800 },
-  { id: 'c6', deck: 'chance', title: 'Ускорение экспресса', description: 'Продвиньтесь на 3 клетки вперёд.', moveSteps: 3 },
+  { id: 'c6', deck: 'chance', title: 'Ускорение экспресса', description: 'Продвиньтесь на 3 поля вперёд.', moveSteps: 3 },
   { id: 'c7', deck: 'chance', title: 'Проверка безопасности', description: 'Отправляйтесь прямо в Тюрьму без бонуса старта.', goToJail: true },
   { id: 'c8', deck: 'chance', title: 'Международный саммит', description: 'Ваши отели приняли гостей форума! Получите +1 100.', cashDelta: 1100 },
+  { id: 'c9', deck: 'chance', title: 'Вернитесь на 3 поля назад', description: 'Дорожные работы в центре — отойдите на 3 клетки назад.', moveSteps: -3 },
+  { id: 'c10', deck: 'chance', title: 'Штраф за превышение', description: 'Камера зафиксировала нарушение: -500 в Бонус-Зону.', cashDelta: -500 },
+  { id: 'c11', deck: 'chance', title: 'Срочный рейс в аэропорт', description: 'Отправляйтесь в ближайший терминал (клетка 5).', moveTo: 5 },
+  { id: 'c12', deck: 'chance', title: 'Венчурный грант', description: 'Инвесторы поддержали ваш проект: +1 250.', cashDelta: 1250 },
+  { id: 'c13', deck: 'chance', title: 'Корпоративный банкет', description: 'Угостите соперников: выплатите по 200 каждому игроку.', payEach: 200 },
+  { id: 'c14', deck: 'chance', title: 'Туристический сезон', description: 'Поток туристов принёс вам +750 прибыли.', cashDelta: 750 },
 ];
 
 export const TREASURY_CARDS: EventCard[] = [
@@ -176,6 +182,14 @@ export const TREASURY_CARDS: EventCard[] = [
   { id: 't4', deck: 'treasury', title: 'Джекпот в казне', description: 'Удачный аудит принёс вам +1 800!', cashDelta: 1800 },
   { id: 't5', deck: 'treasury', title: 'Муниципальный сбор', description: 'Заплатите -650 в фонд Бонус-Зоны.', cashDelta: -650 },
   { id: 't6', deck: 'treasury', title: 'Адвокат Синдиката', description: 'Карта бесплатного освобождения из Тюрьмы.', jailFree: true },
+  { id: 't7', deck: 'treasury', title: 'День рождения магната', description: 'Каждый соперник дарит вам по 300!', collectFromEach: 300 },
+  { id: 't8', deck: 'treasury', title: 'Банковская ошибка', description: 'Ошибка в вашу пользу: получите +1 500.', cashDelta: 1500 },
+  { id: 't9', deck: 'treasury', title: 'Страховой взнос', description: 'Оплатите страховку недвижимости: -750.', cashDelta: -750 },
+  { id: 't10', deck: 'treasury', title: 'Премия за дизайн города', description: 'Вы заняли 1-е место в рейтинге архитектуры: +600.', cashDelta: 600 },
+  { id: 't11', deck: 'treasury', title: 'Медицинский чекап', description: 'Оплатите услуги клиники: -450 в Бонус-Зону.', cashDelta: -450 },
+  { id: 't12', deck: 'treasury', title: 'Проценты по вкладу', description: 'Начислен доход по депозиту: +1 050.', cashDelta: 1050 },
+  { id: 't13', deck: 'treasury', title: 'Продажа акций', description: 'Выгодный выход из позиции принёс +850.', cashDelta: 850 },
+  { id: 't14', deck: 'treasury', title: 'Ревизия казны', description: 'Штраф за просроченный отчёт: -550.', cashDelta: -550 },
 ];
 
 // 1. Official Monopoly Here & Now: World Edition (22 unique world cities)
@@ -360,7 +374,13 @@ const BANKING_CHANCE: EventCard[] = [
   { id: 'bc3', deck: 'chance', title: 'Снятие блокировки', description: 'Карта мгновенного выхода из Блока счёта.', jailFree: true },
   { id: 'bc4', deck: 'chance', title: 'Комиссия экосистемы', description: 'Каждый соперник переводит вам по 450.', collectFromEach: 450 },
   { id: 'bc5', deck: 'chance', title: 'Коррекция биржи', description: 'Списание -1 100 в Кэшбэк-Фонд.', cashDelta: -1100 },
-  { id: 'bc6', deck: 'chance', title: 'Экспресс-транзакция', description: 'Продвиньтесь на 3 клетки вперёд.', moveSteps: 3 },
+  { id: 'bc6', deck: 'chance', title: 'Экспресс-транзакция', description: 'Продвиньтесь на 3 поля вперёд.', moveSteps: 3 },
+  { id: 'bc7', deck: 'chance', title: 'Откат транзакции', description: 'Вернитесь на 3 поля назад.', moveSteps: -3 },
+  { id: 'bc8', deck: 'chance', title: 'Кэшбэк 10%', description: 'Банк начислил премиальный кэшбэк +1 400.', cashDelta: 1400 },
+  { id: 'bc9', deck: 'chance', title: 'Аудит безопасности', description: 'Отправляйтесь прямо в Блок счёта.', goToJail: true },
+  { id: 'bc10', deck: 'chance', title: 'Плата за обслуживание', description: 'Списание -700 за VIP-терминал.', cashDelta: -700 },
+  { id: 'bc11', deck: 'chance', title: 'Синдицированный бонус', description: 'Бонусный перевод на счёт +1 700.', cashDelta: 1700 },
+  { id: 'bc12', deck: 'chance', title: 'Перевод партнёрам', description: 'Выплатите по 250 каждому игроку.', payEach: 250 },
 ];
 
 const SPEED_CHANCE: EventCard[] = [
@@ -368,8 +388,14 @@ const SPEED_CHANCE: EventCard[] = [
   { id: 'sc2', deck: 'chance', title: 'Рейс на Старт', description: 'Мгновенно переместитесь на Старт и получите выплату.', moveTo: 0 },
   { id: 'sc3', deck: 'chance', title: 'VIP-пропуск', description: 'Бесплатный выход из Тюрьмы.', jailFree: true },
   { id: 'sc4', deck: 'chance', title: 'Курортный бум', description: 'Каждый соперник выплачивает вам по 500.', collectFromEach: 500 },
-  { id: 'sc5', deck: 'chance', title: 'Форсаж +3', description: 'Продвиньтесь на 3 клетки вперёд.', moveSteps: 3 },
+  { id: 'sc5', deck: 'chance', title: 'Форсаж +3', description: 'Продвиньтесь на 3 поля вперёд.', moveSteps: 3 },
   { id: 'sc6', deck: 'chance', title: 'Налог на скорость', description: 'Списание -950 в Джекпот-Зону.', cashDelta: -950 },
+  { id: 'sc7', deck: 'chance', title: 'Резкий разворот', description: 'Вернитесь на 3 поля назад.', moveSteps: -3 },
+  { id: 'sc8', deck: 'chance', title: 'Спринт-бонус', description: 'Мгновенная выплата +1 300.', cashDelta: 1300 },
+  { id: 'sc9', deck: 'chance', title: 'Пит-стоп в Тюрьме', description: 'Отправляйтесь в Тюрьму без бонуса старта.', goToJail: true },
+  { id: 'sc10', deck: 'chance', title: 'Топливный сбор', description: 'Оплатите -600 за ускорение.', cashDelta: -600 },
+  { id: 'sc11', deck: 'chance', title: 'Выигрыш в спринте', description: 'Получите +1 100 призовых.', cashDelta: 1100 },
+  { id: 'sc12', deck: 'chance', title: 'Спор на скорость', description: 'Выплатите по 200 каждому сопернику.', payEach: 200 },
 ];
 
 export const MONOPOLY_EDITIONS: Record<MonopolyEditionId, EditionDefinition> = {

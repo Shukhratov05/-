@@ -61,9 +61,12 @@ describe('Telegram Room Invite Deep-Link Parsing & Building', () => {
     assert.equal(url, 'https://t.me/Testmonopolyfortwojokerbot?startapp=room_N7X4KP');
   });
 
-  it('falls back to web startapp URL when botUsername is absent', () => {
-    const url = buildDirectInviteUrl('N7X4KP', null, 'https://1-2j89.onrender.com/');
-    assert.equal(url, 'https://1-2j89.onrender.com/?startapp=room_N7X4KP');
+  it('defaults to Telegram Mini App deep link when botUsername is null, and supports explicit web fallback', () => {
+    const defaultTgUrl = buildDirectInviteUrl('N7X4KP', null, 'https://1-2j89.onrender.com/');
+    assert.equal(defaultTgUrl, 'https://t.me/Testmonopolyfortwojokerbot?startapp=room_N7X4KP');
+
+    const explicitWebFallback = buildDirectInviteUrl('N7X4KP', '', 'https://1-2j89.onrender.com/');
+    assert.equal(explicitWebFallback, 'https://1-2j89.onrender.com/?startapp=room_N7X4KP');
   });
 
   it('embeds direct Telegram Mini App deep link inside t.me/share/url payload', () => {

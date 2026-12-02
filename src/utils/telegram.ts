@@ -147,10 +147,17 @@ export function hapticImpact(style: 'light' | 'medium' | 'heavy' = 'light') {
   }
 }
 
+export const DEFAULT_TELEGRAM_BOT_USERNAME =
+  (typeof import.meta !== 'undefined' &&
+    (import.meta as { env?: Record<string, string | undefined> }).env
+      ?.VITE_TELEGRAM_BOT_USERNAME) ||
+  'Testmonopolyfortwojokerbot';
+
 /**
  * Builds the direct room invite URL.
- * When botUsername is known, returns a true Telegram Mini App deep link (https://t.me/<bot>?startapp=room_<CODE>)
- * so tapping the link in Telegram immediately opens the Mini App directly inside that room.
+ * Always produces a true Telegram Mini App deep link (https://t.me/<bot>?startapp=room_<CODE>)
+ * using the configured bot username (or default bot username) so tapping the link in Telegram
+ * immediately opens the Mini App directly inside that room instead of opening a web browser.
  */
 export function buildDirectInviteUrl(
   roomCode: string,
@@ -158,9 +165,12 @@ export function buildDirectInviteUrl(
   fallbackOrigin?: string
 ): string {
   const cleanCode = parseRoomInviteCode(roomCode) || roomCode.trim().toUpperCase();
-  const cleanBot = botUsername?.trim().replace(/^@/, '');
-  if (cleanBot && /^[A-Za-z0-9_]{3,64}$/.test(cleanBot)) {
-    return `https://t.me/${cleanBot}?startapp=room_${encodeURIComponent(cleanCode)}`;
+  const resolvedBot =
+    botUsername === ''
+      ? ''
+      : (botUsername ?? DEFAULT_TELEGRAM_BOT_USERNAME).trim().replace(/^@/, '');
+  if (resolvedBot && /^[A-Za-z0-9_]{3,64}$/.test(resolvedBot)) {
+    return `https://t.me/${resolvedBot}?startapp=room_${encodeURIComponent(cleanCode)}`;
   }
   const origin =
     fallbackOrigin ||

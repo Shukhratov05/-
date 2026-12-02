@@ -1089,3 +1089,41 @@ export function getArenaBackgroundClass(bgId: string): React.CSSProperties {
       };
   }
 }
+
+/**
+ * Standard mobile-OS style screen rotation icon:
+ * tilted smartphone silhouette embraced by dual curved rotation arrows.
+ */
+export function ScreenRotateIcon({
+  className = 'w-4 h-4',
+  rotated = false,
+}: {
+  className?: string;
+  rotated?: boolean;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Top-right curved rotate arrow */}
+      <path d="M16.48 2.52A9.97 9.97 0 0 1 22 10.5" />
+      <path d="M19.8 2.3l-3.45.22.4 3.4" />
+      {/* Bottom-left curved rotate arrow */}
+      <path d="M7.52 21.48A9.97 9.97 0 0 1 2 13.5" />
+      <path d="M4.2 21.7l3.45-.22-.4-3.4" />
+      {/* Tilted smartphone body */}
+      <g transform={rotated ? 'rotate(45 12 12)' : 'rotate(-45 12 12)'}>
+        <rect x="8.2" y="5.2" width="7.6" height="13.6" rx="1.6" />
+        <line x1="10.8" y1="16.3" x2="13.2" y2="16.3" strokeWidth={1.7} />
+      </g>
+    </svg>
+  );
+}
+

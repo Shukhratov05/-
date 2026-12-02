@@ -12,7 +12,7 @@ import {
   rollDiceAndMove,
   toggleMortgage,
 } from './monopolyEngine';
-import { BOARD_TILES, GO_SALARY, JAIL_BAIL, JAIL_TILE_ID } from './catalog';
+import { BOARD_TILES, getEdition, GO_SALARY, JAIL_BAIL, JAIL_TILE_ID } from './catalog';
 
 const baseEquipped = {
   board: 'board_neon_city',
@@ -252,3 +252,38 @@ test('Chance moveSteps resolves destination tile and early finish picks richest 
   assert.equal(finished.phase, 'game_over');
   assert.equal(finished.winnerId, 'p1');
 });
+
+test('Chance and Treasury decks shuffle randomly and draw all unique cards without replacement before reshuffling', () => {
+  const ed = getEdition('world');
+  assert.ok(ed.chanceCards.length >= 12, 'Chance deck should have >= 12 varied cards');
+  assert.ok(ed.treasuryCards.length >= 12, 'Treasury deck should have >= 12 varied cards');
+
+  // Only 1 jailFree card per deck
+  assert.equal(ed.chanceCards.filter((c) => c.jailFree).length, 1);
+  assert.equal(ed.treasuryCards.filter((c) => c.jailFree).length, 1);
+
+  let state = makeTwoPlayerGame('bots');
+  const drawnTreasuryIds = new Set<string>();
+  const deckSize = ed.treasuryCards.length;
+
+  // Draw the entire Treasury deck by repeatedly landing on tile 2 (Treasury) without doubles
+  for (let i = 0; i < deckSize; i++) {
+    state.players[0].position = 39;
+    state.players[0].inJail = false;
+    state.players[0].money = 50000;
+    state.consecutiveDoubles = 0;
+    state.phase = 'awaiting_roll';
+    state.currentPlayerIndex = 0;
+    state = rollDiceAndMove(state, [1, 2]);
+    assert.ok(state.lastCard, `Draw #${i + 1} must produce a Treasury card`);
+    assert.equal(state.lastCard!.deck, 'treasury');
+    drawnTreasuryIds.add(state.lastCard!.id);
+  }
+
+  assert.equal(
+    drawnTreasuryIds.size,
+    deckSize,
+    'Every single Treasury card must be drawn once before any card repeats'
+  );
+});
+

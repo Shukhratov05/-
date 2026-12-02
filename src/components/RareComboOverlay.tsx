@@ -6,9 +6,11 @@ import { NeonDiceFace } from './IconsAndSprites';
 export function RareComboOverlay({
   combo,
   onDismiss,
+  contained = false,
 }: {
   combo: RareComboInfo | null;
   onDismiss: () => void;
+  contained?: boolean;
 }) {
   useEffect(() => {
     if (!combo) return;
@@ -35,7 +37,9 @@ export function RareComboOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none px-4"
+      className={`${
+        contained ? 'absolute' : 'fixed'
+      } inset-0 z-50 flex items-center justify-center pointer-events-none px-4`}
       role="status"
       aria-live="polite"
     >

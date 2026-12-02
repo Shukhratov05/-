@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Send,
   Share2,
+  UserX,
   Users,
   X,
 } from 'lucide-react';
@@ -45,6 +46,7 @@ export function FriendsLobbyModal({
   onRejoinRoom,
   onSetRoomEdition,
   onAddBot,
+  onKickMember,
   onStartRoom,
   onLeaveRoom,
   onSendChat,
@@ -65,6 +67,7 @@ export function FriendsLobbyModal({
   onRejoinRoom?: (code: string) => void;
   onSetRoomEdition: (editionId: MonopolyEditionId) => void;
   onAddBot: () => void;
+  onKickMember?: (userId: string) => void;
   onStartRoom: () => void;
   onLeaveRoom: () => void;
   onSendChat: (text?: string, emojiId?: string) => void;
@@ -442,11 +445,25 @@ export function FriendsLobbyModal({
                             </div>
                           </div>
                         </div>
-                        <NeonDiceFace
-                          value={6}
-                          diceSkinId={member.equipped.dice}
-                          size={34}
-                        />
+                        <div className="flex items-center gap-2 shrink-0">
+                          <NeonDiceFace
+                            value={6}
+                            diceSkinId={member.equipped.dice}
+                            size={34}
+                          />
+                          {isHost && member.userId !== room.hostId && onKickMember && (
+                            <button
+                              type="button"
+                              onClick={() => onKickMember(member.userId)}
+                              aria-label={`Исключить ${member.displayName} из комнаты`}
+                              title={`Кикнуть ${member.displayName}`}
+                              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs font-semibold transition-colors whitespace-nowrap"
+                            >
+                              <UserX className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Кикнуть</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

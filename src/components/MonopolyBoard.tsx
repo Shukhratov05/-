@@ -455,7 +455,7 @@ export function MonopolyBoard({
             )}
           </div>
         ) : viewMode === '3d' ? (
-          <div className="text-xs text-slate-400 truncate">
+          <div className="hidden sm:block text-xs text-slate-400 truncate">
             <span className="text-slate-200 font-semibold">{edition.shortName}</span>
             {' · '}
             <span>{theme.title}</span>
@@ -472,8 +472,8 @@ export function MonopolyBoard({
         <div
           className={
             landscapeMode
-              ? 'w-full flex-1 min-h-[240px]'
-              : 'w-full h-[54vh] min-h-[370px] sm:h-[64vh] lg:h-[75vh] max-h-[760px]'
+              ? 'w-full flex-1 min-h-0'
+              : 'w-full h-[47vh] min-h-[320px] sm:h-[64vh] lg:h-[75vh] max-h-[760px]'
           }
           data-testid="monopoly-board-3d"
         >
@@ -502,8 +502,8 @@ export function MonopolyBoard({
               : 'cursor-default'
           } ${
             landscapeMode
-              ? 'flex-1 min-h-[240px]'
-              : 'h-[56vh] min-h-[370px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
+              ? 'flex-1 min-h-0'
+              : 'h-[47vh] min-h-[320px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
           }`}
           style={{
             borderColor: theme.border,

@@ -176,13 +176,15 @@ export interface BotStatusInfo {
 
 export interface BotReplyButtonInfo {
   label: string;
-  action: 'open_mini_app' | 'open_friends' | 'open_shop' | 'command';
+  action: 'open_mini_app' | 'open_friends' | 'open_shop' | 'share_room' | 'command';
   url?: string;
   command?: string;
+  row?: number;
 }
 
 export interface BotCommandReplyInfo {
   text: string;
+  htmlText?: string;
   buttons: BotReplyButtonInfo[];
 }
 

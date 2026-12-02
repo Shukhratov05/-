@@ -1,24 +1,47 @@
-import type { LeaderboardEntry, PlayerProfile } from '../game/types.ts';
+import type {
+  ActiveRoomSummary,
+  LeaderboardEntry,
+  PlayerProfile,
+} from '../game/types.ts';
 import { getShopItemById } from '../game/catalog.ts';
 import { getUiTheme } from '../game/themes.ts';
 
 export interface BotReplyButton {
   label: string;
-  action: 'open_mini_app' | 'open_friends' | 'open_shop' | 'command';
+  action: 'open_mini_app' | 'open_friends' | 'open_shop' | 'share_room' | 'command';
   url?: string;
   command?: string;
+  row?: number;
 }
 
 export interface BotCommandReply {
+  /** Clean plain text without HTML tags (for in-app preview & logs) */
   text: string;
+  /** Visually formatted Telegram HTML message (sent with parse_mode: 'HTML') */
+  htmlText: string;
   buttons: BotReplyButton[];
 }
+
+export type DailyClaimOutcome =
+  | {
+      ok: true;
+      dayClaimed: number;
+      coinsAwarded: number;
+      profile: PlayerProfile;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
 
 export interface BotCommandContext {
   profile: PlayerProfile;
   leaderboard: LeaderboardEntry[];
   miniAppUrl: string;
+  botUsername?: string | null;
+  activeRoom?: ActiveRoomSummary | null;
   createQuickRoomCode?: (profile: PlayerProfile) => string;
+  claimDaily?: (profile: PlayerProfile) => DailyClaimOutcome;
 }
 
 export interface BotRuntimeStatus {
@@ -29,6 +52,27 @@ export interface BotRuntimeStatus {
 }
 
 const ROOM_CODE_RE = /^[A-Z0-9]{4,8}$/;
+const DIVIDER = '━━━━━━━━━━━━━━━━━━━━';
+
+export function escapeHtml(input: string): string {
+  return String(input)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function stripHtml(input: string): string {
+  return input
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+export function formatCoins(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
+  return safe.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
 
 export function sanitizeRoomCode(raw?: string): string | null {
   if (!raw) return null;
@@ -36,7 +80,11 @@ export function sanitizeRoomCode(raw?: string): string | null {
   return ROOM_CODE_RE.test(cleaned) ? cleaned : null;
 }
 
-export function resolveMiniAppUrl(rawUrl?: string, roomCode?: string): string {
+export function resolveMiniAppUrl(
+  rawUrl?: string,
+  roomCode?: string,
+  extraParams?: Record<string, string>
+): string {
   let base = 'http://localhost:3000';
   if (rawUrl && rawUrl.trim()) {
     try {
@@ -48,13 +96,46 @@ export function resolveMiniAppUrl(rawUrl?: string, roomCode?: string): string {
       // Keep default localhost fallback for local mode
     }
   }
+  const u = new URL(base);
   const safeRoom = sanitizeRoomCode(roomCode);
   if (safeRoom) {
-    const u = new URL(base);
     u.searchParams.set('startapp', `room_${safeRoom}`);
-    return u.toString();
   }
-  return base;
+  if (extraParams) {
+    for (const [k, v] of Object.entries(extraParams)) {
+      if (v) u.searchParams.set(k, v);
+    }
+  }
+  const out = u.toString();
+  return u.search ? out : out.replace(/\/+$/, '');
+}
+
+export const DEFAULT_SERVER_BOT_USERNAME =
+  process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '') ||
+  'Testmonopolyfortwojokerbot';
+
+export function buildBotRoomInviteLink(
+  roomCode: string,
+  miniAppUrl: string,
+  botUsername?: string | null
+): string {
+  const safeCode = sanitizeRoomCode(roomCode) || 'DEMO40';
+  const cleanBot = (botUsername || DEFAULT_SERVER_BOT_USERNAME).trim().replace(/^@/, '');
+  if (cleanBot && /^[A-Za-z0-9_]{3,64}$/.test(cleanBot)) {
+    return `https://t.me/${cleanBot}?startapp=room_${encodeURIComponent(safeCode)}`;
+  }
+  return resolveMiniAppUrl(miniAppUrl, safeCode);
+}
+
+export function buildBotTelegramShareUrl(
+  roomCode: string,
+  miniAppUrl: string,
+  botUsername?: string | null
+): string {
+  const safeCode = sanitizeRoomCode(roomCode) || 'DEMO40';
+  const joinUrl = buildBotRoomInviteLink(safeCode, miniAppUrl, botUsername);
+  const shareText = `🎲 Го в 3D Монополию! Заходи сразу в мою комнату #${safeCode} — играем за очки рейтинга!`;
+  return `https://t.me/share/url?url=${encodeURIComponent(joinUrl)}&text=${encodeURIComponent(shareText)}`;
 }
 
 export function isPrivateAiStudioDevUrl(url: string): boolean {
@@ -89,177 +170,426 @@ export function pickPublicMiniAppUrl(
   return `http://localhost:${fallbackPort}`;
 }
 
+function normalizeCommandToken(rawText: string): { cmd: string; args: string[] } {
+  const input = rawText.trim().slice(0, 120);
+  const [rawCmd = '/start', ...args] = input.split(/\s+/);
+  const cleaned = rawCmd.toLowerCase().split('@')[0];
+
+  const aliases: Record<string, string> = {
+    старт: '/start',
+    начать: '/start',
+    меню: '/start',
+    играть: '/play',
+    монополия: '/play',
+    профиль: '/profile',
+    баланс: '/profile',
+    кошелёк: '/profile',
+    кошелек: '/profile',
+    топ: '/top',
+    лидеры: '/top',
+    рейтинг: '/top',
+    комната: '/room',
+    друзья: '/room',
+    бонус: '/daily',
+    награда: '/daily',
+    игры: '/games',
+    помощь: '/help',
+  };
+
+  return { cmd: aliases[cleaned] ?? cleaned, args };
+}
+
+function makeReply(htmlLines: string[], buttons: BotReplyButton[]): BotCommandReply {
+  const htmlText = htmlLines.join('\n');
+  return {
+    text: stripHtml(htmlText),
+    htmlText,
+    buttons,
+  };
+}
+
 export function handleBotCommand(
   rawText: string,
   ctx: BotCommandContext
 ): BotCommandReply {
-  const input = rawText.trim().slice(0, 120);
-  const [rawCmd = '/start', ...args] = input.split(/\s+/);
-  const cmd = rawCmd.toLowerCase().split('@')[0];
+  const { cmd, args } = normalizeCommandToken(rawText);
+  const safeName = escapeHtml(ctx.profile.displayName);
+  const coinsStr = formatCoins(ctx.profile.coins);
+  const theme = getUiTheme(ctx.profile.equipped.theme);
+  const baseAppUrl = resolveMiniAppUrl(ctx.miniAppUrl);
+  const shopAppUrl = resolveMiniAppUrl(ctx.miniAppUrl, undefined, { tab: 'shop' });
 
   if (cmd === '/start' || cmd === '/play' || cmd === '/monopoly') {
     const startArg = args[0] || '';
     const roomMatch = /^room_([A-Za-z0-9]{4,8})$/i.exec(startArg);
     const roomCode = roomMatch ? sanitizeRoomCode(roomMatch[1]) : null;
-    const launchUrl = resolveMiniAppUrl(ctx.miniAppUrl, roomCode ?? undefined);
 
     if (roomCode) {
-      return {
-        text: [
-          `Вас пригласили в комнату Монополии #${roomCode}!`,
-          'Нажмите кнопку ниже, чтобы сразу зайти в 3D-партию с друзьями и заработать рейтинговые очки.',
-        ].join('\n'),
-        buttons: [
+      const launchUrl = resolveMiniAppUrl(ctx.miniAppUrl, roomCode);
+      return makeReply(
+        [
+          `🎟 <b>ПРИГЛАШЕНИЕ В КОМНАТУ #${roomCode}</b>`,
+          DIVIDER,
+          '',
+          `Привет, <b>${safeName}</b>! Вас ждут за столом <b>3D Монополии</b>.`,
+          'Нажмите кнопку ниже — Mini App сразу откроет нужную комнату, а ваш прогресс сохранится автоматически.',
+          '',
+          `💰 <b>Ваш баланс:</b> <code>${coinsStr}</code> коинов`,
+          '🏅 <i>Матч с друзьями приносит очки в глобальный рейтинг</i>',
+        ],
+        [
           {
-            label: `Войти в комнату #${roomCode}`,
+            label: `🚀 Войти в комнату #${roomCode}`,
             action: 'open_mini_app',
             url: launchUrl,
+            row: 0,
           },
-          { label: 'Мой профиль', action: 'command', command: '/profile' },
-        ],
-      };
+          { label: '👤 Профиль', action: 'command', command: '/profile', row: 1 },
+          { label: '🏠 Главное меню', action: 'command', command: '/start', row: 1 },
+        ]
+      );
     }
 
-    return {
-      text: [
-        `Добро пожаловать в 3D Монополию, ${ctx.profile.displayName}!`,
-        'Официальная доска на 40 клеток, 4 издания, 6 тем оформления, 3D-фигурки и общий кошелёк с Мафией, Крокодилом и Дураком.',
-        `Ваш баланс: ${ctx.profile.coins.toLocaleString('ru-RU')} коинов.`,
-      ].join('\n'),
-      buttons: [
-        {
-          label: 'Открыть Монополию (3D Mini App)',
-          action: 'open_mini_app',
-          url: launchUrl,
-        },
-        { label: 'Комната с друзьями', action: 'open_friends' },
-        { label: 'Магазин и Стили', action: 'open_shop' },
+    const activeRoomLines = ctx.activeRoom
+      ? [
+          '',
+          `🟢 <b>Активная партия:</b> <code>#${escapeHtml(ctx.activeRoom.code)}</code> · Ход ${ctx.activeRoom.turnNumber}${
+            ctx.activeRoom.isMyTurn ? ' · <b>Ваш ход!</b>' : ''
+          }`,
+        ]
+      : [];
+
+    const startButtons: BotReplyButton[] = [];
+    if (ctx.activeRoom) {
+      startButtons.push({
+        label: `🔄 Вернуться в партию #${ctx.activeRoom.code}`,
+        action: 'open_mini_app',
+        url: resolveMiniAppUrl(ctx.miniAppUrl, ctx.activeRoom.code),
+        row: 0,
+      });
+    }
+    startButtons.push(
+      {
+        label: '🎮 Играть в 3D Монополию',
+        action: 'open_mini_app',
+        url: baseAppUrl,
+        row: ctx.activeRoom ? 1 : 0,
+      },
+      {
+        label: '👥 Комната с друзьями',
+        action: 'command',
+        command: '/room',
+        row: ctx.activeRoom ? 2 : 1,
+      },
+      {
+        label: '🎁 Бонус дня',
+        action: 'command',
+        command: '/daily',
+        row: ctx.activeRoom ? 2 : 1,
+      },
+      {
+        label: '👤 Профиль',
+        action: 'command',
+        command: '/profile',
+        row: ctx.activeRoom ? 3 : 2,
+      },
+      {
+        label: '🏆 Топ друзей',
+        action: 'command',
+        command: '/top',
+        row: ctx.activeRoom ? 3 : 2,
+      },
+      {
+        label: '🛍 Магазин и стили',
+        action: 'open_shop',
+        url: shopAppUrl,
+        row: ctx.activeRoom ? 4 : 3,
+      }
+    );
+
+    return makeReply(
+      [
+        '🎲 <b>3D МОНОПОЛИЯ · TELEGRAM MINI APP</b>',
+        DIVIDER,
+        '',
+        `Привет, <b>${safeName}</b>! Добро пожаловать за стол.`,
+        '',
+        `💰 <b>Баланс:</b> <code>${coinsStr}</code> коинов`,
+        `🏆 <b>Рейтинг друзей:</b> <code>${ctx.profile.rankedPoints}</code> очк. (${ctx.profile.friendsWins} побед)`,
+        `🎨 <b>Стиль:</b> ${escapeHtml(theme.name)}`,
+        ...activeRoomLines,
+        '',
+        '<i>40 клеток · 4 официальных издания · 3D-доска и общий кошелёк с Мафией, Крокодилом и Дураком</i>',
       ],
-    };
+      startButtons
+    );
+  }
+
+  if (cmd === '/daily') {
+    const outcome = ctx.claimDaily?.(ctx.profile);
+    if (outcome?.ok) {
+      return makeReply(
+        [
+          '🎁 <b>ЕЖЕДНЕВНАЯ НАГРАДА ПОЛУЧЕНА!</b>',
+          DIVIDER,
+          '',
+          `✨ <b>Начислено:</b> <code>+${formatCoins(outcome.coinsAwarded)}</code> коинов`,
+          `🔥 <b>Серия входов:</b> День <code>${outcome.dayClaimed}/7</code>`,
+          `💰 <b>Новый баланс:</b> <code>${formatCoins(outcome.profile.coins)}</code> коинов`,
+          '',
+          '<i>Заходите каждый день, чтобы собрать максимальный бонус недели!</i>',
+        ],
+        [
+          { label: '🎮 Открыть игру', action: 'open_mini_app', url: baseAppUrl, row: 0 },
+          { label: '👤 Профиль', action: 'command', command: '/profile', row: 1 },
+          { label: '◀️ Меню', action: 'command', command: '/start', row: 1 },
+        ]
+      );
+    }
+
+    return makeReply(
+      [
+        '🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС</b>',
+        DIVIDER,
+        '',
+        `✅ ${escapeHtml(outcome?.error || 'Сегодняшняя награда уже получена! Загляните завтра.')}`,
+        '',
+        `🔥 <b>Текущая серия:</b> День <code>${ctx.profile.dailyStreak}/7</code>`,
+        `💰 <b>Ваш баланс:</b> <code>${coinsStr}</code> коинов`,
+      ],
+      [
+        { label: '🎮 В игру', action: 'open_mini_app', url: baseAppUrl, row: 0 },
+        { label: '👤 Профиль', action: 'command', command: '/profile', row: 1 },
+        { label: '◀️ Меню', action: 'command', command: '/start', row: 1 },
+      ]
+    );
   }
 
   if (cmd === '/profile') {
-    const theme = getUiTheme(ctx.profile.equipped.theme);
     const board = getShopItemById(ctx.profile.equipped.board);
     const token = getShopItemById(ctx.profile.equipped.token);
+    const dice = getShopItemById(ctx.profile.equipped.dice);
     const sb = ctx.profile.sharedBotStats;
     const totalGames =
       sb.monopoly.games + sb.mafia.games + sb.crocodile.games + sb.durak.games;
 
-    return {
-      text: [
-        `Профиль: ${ctx.profile.displayName}`,
-        `Общий баланс: ${ctx.profile.coins.toLocaleString('ru-RU')} коинов`,
-        `Рейтинг друзей: ${ctx.profile.rankedPoints} очк. (${ctx.profile.friendsWins} побед)`,
-        `Стиль: ${theme.name}`,
-        `Доска: ${board?.name ?? 'Базовая'} · Фигурка: ${token?.name ?? 'Кристалл'}`,
-        `Игр в экосистеме бота: ${totalGames} (Мафия: ${sb.mafia.wins} поб., Крокодил: ${sb.crocodile.wins} поб., Дурак: ${sb.durak.wins} поб.)`,
-      ].join('\n'),
-      buttons: [
-        { label: 'Открыть Магазин', action: 'open_shop' },
-        { label: 'Таблица лидеров', action: 'command', command: '/top' },
+    return makeReply(
+      [
+        '👤 <b>ПРОФИЛЬ ИГРОКА</b>',
+        DIVIDER,
+        '',
+        `🏷 <b>Игрок:</b> ${safeName}`,
+        `💰 <b>Общий баланс:</b> <code>${coinsStr}</code> коинов`,
+        `🏆 <b>Рейтинг друзей:</b> <code>${ctx.profile.rankedPoints}</code> очк. (${ctx.profile.friendsWins} поб.)`,
+        `🔥 <b>Серия бонусов:</b> <code>${ctx.profile.dailyStreak}/7</code>`,
+        '',
+        '<b>Экипировка в 3D Монополии:</b>',
+        `• 🎨 Стиль: ${escapeHtml(theme.name)}`,
+        `• 🗺 Доска: ${escapeHtml(board?.name ?? 'Базовая')}`,
+        `• ♟ Фигурка: ${escapeHtml(token?.name ?? 'Кристалл')}`,
+        `• 🎲 Кубики: ${escapeHtml(dice?.name ?? 'Плазма Циан')}`,
+        '',
+        `🕹 <b>Всего игр в боте:</b> <code>${totalGames}</code> (Монополия: ${sb.monopoly.wins} · Мафия: ${sb.mafia.wins} · Крокодил: ${sb.crocodile.wins} · Дурак: ${sb.durak.wins} побед)`,
       ],
-    };
+      [
+        { label: '🛍 Магазин и стили', action: 'open_shop', url: shopAppUrl, row: 0 },
+        { label: '🎁 Бонус дня', action: 'command', command: '/daily', row: 1 },
+        { label: '🏆 Топ друзей', action: 'command', command: '/top', row: 1 },
+        { label: '◀️ Главное меню', action: 'command', command: '/start', row: 2 },
+      ]
+    );
   }
 
   if (cmd === '/top' || cmd === '/leaders') {
+    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
     const top5 = ctx.leaderboard.slice(0, 5);
     const lines = top5.map(
       (entry, i) =>
-        `${i + 1}. ${entry.displayName} — ${entry.rankedPoints} очк. (${entry.friendsWins} поб.)`
+        `${medals[i] ?? `${i + 1}.`} <b>${escapeHtml(entry.displayName)}</b> — <code>${formatCoins(entry.rankedPoints)}</code> очк. (${entry.friendsWins} поб.)`
     );
-    return {
-      text: [
-        'Глобальная таблица лидеров (партии с друзьями):',
+
+    return makeReply(
+      [
+        '🏆 <b>ТАБЛИЦА ЛИДЕРОВ · ДРУЗЬЯ</b>',
+        DIVIDER,
+        '',
         ...lines,
-        'Очки начисляются только в матчах с друзьями.',
-      ].join('\n'),
-      buttons: [
-        { label: 'Создать комнату с друзьями', action: 'command', command: '/room' },
-        {
-          label: 'Открыть Mini App',
-          action: 'open_mini_app',
-          url: resolveMiniAppUrl(ctx.miniAppUrl),
-        },
+        '',
+        `📍 <b>Ваш результат:</b> <code>${formatCoins(ctx.profile.rankedPoints)}</code> очк. (${ctx.profile.friendsWins} поб.)`,
+        '<i>Рейтинговые очки начисляются только в партиях с реальными друзьями</i>',
       ],
-    };
+      [
+        { label: '👥 Создать комнату', action: 'command', command: '/room', row: 0 },
+        { label: '🎮 Открыть игру', action: 'open_mini_app', url: baseAppUrl, row: 1 },
+        { label: '◀️ Меню', action: 'command', command: '/start', row: 1 },
+      ]
+    );
   }
 
   if (cmd === '/room') {
     const code = sanitizeRoomCode(ctx.createQuickRoomCode?.(ctx.profile)) || 'DEMO40';
-    const inviteUrl = resolveMiniAppUrl(ctx.miniAppUrl, code);
-    return {
-      text: [
-        `Комната Монополии #${code} создана!`,
-        'Перешлите это сообщение друзьям или нажмите кнопку ниже — ссылка сразу откроет комнату в Mini App.',
-      ].join('\n'),
-      buttons: [
-        {
-          label: `Открыть лобби #${code}`,
-          action: 'open_friends',
-          url: inviteUrl,
-        },
-        {
-          label: 'Запустить Mini App',
-          action: 'open_mini_app',
-          url: inviteUrl,
-        },
+    const inviteAppUrl = resolveMiniAppUrl(ctx.miniAppUrl, code);
+    const directLink = buildBotRoomInviteLink(code, ctx.miniAppUrl, ctx.botUsername);
+    const shareUrl = buildBotTelegramShareUrl(code, ctx.miniAppUrl, ctx.botUsername);
+
+    return makeReply(
+      [
+        `👥 <b>КОМНАТА МОНОПОЛИИ #${code}</b>`,
+        DIVIDER,
+        '',
+        `🔑 <b>Код стола:</b> <code>${code}</code> <i>(нажмите, чтобы скопировать)</i>`,
+        `🔗 <b>Прямой вход:</b> <code>${escapeHtml(directLink.replace(/^https?:\/\//, ''))}</code>`,
+        '',
+        'Отправьте приглашение друзьям кнопкой ниже — ссылка сразу откроет вашу комнату, а прогресс сохранится даже при выходе из Telegram.',
       ],
-    };
+      [
+        {
+          label: `🚀 Открыть комнату #${code}`,
+          action: 'open_friends',
+          url: inviteAppUrl,
+          row: 0,
+        },
+        {
+          label: '📨 Пригласить друга в Telegram',
+          action: 'share_room',
+          url: shareUrl,
+          row: 1,
+        },
+        { label: '◀️ Главное меню', action: 'command', command: '/start', row: 2 },
+      ]
+    );
   }
 
   if (cmd === '/games') {
     const sb = ctx.profile.sharedBotStats;
-    return {
-      text: [
-        'Игры вашего Telegram-бота (единый кошелёк коинов):',
-        `• Монополия 3D: ${sb.monopoly.games} игр / ${sb.monopoly.wins} побед`,
-        `• Мафия: ${sb.mafia.games} игр / ${sb.mafia.wins} побед`,
-        `• Крокодил: ${sb.crocodile.games} игр / ${sb.crocodile.wins} побед`,
-        `• Дурак: ${sb.durak.games} игр / ${sb.durak.wins} побед`,
-      ].join('\n'),
-      buttons: [
-        {
-          label: 'Играть в Монополию 3D',
-          action: 'open_mini_app',
-          url: resolveMiniAppUrl(ctx.miniAppUrl),
-        },
+    return makeReply(
+      [
+        '🕹 <b>ИГРЫ ЕДИНОГО КОШЕЛЬКА БОТА</b>',
+        DIVIDER,
+        '',
+        `💰 <b>Общий баланс:</b> <code>${coinsStr}</code> коинов`,
+        '',
+        `• 🎲 <b>Монополия 3D:</b> ${sb.monopoly.games} игр / ${sb.monopoly.wins} побед`,
+        `• 🕵️ <b>Мафия:</b> ${sb.mafia.games} игр / ${sb.mafia.wins} побед`,
+        `• 🐊 <b>Крокодил:</b> ${sb.crocodile.games} игр / ${sb.crocodile.wins} побед`,
+        `• 🃏 <b>Дурак:</b> ${sb.durak.games} игр / ${sb.durak.wins} побед`,
       ],
-    };
+      [
+        { label: '🎮 Играть в Монополию 3D', action: 'open_mini_app', url: baseAppUrl, row: 0 },
+        { label: '👤 Профиль', action: 'command', command: '/profile', row: 1 },
+        { label: '◀️ Меню', action: 'command', command: '/start', row: 1 },
+      ]
+    );
   }
 
-  return {
-    text: [
-      'Доступные команды Telegram-бота Монополии:',
-      '/start — Запустить 3D Mini App',
-      '/play — Открыть игровое поле',
-      '/profile — Баланс коинов, стиль и доска',
-      '/top — Таблица лидеров среди друзей',
-      '/room — Собрать комнату с друзьями',
-      '/games — Статистика Мафии, Крокодила, Дурака и Монополии',
-    ].join('\n'),
-    buttons: [
-      {
-        label: 'Открыть Монополию 3D',
-        action: 'open_mini_app',
-        url: resolveMiniAppUrl(ctx.miniAppUrl),
-      },
+  return makeReply(
+    [
+      '📖 <b>КОМАНДЫ БОТА 3D МОНОПОЛИИ</b>',
+      DIVIDER,
+      '',
+      '• /start — Главное меню и баланс',
+      '• /play — Запустить 3D-доску',
+      '• /room — Создать комнату с друзьями',
+      '• /daily — Забрать ежедневный бонус',
+      '• /profile — Кошелёк, стиль и экипировка',
+      '• /top — Таблица лидеров среди друзей',
+      '• /games — Статистика всех игр бота',
     ],
-  };
+    [
+      { label: '🎮 Открыть Монополию 3D', action: 'open_mini_app', url: baseAppUrl, row: 0 },
+      { label: '👥 Комната', action: 'command', command: '/room', row: 1 },
+      { label: '👤 Профиль', action: 'command', command: '/profile', row: 1 },
+    ]
+  );
+}
+
+/**
+ * Converts BotReplyButton[] into a real Telegram Bot API inline_keyboard matrix.
+ * Supports WebApp launch buttons (in private chats), t.me startapp links (in group chats),
+ * native Telegram share links, and interactive callback_data command buttons.
+ */
+export function buildTelegramInlineKeyboard(
+  buttons: BotReplyButton[],
+  options: {
+    isGroupChat: boolean;
+    botUsername?: string | null;
+  }
+): Array<Array<Record<string, unknown>>> {
+  const rowMap = new Map<number, Array<Record<string, unknown>>>();
+
+  buttons.forEach((btn, idx) => {
+    const rowIdx = btn.row ?? idx;
+    let tgBtn: Record<string, unknown> | null = null;
+
+    if (btn.action === 'command' && btn.command) {
+      tgBtn = {
+        text: btn.label,
+        callback_data: btn.command.slice(0, 64),
+      };
+    } else if (btn.action === 'share_room' && btn.url && isTelegramWebAppUrl(btn.url)) {
+      tgBtn = {
+        text: btn.label,
+        url: btn.url,
+      };
+    } else if (
+      (btn.action === 'open_mini_app' ||
+        btn.action === 'open_friends' ||
+        btn.action === 'open_shop') &&
+      btn.url &&
+      isTelegramWebAppUrl(btn.url)
+    ) {
+      if (options.isGroupChat && options.botUsername) {
+        let startAppParam = '';
+        try {
+          const parsed = new URL(btn.url);
+          startAppParam = parsed.searchParams.get('startapp') || '';
+        } catch {
+          startAppParam = '';
+        }
+        const groupUrl = startAppParam
+          ? `https://t.me/${options.botUsername}?startapp=${encodeURIComponent(startAppParam)}`
+          : `https://t.me/${options.botUsername}?startapp`;
+        tgBtn = { text: btn.label, url: groupUrl };
+      } else {
+        tgBtn = { text: btn.label, web_app: { url: btn.url } };
+      }
+    }
+
+    if (tgBtn) {
+      const existing = rowMap.get(rowIdx) ?? [];
+      existing.push(tgBtn);
+      rowMap.set(rowIdx, existing);
+    }
+  });
+
+  return Array.from(rowMap.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([, row]) => row);
 }
 
 interface TelegramApiUser {
   id: number;
   first_name?: string;
+  last_name?: string;
   username?: string;
 }
 
 interface TelegramUpdate {
   update_id: number;
   message?: {
+    message_id?: number;
     chat: { id: number; type?: string };
     from?: TelegramApiUser;
     text?: string;
+  };
+  callback_query?: {
+    id: string;
+    from: TelegramApiUser;
+    data?: string;
+    message?: {
+      message_id: number;
+      chat: { id: number; type?: string };
+    };
   };
 }
 
@@ -273,7 +603,9 @@ export interface LiveBotOptions {
     username: string;
   }) => PlayerProfile;
   getLeaderboard: () => LeaderboardEntry[];
+  getActiveRoomForUser?: (userId: string) => ActiveRoomSummary | null;
   createQuickRoomCode: (profile: PlayerProfile) => string;
+  claimDailyForProfile?: (profile: PlayerProfile) => DailyClaimOutcome;
 }
 
 export function startTelegramBotRunner(options: LiveBotOptions): {
@@ -321,6 +653,15 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
     }
   }
 
+  function resolveUserProfile(from: TelegramApiUser): PlayerProfile {
+    const fullName = [from.first_name, from.last_name].filter(Boolean).join(' ').trim();
+    return options.getProfileForTelegramUser({
+      telegramId: String(from.id),
+      displayName: fullName || 'Игрок Telegram',
+      username: from.username || `tg_${from.id}`,
+    });
+  }
+
   async function bootAndPoll() {
     const me = await tgCall<{ username?: string }>('getMe');
     if (!me) {
@@ -337,11 +678,12 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
 
     await tgCall('setMyCommands', {
       commands: [
-        { command: 'start', description: 'Открыть 3D Монополию Mini App' },
-        { command: 'play', description: 'Играть в Монополию' },
+        { command: 'start', description: 'Главное меню и 3D Монополия' },
+        { command: 'play', description: 'Запустить 3D-доску' },
+        { command: 'room', description: 'Создать комнату с друзьями' },
+        { command: 'daily', description: 'Забрать ежедневный бонус' },
         { command: 'profile', description: 'Баланс коинов и стиль' },
         { command: 'top', description: 'Таблица лидеров друзей' },
-        { command: 'room', description: 'Пригласить друзей в комнату' },
         { command: 'games', description: 'Игры общего бота' },
       ],
     });
@@ -362,7 +704,7 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
       const updates = await tgCall<TelegramUpdate[]>('getUpdates', {
         offset,
         timeout: 25,
-        allowed_updates: ['message'],
+        allowed_updates: ['message', 'callback_query'],
       });
       if (stopped) break;
 
@@ -373,53 +715,90 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
 
       for (const upd of updates) {
         offset = Math.max(offset, upd.update_id + 1);
+
+        // 1. Handle inline keyboard button taps cleanly via callback_query
+        if (upd.callback_query) {
+          const cq = upd.callback_query;
+          await tgCall('answerCallbackQuery', { callback_query_id: cq.id });
+          const chat = cq.message?.chat;
+          if (!chat || !cq.data) continue;
+
+          const profile = resolveUserProfile(cq.from);
+          const reply = handleBotCommand(cq.data, {
+            profile,
+            leaderboard: options.getLeaderboard(),
+            miniAppUrl,
+            botUsername: status.botUsername,
+            activeRoom: options.getActiveRoomForUser?.(profile.userId) ?? null,
+            createQuickRoomCode: options.createQuickRoomCode,
+            claimDaily: options.claimDailyForProfile,
+          });
+
+          const isGroupChat = Boolean(chat.type && chat.type !== 'private');
+          const inlineKeyboard = buildTelegramInlineKeyboard(reply.buttons, {
+            isGroupChat,
+            botUsername: status.botUsername,
+          });
+
+          const edited = cq.message?.message_id
+            ? await tgCall('editMessageText', {
+                chat_id: chat.id,
+                message_id: cq.message.message_id,
+                text: reply.htmlText,
+                parse_mode: 'HTML',
+                disable_web_page_preview: true,
+                reply_markup:
+                  inlineKeyboard.length > 0
+                    ? { inline_keyboard: inlineKeyboard }
+                    : undefined,
+              })
+            : null;
+
+          if (!edited) {
+            await tgCall('sendMessage', {
+              chat_id: chat.id,
+              text: reply.htmlText,
+              parse_mode: 'HTML',
+              disable_web_page_preview: true,
+              reply_markup:
+                inlineKeyboard.length > 0
+                  ? { inline_keyboard: inlineKeyboard }
+                  : undefined,
+            });
+          }
+          continue;
+        }
+
+        // 2. Handle regular chat messages & slash commands
         const msg = upd.message;
         if (!msg?.text || !msg.from) continue;
 
-        const profile = options.getProfileForTelegramUser({
-          telegramId: String(msg.from.id),
-          displayName: msg.from.first_name || 'Игрок Telegram',
-          username: msg.from.username || `tg_${msg.from.id}`,
-        });
-
+        const profile = resolveUserProfile(msg.from);
         const reply = handleBotCommand(msg.text, {
           profile,
           leaderboard: options.getLeaderboard(),
           miniAppUrl,
+          botUsername: status.botUsername,
+          activeRoom: options.getActiveRoomForUser?.(profile.userId) ?? null,
           createQuickRoomCode: options.createQuickRoomCode,
+          claimDaily: options.claimDailyForProfile,
         });
 
-        const isGroupChat = msg.chat.type && msg.chat.type !== 'private';
-        const inlineRows: Array<Array<Record<string, unknown>>> = [];
-        for (const btn of reply.buttons) {
-          if (
-            (btn.action === 'open_mini_app' || btn.action === 'open_friends') &&
-            btn.url &&
-            isTelegramWebAppUrl(btn.url)
-          ) {
-            if (isGroupChat && status.botUsername) {
-              // Telegram forbids web_app buttons inside group chats; use direct t.me startapp link
-              let startAppParam = '';
-              try {
-                const parsed = new URL(btn.url);
-                startAppParam = parsed.searchParams.get('startapp') || '';
-              } catch {
-                startAppParam = '';
-              }
-              const groupUrl = startAppParam
-                ? `https://t.me/${status.botUsername}?startapp=${encodeURIComponent(startAppParam)}`
-                : `https://t.me/${status.botUsername}?startapp`;
-              inlineRows.push([{ text: btn.label, url: groupUrl }]);
-            } else {
-              inlineRows.push([{ text: btn.label, web_app: { url: btn.url } }]);
-            }
-          }
-        }
+        const isGroupChat = Boolean(msg.chat.type && msg.chat.type !== 'private');
+        const inlineKeyboard = buildTelegramInlineKeyboard(reply.buttons, {
+          isGroupChat,
+          botUsername: status.botUsername,
+        });
 
         await tgCall('sendMessage', {
           chat_id: msg.chat.id,
-          text: reply.text,
-          reply_markup: inlineRows.length > 0 ? { inline_keyboard: inlineRows } : undefined,
+          text: reply.htmlText,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true,
+          reply_markup:
+            inlineKeyboard.length > 0
+              ? { inline_keyboard: inlineKeyboard }
+              : undefined,
         });
       }
     }

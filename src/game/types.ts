@@ -327,6 +327,9 @@ export interface MonopolyGameState {
   lastCard: EventCard | null;
   lastCombo: RareComboInfo | null;
   lastSoundEvent: GameSoundEvent | null;
+  lastDiceRollSeq?: number;
+  chanceDeckOrder?: number[];
+  treasuryDeckOrder?: number[];
   winnerId: string | null;
   parkingPool: number;
   logs: GameLogEntry[];

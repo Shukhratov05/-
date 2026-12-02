@@ -296,9 +296,31 @@ function getOrCreateProfile(
   telegramId?: string
 ): PlayerProfile {
   const existing = store.profiles[userId];
-  if (existing) return existing;
+  if (existing) {
+    let changed = false;
+    if (telegramId && !existing.telegramId) {
+      existing.telegramId = telegramId;
+      changed = true;
+    }
+    if (
+      telegramId &&
+      displayName &&
+      displayName !== 'Игрок Telegram' &&
+      existing.displayName !== displayName
+    ) {
+      existing.displayName = displayName;
+      changed = true;
+    }
+    if (telegramId && username && existing.username !== username) {
+      existing.username = username;
+      changed = true;
+    }
+    if (changed) saveStore();
+    return existing;
+  }
   const created = createDefaultProfile(userId, displayName, username, telegramId);
-  if (!IS_PROD) {
+  // Only grant 100,000 test coins to local browser test guests (not real Telegram bot users!)
+  if (!IS_PROD && !telegramId) {
     created.coins = 100000;
   }
   store.profiles[userId] = created;
@@ -859,6 +881,20 @@ async function startServer() {
     res.json({ ok: true, mode: telegramBot.getStatus().mode });
   });
 
+  const claimDailyForBotProfile = (targetProfile: PlayerProfile) => {
+    const res = claimDailyReward(targetProfile, todayDateKey());
+    if (res.ok) {
+      store.profiles[targetProfile.userId] = res.profile;
+      saveStore();
+    }
+    return res;
+  };
+
+  const getActiveRoomSummaryForUser = (userId: string): ActiveRoomSummary | null => {
+    const active = findUserActiveRoom(userId);
+    return active ? buildActiveRoomSummary(active, userId) : null;
+  };
+
   const telegramBot = startTelegramBotRunner({
     botToken: process.env.TELEGRAM_BOT_TOKEN,
     miniAppUrl,
@@ -871,6 +907,7 @@ async function startServer() {
         telegramId
       ),
     getLeaderboard: buildLeaderboardEntries,
+    getActiveRoomForUser: getActiveRoomSummaryForUser,
     createQuickRoomCode: (hostProfile) => {
       const existing = findUserActiveRoom(hostProfile.userId);
       if (existing && existing.status === 'lobby' && existing.hostId === hostProfile.userId) {
@@ -878,10 +915,20 @@ async function startServer() {
       }
       return createRoomForHost(hostProfile).code;
     },
+    claimDailyForProfile: claimDailyForBotProfile,
   });
 
   app.get('/api/bot/status', (_req, res) => {
-    res.json({ status: telegramBot.getStatus() });
+    const st = telegramBot.getStatus();
+    const fallbackBot =
+      process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '') ||
+      'Testmonopolyfortwojokerbot';
+    res.json({
+      status: {
+        ...st,
+        botUsername: st.botUsername || fallbackBot,
+      },
+    });
   });
 
   app.post('/api/bot/local-command', requireAuth, (req, res) => {
@@ -897,6 +944,8 @@ async function startServer() {
       profile,
       leaderboard: buildLeaderboardEntries(),
       miniAppUrl: telegramBot.getStatus().miniAppUrl,
+      botUsername: telegramBot.getStatus().botUsername,
+      activeRoom: getActiveRoomSummaryForUser(userId),
       createQuickRoomCode: (hostProfile) => {
         const existing = findUserActiveRoom(hostProfile.userId);
         if (existing && existing.status === 'lobby' && existing.hostId === hostProfile.userId) {
@@ -904,6 +953,7 @@ async function startServer() {
         }
         return createRoomForHost(hostProfile).code;
       },
+      claimDaily: claimDailyForBotProfile,
     });
     res.json({
       command: rawCommand || '/start',
@@ -1146,6 +1196,107 @@ async function startServer() {
         room.updatedAt = Date.now();
         persistRooms();
         broadcastRoom(room.code, { type: 'room:state', room });
+        return;
+      }
+
+      if (msg.type === 'room:kick') {
+        if (!meta.roomCode) return;
+        const room = rooms.get(meta.roomCode);
+        if (!room || room.hostId !== profile.userId) {
+          ws.send(
+            JSON.stringify({
+              type: 'room:error',
+              error: 'Только хост может исключать участников из комнаты',
+            })
+          );
+          return;
+        }
+        const targetUserId = typeof msg.targetUserId === 'string' ? msg.targetUserId : '';
+        if (!targetUserId || targetUserId === profile.userId) return;
+        const targetMember = room.members.find((m) => m.userId === targetUserId);
+        if (!targetMember) return;
+
+        room.members = room.members.filter((m) => m.userId !== targetUserId);
+        room.updatedAt = Date.now();
+
+        // If a match is already playing, cleanly bankrupt/release the kicked player so turn order continues
+        if (room.status === 'playing' && room.gameState) {
+          const gs = room.gameState;
+          const kickedPlayer = gs.players.find((p) => p.id === targetUserId);
+          if (kickedPlayer && !kickedPlayer.bankrupt) {
+            kickedPlayer.bankrupt = true;
+            kickedPlayer.money = 0;
+            for (const [tileIdStr, own] of Object.entries(gs.ownership)) {
+              if (own.ownerId === targetUserId) {
+                delete gs.ownership[Number(tileIdStr)];
+              }
+            }
+            if (gs.auction) {
+              gs.auction.activeBidderIds = gs.auction.activeBidderIds.filter(
+                (id) => id !== targetUserId
+              );
+              if (gs.auction.activeBidderIds.length <= 1) {
+                gs.auction = null;
+                gs.phase = 'awaiting_end_turn';
+              } else {
+                gs.auction.turnBidderIndex %= gs.auction.activeBidderIds.length;
+              }
+            }
+            const activeAlive = gs.players.filter((p) => !p.bankrupt);
+            if (activeAlive.length <= 1) {
+              gs.winnerId = activeAlive[0]?.id ?? null;
+              gs.phase = 'game_over';
+              room.status = 'finished';
+            } else if (gs.players[gs.currentPlayerIndex]?.id === targetUserId) {
+              let nextIdx = (gs.currentPlayerIndex + 1) % gs.players.length;
+              while (gs.players[nextIdx].bankrupt) {
+                nextIdx = (nextIdx + 1) % gs.players.length;
+              }
+              gs.currentPlayerIndex = nextIdx;
+              gs.phase = 'awaiting_roll';
+              gs.pendingTileId = null;
+              gs.consecutiveDoubles = 0;
+            }
+          }
+        }
+
+        const kickMsg: ChatMessage = {
+          id: `sys_kick_${Date.now()}`,
+          roomId: room.code,
+          senderId: 'system',
+          senderName: 'Бот Монополии',
+          frameId: 'frame_cyber',
+          text: `${targetMember.displayName} исключён хостом из комнаты.`,
+          timestamp: Date.now(),
+        };
+        room.chat = [...room.chat, kickMsg].slice(-50);
+
+        // Detach and notify any active WebSocket of the kicked player
+        const clients = roomSockets.get(room.code);
+        if (clients) {
+          for (const client of Array.from(clients)) {
+            const cMeta = socketMeta.get(client);
+            if (cMeta?.userId === targetUserId) {
+              clients.delete(client);
+              cMeta.roomCode = null;
+              if (client.readyState === WebSocket.OPEN) {
+                client.send(
+                  JSON.stringify({
+                    type: 'room:kicked',
+                    code: room.code,
+                    message: 'Хост исключил вас из комнаты',
+                  })
+                );
+              }
+            }
+          }
+        }
+
+        persistRooms();
+        broadcastRoom(room.code, { type: 'room:state', room });
+        if (room.status === 'playing' && room.gameState) {
+          scheduleBotStepForRoom(room.code);
+        }
         return;
       }
 

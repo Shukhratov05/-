@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FriendsLobbyModal } from './components/FriendsLobbyModal';
 import { GameArena } from './components/GameArena';
 import { HubOverlay, HubTab } from './components/HubOverlay';
-import { RareComboOverlay } from './components/RareComboOverlay';
-import { GameOverModal, PauseModal } from './components/StatusModals';
 import { TitleScreen } from './components/TitleScreen';
 import { createDefaultProfile } from './game/economyEngine';
 import {
@@ -474,6 +472,15 @@ export default function App() {
             setActiveRoom(null);
             setJoiningInviteCode(null);
             setRejoinableRoom((msg.activeRoom ?? null) as ActiveRoomSummary | null);
+          } else if (msg.type === 'room:kicked') {
+            activeRoomCodeRef.current = null;
+            explicitlyExitedRoomRef.current = true;
+            setActiveRoom(null);
+            setJoiningInviteCode(null);
+            setRejoinableRoom(null);
+            setRoomError(msg.message || 'Хост исключил вас из комнаты');
+            setShellState('title');
+            setFriendsOpen(true);
           } else if (msg.type === 'room:error') {
             setJoiningInviteCode(null);
             setRoomError(msg.error || 'Ошибка комнаты');
@@ -512,12 +519,16 @@ export default function App() {
     const seed = getTelegramAuthSeed();
     const params = new URLSearchParams(window.location.search);
     const autostart = params.get('autostart') === '1';
+    const initialTabParam = params.get('tab');
     const inviteRoomCode = extractInviteRoomCode() || seed.startRoomCode;
 
     if (inviteRoomCode) {
       pendingInviteCodeRef.current = inviteRoomCode;
       setJoiningInviteCode(inviteRoomCode);
       setFriendsOpen(true);
+    } else if (initialTabParam === 'shop') {
+      setHubTab('shop');
+      setHubOpen(true);
     }
 
     bootstrapSession(seed)
@@ -853,7 +864,26 @@ export default function App() {
             muted={muted}
             chatMessages={activeChat}
             roomCode={activeRoom?.code ?? null}
+            isHost={Boolean(activeRoom && activeRoom.hostId === profile.userId)}
             connectedUserIds={activeRoom?.connectedUserIds}
+            activeCombo={activeCombo}
+            onDismissCombo={() => setActiveCombo(null)}
+            shellState={shellState}
+            canFinishEarly={!activeRoom || activeRoom.hostId === profile.userId}
+            canRestart={!activeRoom}
+            onResumePause={() => setShellState('playing')}
+            onFinishEarly={() => {
+              clearRollTimer();
+              dispatchAction('finish_early');
+              setShellState('playing');
+            }}
+            onRestartMatch={() => startSoloBotMatch()}
+            onExitToTitle={handleExitGameToTitle}
+            onKickMember={
+              activeRoom && activeRoom.hostId === profile.userId
+                ? (targetUserId) => sendWs({ type: 'room:kick', targetUserId })
+                : undefined
+            }
             onToggleMute={handleToggleMute}
             onOpenPause={() => setShellState('paused')}
             onOpenHub={handleOpenHub}
@@ -888,12 +918,6 @@ export default function App() {
             onSendChat={handleSendChat}
           />
         )}
-
-      {/* Rare Dice Combo FX Overlay */}
-      <RareComboOverlay
-        combo={activeCombo}
-        onDismiss={() => setActiveCombo(null)}
-      />
 
       {/* 5-Tab Hub Overlay (Shop, Leaderboard, Quests/Daily, Seasonal Event, Shared Bot) */}
       <HubOverlay
@@ -938,6 +962,7 @@ export default function App() {
           sendWs({ type: 'room:set_edition', editionId })
         }
         onAddBot={() => sendWs({ type: 'room:add_bot' })}
+        onKickMember={(targetUserId) => sendWs({ type: 'room:kick', targetUserId })}
         onStartRoom={() => sendWs({ type: 'room:start' })}
         onLeaveRoom={() => {
           explicitlyExitedRoomRef.current = true;
@@ -947,30 +972,6 @@ export default function App() {
         }}
         onSendChat={handleSendChat}
         onClose={() => setFriendsOpen(false)}
-      />
-
-      {/* Pause Modal */}
-      <PauseModal
-        open={shellState === 'paused'}
-        canFinishEarly={!activeRoom || activeRoom.hostId === profile?.userId}
-        canRestart={!activeRoom}
-        onResume={() => setShellState('playing')}
-        onFinishEarly={() => {
-          clearRollTimer();
-          dispatchAction('finish_early');
-          setShellState('playing');
-        }}
-        onRestart={() => startSoloBotMatch()}
-        onExitToTitle={handleExitGameToTitle}
-      />
-
-      {/* Victory / Game Over Modal */}
-      <GameOverModal
-        open={shellState === 'gameover'}
-        gameState={activeGameState}
-        localPlayerId={profile?.userId || ''}
-        onPlayAgain={() => startSoloBotMatch()}
-        onExitToTitle={handleExitGameToTitle}
       />
     </div>
   );

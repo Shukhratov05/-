@@ -8,6 +8,7 @@ export function PauseModal({
   open,
   canFinishEarly = true,
   canRestart = true,
+  contained = false,
   onResume,
   onFinishEarly,
   onRestart,
@@ -16,6 +17,7 @@ export function PauseModal({
   open: boolean;
   canFinishEarly?: boolean;
   canRestart?: boolean;
+  contained?: boolean;
   onResume: () => void;
   onFinishEarly: () => void;
   onRestart: () => void;
@@ -25,7 +27,9 @@ export function PauseModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className={`${
+        contained ? 'absolute' : 'fixed'
+      } inset-0 z-50 bg-black/75 flex items-center justify-center p-4`}
       role="dialog"
       aria-modal="true"
       aria-label="Пауза"
@@ -87,12 +91,14 @@ export function GameOverModal({
   open,
   gameState,
   localPlayerId,
+  contained = false,
   onPlayAgain,
   onExitToTitle,
 }: {
   open: boolean;
   gameState: MonopolyGameState | null;
   localPlayerId: string;
+  contained?: boolean;
   onPlayAgain: () => void;
   onExitToTitle: () => void;
 }) {
@@ -105,7 +111,9 @@ export function GameOverModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+      className={`${
+        contained ? 'absolute' : 'fixed'
+      } inset-0 z-50 bg-black/80 flex items-center justify-center p-4`}
       role="dialog"
       aria-modal="true"
       aria-label="Итоги партии"

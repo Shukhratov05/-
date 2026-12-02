@@ -100,6 +100,47 @@ function emitSound(
   };
 }
 
+/**
+ * Fisher-Yates shuffle returning a fresh permutation of [0, 1, ..., length - 1].
+ */
+export function createShuffledDeckIndices(
+  length: number,
+  rng: () => number = Math.random
+): number[] {
+  const order = Array.from({ length }, (_, idx) => idx);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+function drawNextDeckCardIndex(
+  existingOrder: number[] | undefined,
+  deckLength: number,
+  lastCardId?: string,
+  deck?: Array<{ id: string }>
+): { idx: number; nextOrder: number[] } {
+  let queue = Array.isArray(existingOrder)
+    ? existingOrder.filter((n) => Number.isInteger(n) && n >= 0 && n < deckLength)
+    : [];
+  if (queue.length === 0) {
+    queue = createShuffledDeckIndices(deckLength);
+    // Avoid immediate back-to-back repeat across reshuffle boundary
+    if (
+      deck &&
+      lastCardId &&
+      queue.length > 1 &&
+      deck[queue[0]]?.id === lastCardId
+    ) {
+      const swapWith = 1 + Math.floor(Math.random() * (queue.length - 1));
+      [queue[0], queue[swapWith]] = [queue[swapWith], queue[0]];
+    }
+  }
+  const [idx, ...rest] = queue;
+  return { idx, nextOrder: rest };
+}
+
 export function createInitialGameState(
   playersInput: CreatePlayerInput[],
   mode: GameMode,
@@ -147,6 +188,9 @@ export function createInitialGameState(
     lastCard: null,
     lastCombo: null,
     lastSoundEvent: null,
+    lastDiceRollSeq: 0,
+    chanceDeckOrder: createShuffledDeckIndices(edition.chanceCards.length),
+    treasuryDeckOrder: createShuffledDeckIndices(edition.treasuryCards.length),
     winnerId: null,
     parkingPool: 500,
     logs: [
@@ -307,6 +351,8 @@ function cloneState(state: MonopolyGameState): MonopolyGameState {
         }
       : null,
     lastSoundEvent: state.lastSoundEvent ? { ...state.lastSoundEvent } : null,
+    chanceDeckOrder: state.chanceDeckOrder ? [...state.chanceDeckOrder] : undefined,
+    treasuryDeckOrder: state.treasuryDeckOrder ? [...state.treasuryDeckOrder] : undefined,
     logs: [...state.logs],
   };
 }
@@ -369,6 +415,7 @@ function resolveLanding(
   const tiles = edition.tiles;
   const cur = state.currencySymbol || edition.currencySymbol;
   const tile = tiles[player.position];
+  const previousCardId = state.lastCard?.id;
   state.lastCard = null;
   state.pendingTileId = null;
 
@@ -421,11 +468,25 @@ function resolveLanding(
   }
 
   if (tile.kind === 'chance' || tile.kind === 'treasury') {
-    const deck = tile.kind === 'chance' ? edition.chanceCards : edition.treasuryCards;
-    const idx =
-      forcedCardIndex !== undefined
-        ? Math.abs(forcedCardIndex) % deck.length
-        : Math.floor(Math.random() * deck.length);
+    const isChance = tile.kind === 'chance';
+    const deck = isChance ? edition.chanceCards : edition.treasuryCards;
+    let idx: number;
+    if (forcedCardIndex !== undefined) {
+      idx = Math.abs(forcedCardIndex) % deck.length;
+    } else {
+      const drawn = drawNextDeckCardIndex(
+        isChance ? state.chanceDeckOrder : state.treasuryDeckOrder,
+        deck.length,
+        previousCardId,
+        deck
+      );
+      idx = drawn.idx;
+      if (isChance) {
+        state.chanceDeckOrder = drawn.nextOrder;
+      } else {
+        state.treasuryDeckOrder = drawn.nextOrder;
+      }
+    }
     const card: EventCard = deck[idx];
     state.lastCard = card;
     pushLog(state, `${player.name} открыл карту «${card.title}»: ${card.description}`, 'combo');
@@ -579,6 +640,7 @@ export function rollDiceAndMove(
   const isDouble = d1 === d2;
 
   state.lastDice = [d1, d2];
+  state.lastDiceRollSeq = (state.lastDiceRollSeq ?? 0) + 1;
   state.lastCard = null;
   state.lastCombo = null;
 

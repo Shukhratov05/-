@@ -900,7 +900,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   };
 
   return (
-    <div className="relative w-full h-full min-h-[340px] theme-surface overflow-hidden shadow-2xl">
+    <div className="relative w-full h-full min-h-0 theme-surface overflow-hidden shadow-2xl">
       <div ref={mountRef} className="w-full h-full" />
 
       {/* Solid (no backdrop-blur over WebGL) camera controls */}

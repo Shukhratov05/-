@@ -2214,6 +2214,251 @@
       "dailyStreak": 0,
       "lastDailyClaimDate": null,
       "claimedSeasonalMilestones": []
+    },
+    "tg_1857794901": {
+      "userId": "tg_1857794901",
+      "displayName": "Elyor",
+      "username": "Shukhratov0517",
+      "telegramId": "1857794901",
+      "coins": 1200,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "theme": "theme_dynasty",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_goha0xju1vn0": {
+      "userId": "u_goha0xju1vn0",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 100000,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "theme": "theme_dynasty",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_8ilawmgc3rq9": {
+      "userId": "u_8ilawmgc3rq9",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 100000,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "theme": "theme_dynasty",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
+    },
+    "u_9zwvl4nta5m1": {
+      "userId": "u_9zwvl4nta5m1",
+      "displayName": "Неон Игрок",
+      "username": "neon_player",
+      "coins": 100000,
+      "seasonalPoints": 75,
+      "rankedPoints": 0,
+      "friendsWins": 0,
+      "friendsGames": 0,
+      "botWins": 0,
+      "botGames": 0,
+      "ownedItems": [
+        "theme_dynasty",
+        "board_neon_city",
+        "token_crystal",
+        "dice_plasma",
+        "frame_basic",
+        "bg_obsidian",
+        "emoji_stonks"
+      ],
+      "equipped": {
+        "theme": "theme_dynasty",
+        "board": "board_neon_city",
+        "token": "token_crystal",
+        "dice": "dice_plasma",
+        "frame": "frame_basic",
+        "background": "bg_obsidian"
+      },
+      "claimedAchievements": [],
+      "stats": {
+        "propertiesBought": 0,
+        "doublesRolled": 0,
+        "housesBuilt": 0,
+        "totalCoinsEarned": 1200
+      },
+      "sharedBotStats": {
+        "monopoly": {
+          "games": 0,
+          "wins": 0,
+          "coinsEarned": 0
+        },
+        "mafia": {
+          "games": 2,
+          "wins": 1,
+          "coinsEarned": 195
+        },
+        "crocodile": {
+          "games": 1,
+          "wins": 1,
+          "coinsEarned": 110
+        },
+        "durak": {
+          "games": 1,
+          "wins": 0,
+          "coinsEarned": 40
+        }
+      },
+      "dailyStreak": 0,
+      "lastDailyClaimDate": null,
+      "claimedSeasonalMilestones": []
     }
   },
   "seedLeaderboard": [
@@ -2273,5 +2518,98 @@
       "sharedBotGames": 29
     }
   ],
-  "rooms": {}
+  "rooms": {
+    "MHDKGA": {
+      "code": "MHDKGA",
+      "hostId": "u_8ilawmgc3rq9",
+      "name": "Комната Неон Игрок",
+      "editionId": "world",
+      "status": "lobby",
+      "members": [
+        {
+          "userId": "u_8ilawmgc3rq9",
+          "displayName": "Неон Игрок",
+          "isBot": false,
+          "ready": true,
+          "equipped": {
+            "theme": "theme_dynasty",
+            "board": "board_neon_city",
+            "token": "token_crystal",
+            "dice": "dice_plasma",
+            "frame": "frame_basic",
+            "background": "bg_obsidian"
+          }
+        }
+      ],
+      "gameState": null,
+      "chat": [
+        {
+          "id": "sys_1796210085017",
+          "roomId": "MHDKGA",
+          "senderId": "system",
+          "senderName": "Бот Монополии",
+          "frameId": "frame_cyber",
+          "text": "Комната MHDKGA (Всемирное издание) создана! Отправьте ссылку друзьям в Telegram — она откроет сразу эту комнату.",
+          "timestamp": 1796210085017
+        },
+        {
+          "id": "sys_kick_1796210097509",
+          "roomId": "MHDKGA",
+          "senderId": "system",
+          "senderName": "Бот Монополии",
+          "frameId": "frame_cyber",
+          "text": "Кибер-Макс исключён хостом из комнаты.",
+          "timestamp": 1796210097509
+        }
+      ],
+      "createdAt": 1796210085017,
+      "updatedAt": 1796210097509
+    },
+    "UE269Q": {
+      "code": "UE269Q",
+      "hostId": "u_9zwvl4nta5m1",
+      "name": "Комната Неон Игрок",
+      "editionId": "world",
+      "status": "lobby",
+      "members": [
+        {
+          "userId": "u_9zwvl4nta5m1",
+          "displayName": "Неон Игрок",
+          "isBot": false,
+          "ready": true,
+          "equipped": {
+            "theme": "theme_dynasty",
+            "board": "board_neon_city",
+            "token": "token_crystal",
+            "dice": "dice_plasma",
+            "frame": "frame_basic",
+            "background": "bg_obsidian"
+          }
+        }
+      ],
+      "gameState": null,
+      "chat": [
+        {
+          "id": "sys_1796210421579",
+          "roomId": "UE269Q",
+          "senderId": "system",
+          "senderName": "Бот Монополии",
+          "frameId": "frame_cyber",
+          "text": "Комната UE269Q (Всемирное издание) создана! Отправьте ссылку друзьям в Telegram — она откроет сразу эту комнату.",
+          "timestamp": 1796210421579
+        },
+        {
+          "id": "sys_kick_1796210429480",
+          "roomId": "UE269Q",
+          "senderId": "system",
+          "senderName": "Бот Монополии",
+          "frameId": "frame_cyber",
+          "text": "Кибер-Макс исключён хостом из комнаты.",
+          "timestamp": 1796210429480
+        }
+      ],
+      "createdAt": 1796210421579,
+      "updatedAt": 1796210429480
+    }
+  }
 }

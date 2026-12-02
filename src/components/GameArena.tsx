@@ -1,20 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   Briefcase,
   Building2,
+  Check,
   Coins,
   Dices,
   Flag,
   Gavel,
   Home,
+  Landmark,
+  List,
+  LogOut,
   MessageSquare,
-  Pause,
-  RotateCw,
+  RotateCcw,
   ScrollText,
   Send,
   ShoppingBag,
-  Smartphone,
+  Sparkles,
   Trophy,
+  UserX,
   Users,
   Volume2,
   VolumeX,
@@ -26,7 +31,6 @@ import {
   SHOP_ITEMS,
   getBoardTiles,
   getEdition,
-  getShopItemById,
 } from '../game/catalog';
 import {
   calculateNetWorth,
@@ -35,19 +39,39 @@ import {
 } from '../game/monopolyEngine';
 import type {
   ChatMessage,
+  EventCard,
   MonopolyGameState,
   PlayerProfile,
+  RareComboInfo,
+  ShellState,
 } from '../game/types';
 import { getUiTheme } from '../game/themes';
 import {
   AvatarWithFrame,
   ChatEmojiSticker,
   NeonDiceFace,
+  ScreenRotateIcon,
+  TokenSprite,
   getArenaBackgroundClass,
 } from './IconsAndSprites';
 import { CityPhotoTile } from './CityPhotoTile';
 import type { HubTab } from './HubOverlay';
 import { BoardViewMode, MonopolyBoard } from './MonopolyBoard';
+import {
+  PropertyQuickActionModal,
+  QuickPropertyActionKind,
+} from './PropertyQuickActionModal';
+import { RareComboOverlay } from './RareComboOverlay';
+import { GameOverModal, PauseModal } from './StatusModals';
+
+interface RollToastData {
+  id: number;
+  playerName: string;
+  dice: [number, number];
+  diceSkinId: string;
+  tileName: string;
+  card: EventCard | null;
+}
 
 export function GameArena({
   gameState,
@@ -57,7 +81,18 @@ export function GameArena({
   muted,
   chatMessages,
   roomCode,
+  isHost = false,
   connectedUserIds,
+  activeCombo,
+  onDismissCombo,
+  shellState,
+  canFinishEarly,
+  canRestart,
+  onResumePause,
+  onFinishEarly,
+  onRestartMatch,
+  onExitToTitle,
+  onKickMember,
   onToggleMute,
   onOpenPause,
   onOpenHub,
@@ -80,7 +115,18 @@ export function GameArena({
   muted: boolean;
   chatMessages: ChatMessage[];
   roomCode?: string | null;
+  isHost?: boolean;
   connectedUserIds?: string[];
+  activeCombo: RareComboInfo | null;
+  onDismissCombo: () => void;
+  shellState: ShellState;
+  canFinishEarly: boolean;
+  canRestart: boolean;
+  onResumePause: () => void;
+  onFinishEarly: () => void;
+  onRestartMatch: () => void;
+  onExitToTitle: () => void;
+  onKickMember?: (userId: string) => void;
   onToggleMute: () => void;
   onOpenPause: () => void;
   onOpenHub: (tab: HubTab) => void;
@@ -99,9 +145,13 @@ export function GameArena({
   const [viewMode, setViewMode] = useState<BoardViewMode>('3d');
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
   const [dockTab, setDockTab] = useState<'log' | 'players' | 'assets' | 'chat'>('log');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [quickActionModal, setQuickActionModal] = useState<QuickPropertyActionKind>(null);
   const [assetsFilter, setAssetsFilter] = useState<'mine' | 'all'>('mine');
   const [chatInput, setChatInput] = useState('');
   const [orientationMode, setOrientationMode] = useState<'portrait' | 'landscape'>('portrait');
+  const [rollToast, setRollToast] = useState<RollToastData | null>(null);
+  const lastSeenRollSeqRef = useRef<number>(gameState.lastDiceRollSeq ?? 0);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1280,
     h: typeof window !== 'undefined' ? window.innerHeight : 800,
@@ -110,6 +160,9 @@ export function GameArena({
   // Reset dock to Chronicle ("Хроника") by default whenever a new match starts
   useEffect(() => {
     setDockTab('log');
+    setDrawerOpen(false);
+    setQuickActionModal(null);
+    lastSeenRollSeqRef.current = gameState.lastDiceRollSeq ?? 0;
   }, [gameState.id]);
 
   // Track viewport size for smart landscape rotation on portrait phones
@@ -149,6 +202,51 @@ export function GameArena({
     };
   }, [landscapeRotated]);
 
+  const tiles = getBoardTiles(gameState.editionId);
+  const edition = getEdition(gameState.editionId);
+  const cur = gameState.currencySymbol || edition.currencySymbol;
+  const activePlayer = gameState.players[gameState.currentPlayerIndex];
+  const isMyTurn = activePlayer?.id === localPlayerId && !activePlayer.isBot;
+  const activeDiceSkin = activePlayer?.equipped.dice || profile.equipped.dice;
+  const pendingTile =
+    gameState.pendingTileId !== null ? tiles[gameState.pendingTileId] : null;
+
+  // Show an upright in-arena dice roll & Chance/Treasury card popup on each roll
+  useEffect(() => {
+    const seq = gameState.lastDiceRollSeq ?? 0;
+    if (seq === 0 || seq === lastSeenRollSeqRef.current || !gameState.lastDice) return;
+    lastSeenRollSeqRef.current = seq;
+    // If a rare combo banner is already shown, let RareComboOverlay take priority unless a card was drawn
+    if (gameState.lastCombo && !gameState.lastCard) return;
+
+    const mover = gameState.players[gameState.currentPlayerIndex];
+    const landedTile = mover ? tiles[mover.position] : null;
+    setRollToast({
+      id: seq,
+      playerName: mover?.name || 'Игрок',
+      dice: gameState.lastDice,
+      diceSkinId: mover?.equipped.dice || profile.equipped.dice,
+      tileName: landedTile?.name || '',
+      card: gameState.lastCard,
+    });
+  }, [
+    gameState.lastDiceRollSeq,
+    gameState.lastDice,
+    gameState.lastCard,
+    gameState.lastCombo,
+    gameState.currentPlayerIndex,
+    gameState.players,
+    profile.equipped.dice,
+    tiles,
+  ]);
+
+  useEffect(() => {
+    if (!rollToast) return;
+    const ms = rollToast.card ? 3400 : 2100;
+    const t = setTimeout(() => setRollToast(null), ms);
+    return () => clearTimeout(t);
+  }, [rollToast]);
+
   const handleToggleOrientation = () => {
     setOrientationMode((prev) => {
       const next = prev === 'landscape' ? 'portrait' : 'landscape';
@@ -169,15 +267,6 @@ export function GameArena({
     });
   };
 
-  const tiles = getBoardTiles(gameState.editionId);
-  const edition = getEdition(gameState.editionId);
-  const cur = gameState.currencySymbol || edition.currencySymbol;
-  const activePlayer = gameState.players[gameState.currentPlayerIndex];
-  const isMyTurn = activePlayer?.id === localPlayerId && !activePlayer.isBot;
-  const activeDiceSkin = activePlayer?.equipped.dice || profile.equipped.dice;
-  const activeDiceMeta = getShopItemById(activeDiceSkin);
-  const pendingTile =
-    gameState.pendingTileId !== null ? tiles[gameState.pendingTileId] : null;
   const auction = gameState.auction;
   const auctionTile = auction ? tiles[auction.tileId] : null;
   const auctionTurnBidderId = auction
@@ -207,7 +296,7 @@ export function GameArena({
     (i) => i.category === 'emoji' && profile.ownedItems.includes(i.id)
   );
 
-  // Owned city deeds for Portfolio tab & Player Roster chips
+  // Owned city deeds & quick action availability flags
   const allOwnedEntries = Object.entries(gameState.ownership)
     .map(([idStr, own]) => ({
       tile: tiles[Number(idStr)],
@@ -223,6 +312,28 @@ export function GameArena({
 
   const visibleOwnedEntries =
     assetsFilter === 'mine' ? myOwnedEntries : allOwnedEntries;
+
+  const myCash = localGamePlayer?.money ?? 0;
+  const canBuildAny =
+    isMyTurn &&
+    myOwnedEntries.some(
+      ({ tile, own }) =>
+        tile.kind === 'property' &&
+        Boolean(tile.houseCost) &&
+        !own.mortgaged &&
+        own.houses < 5 &&
+        myCash >= (tile.houseCost ?? 0) &&
+        hasFullMonopoly(gameState, localPlayerId, tile)
+    );
+  const canMortgageAny =
+    isMyTurn &&
+    myOwnedEntries.some(({ own }) => !own.mortgaged && own.houses === 0);
+  const canRedeemAny =
+    isMyTurn &&
+    myOwnedEntries.some(
+      ({ tile, own }) =>
+        own.mortgaged && myCash >= Math.floor(tile.price * 0.55)
+    );
 
   const inspectedGroupTiles = inspectedTile?.group
     ? tiles.filter((t) => t.group === inspectedTile.group)
@@ -302,6 +413,11 @@ export function GameArena({
     setChatInput('');
   };
 
+  const openDrawerToTab = (tab: 'log' | 'players' | 'assets' | 'chat') => {
+    setDockTab(tab);
+    setDrawerOpen(true);
+  };
+
   const uiTheme = getUiTheme(profile.equipped.theme);
   const arenaBgStyle: React.CSSProperties = getArenaBackgroundClass(
     profile.equipped.background
@@ -311,7 +427,7 @@ export function GameArena({
     ? 'fixed top-1/2 left-1/2 z-20 flex flex-col overflow-hidden'
     : isLandscape
     ? 'h-dvh w-full flex flex-col overflow-hidden'
-    : 'min-h-screen w-full flex flex-col';
+    : 'min-h-dvh w-full flex flex-col';
 
   const containerStyle: React.CSSProperties = landscapeRotated
     ? {
@@ -327,6 +443,601 @@ export function GameArena({
         color: 'var(--t-text)',
       };
 
+  const latestLog = gameState.logs[0];
+
+  // Shared 4-tab Panel Content (Chronicle [Default] | Players | Assets | Chat)
+  const renderDockTabsContent = (compact = false) => (
+    <div className="theme-surface overflow-hidden flex flex-col">
+      <div
+        className="grid grid-cols-4 shrink-0"
+        role="tablist"
+        aria-label="Разделы панели партии"
+        style={{ borderBottom: '1px solid var(--t-border)' }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={dockTab === 'log'}
+          data-dock-tab="log"
+          onClick={() => setDockTab('log')}
+          className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+            dockTab === 'log' ? 'tab-theme-active' : 'theme-muted hover:text-white'
+          }`}
+        >
+          <ScrollText className="w-3.5 h-3.5 shrink-0" />
+          <span>Хроника</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={dockTab === 'players'}
+          data-dock-tab="players"
+          onClick={() => setDockTab('players')}
+          className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+            dockTab === 'players' ? 'tab-theme-active' : 'theme-muted hover:text-white'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5 shrink-0" />
+          <span>Игроки</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={dockTab === 'assets'}
+          data-dock-tab="assets"
+          onClick={() => setDockTab('assets')}
+          className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+            dockTab === 'assets' ? 'tab-theme-active' : 'theme-muted hover:text-white'
+          }`}
+        >
+          <Briefcase className="w-3.5 h-3.5 shrink-0" />
+          <span>Активы{myOwnedEntries.length > 0 ? ` (${myOwnedEntries.length})` : ''}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={dockTab === 'chat'}
+          data-dock-tab="chat"
+          onClick={() => setDockTab('chat')}
+          className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+            dockTab === 'chat' ? 'tab-theme-active' : 'theme-muted hover:text-white'
+          }`}
+        >
+          <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+          <span>Чат</span>
+        </button>
+      </div>
+
+      {dockTab === 'log' ? (
+        <div className="p-3 space-y-2" data-testid="match-chronicle-panel">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span className="font-semibold text-slate-300">
+              Хроника партии · Ход {gameState.turnNumber}
+            </span>
+            {localGamePlayer && (
+              <span className="font-mono-num text-amber-300 font-bold">
+                {localGamePlayer.money.toLocaleString('ru-RU')} {cur}
+              </span>
+            )}
+          </div>
+          <div
+            className={`${
+              compact ? 'max-h-[45vh]' : 'max-h-[340px]'
+            } overflow-y-auto space-y-1.5 pr-1`}
+          >
+            {gameState.logs.length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-500">
+                События партии появятся здесь после первого броска
+              </div>
+            ) : (
+              gameState.logs.slice(0, 35).map((log, idx) => (
+                <div
+                  key={log.id}
+                  className={`px-2.5 py-2 rounded-lg border text-xs leading-snug ${
+                    log.tone === 'combo'
+                      ? 'bg-cyan-950/35 border-cyan-500/35 text-cyan-200 font-medium'
+                      : log.tone === 'cash'
+                      ? 'bg-amber-950/25 border-amber-500/30 text-amber-200'
+                      : log.tone === 'alert'
+                      ? 'bg-rose-950/35 border-rose-500/35 text-rose-200'
+                      : idx === 0
+                      ? 'bg-[#10192D] border-slate-700/80 text-slate-100'
+                      : 'bg-[#080C17] border-slate-800/80 text-slate-300'
+                  }`}
+                >
+                  {log.text}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      ) : dockTab === 'players' ? (
+        <div className={`p-3 space-y-2 ${compact ? 'max-h-[52vh] overflow-y-auto' : ''}`}>
+          {gameState.players.map((p, idx) => {
+            const isTurn = idx === gameState.currentPlayerIndex;
+            const ownedTiles = allOwnedEntries.filter((e) => e.own.ownerId === p.id);
+            return (
+              <div
+                key={p.id}
+                className={`p-2.5 rounded-xl border space-y-2 ${
+                  p.bankrupt
+                    ? 'bg-slate-950/60 border-slate-900 opacity-50'
+                    : isTurn
+                    ? 'bg-[#121D34] border-[var(--t-accent)]'
+                    : 'bg-[#080C17] border-slate-800/80'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AvatarWithFrame
+                      name={p.name}
+                      avatarUrl={p.avatarUrl}
+                      frameId={p.equipped.frame}
+                      tokenId={p.equipped.token}
+                      color={p.color}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white truncate flex items-center gap-1.5">
+                        {!p.isBot && connectedUserIds && (
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              connectedUserIds.includes(p.id)
+                                ? 'bg-emerald-400'
+                                : 'bg-amber-400'
+                            }`}
+                          />
+                        )}
+                        <span className="truncate">
+                          {p.name}
+                          {p.id === localPlayerId && ' (Вы)'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate">
+                        {p.bankrupt
+                          ? 'Банкрот'
+                          : `${tiles[p.position].shortName} · Активов: ${ownedTiles.length}`}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="text-right">
+                      <div className="font-mono-num text-sm font-bold text-amber-300">
+                        {p.money.toLocaleString('ru-RU')} {cur}
+                      </div>
+                      <div className="font-mono-num text-[10px] text-slate-500">
+                        Кап: {calculateNetWorth(gameState, p.id).toLocaleString('ru-RU')}
+                      </div>
+                    </div>
+                    {isHost && onKickMember && p.id !== localPlayerId && !p.bankrupt && (
+                      <button
+                        type="button"
+                        onClick={() => onKickMember(p.id)}
+                        aria-label={`Исключить ${p.name} из комнаты`}
+                        title={`Кикнуть ${p.name}`}
+                        className="w-8 h-8 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 flex items-center justify-center"
+                      >
+                        <UserX className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {ownedTiles.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-800/70">
+                    {ownedTiles.map(({ tile, own }) => {
+                      const dotColor = tile.group
+                        ? DISTRICT_COLORS[tile.group].hex
+                        : tile.kind === 'station'
+                        ? '#38BDF8'
+                        : '#A3E635';
+                      return (
+                        <button
+                          key={tile.id}
+                          type="button"
+                          onClick={() => {
+                            setDrawerOpen(false);
+                            setSelectedTileId(tile.id);
+                          }}
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-[10px] text-slate-200 ${
+                            own.mortgaged ? 'opacity-55 line-through' : ''
+                          }`}
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: dotColor }}
+                          />
+                          <span className="font-medium">{tile.shortName}</span>
+                          {own.houses > 0 && (
+                            <span className="font-mono-num text-[9px] font-bold text-emerald-300">
+                              {own.houses === 5 ? 'H★' : `${own.houses}д`}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : dockTab === 'assets' ? (
+        <div className="p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex rounded-lg bg-[#070B14] border border-slate-800 p-0.5">
+              <button
+                type="button"
+                onClick={() => setAssetsFilter('mine')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
+                  assetsFilter === 'mine' ? 'tab-theme-active' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Мои ({myOwnedEntries.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAssetsFilter('all')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
+                  assetsFilter === 'all' ? 'tab-theme-active' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Все ({allOwnedEntries.length})
+              </button>
+            </div>
+            <span className="text-[10px] text-slate-400">Клик — карта</span>
+          </div>
+          {visibleOwnedEntries.length === 0 ? (
+            <div className="py-6 px-3 text-center rounded-xl bg-[#070B14] border border-slate-800/80 text-xs text-slate-400">
+              {assetsFilter === 'mine'
+                ? 'У вас пока нет приобретённых городов'
+                : 'Пока никто не купил ни одного города'}
+            </div>
+          ) : (
+            <div className={`${compact ? 'max-h-[42vh]' : 'max-h-[360px]'} overflow-y-auto space-y-2 pr-1`}>
+              {visibleOwnedEntries.map(({ tile, own, owner }) => {
+                const stripeHex = tile.group
+                  ? DISTRICT_COLORS[tile.group].hex
+                  : tile.kind === 'station'
+                  ? '#38BDF8'
+                  : '#A3E635';
+                const rentNow = calculateRent(gameState, tile.id, 7);
+                return (
+                  <button
+                    key={tile.id}
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      setSelectedTileId(tile.id);
+                    }}
+                    className={`w-full text-left rounded-xl bg-[#080C17] hover:bg-[#10192D] border border-slate-800 hover:border-cyan-400/60 overflow-hidden ${
+                      own.mortgaged ? 'opacity-65' : ''
+                    }`}
+                  >
+                    <div className="h-1.5 w-full" style={{ backgroundColor: stripeHex }} />
+                    <div className="p-2.5 flex items-center gap-2.5">
+                      {tile.photo && (
+                        <CityPhotoTile
+                          photo={tile.photo}
+                          className="w-10 h-10 rounded-lg shrink-0 border border-slate-700/70"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white truncate">{tile.name}</span>
+                          <span className="font-mono-num text-xs font-bold text-cyan-300 shrink-0">
+                            {rentNow} {cur}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400 flex items-center justify-between mt-0.5">
+                          <span>
+                            Цена <strong className="font-mono-num text-amber-300">{tile.price}</strong>
+                          </span>
+                          <span>
+                            {own.mortgaged
+                              ? 'В залоге'
+                              : own.houses === 5
+                              ? 'Отель ★'
+                              : own.houses > 0
+                              ? `${own.houses}д`
+                              : owner && assetsFilter === 'all'
+                              ? owner.name
+                              : 'Актив'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="p-3 space-y-2.5">
+          <div className={`${compact ? 'h-36' : 'h-44'} overflow-y-auto space-y-2 pr-1`}>
+            {chatMessages.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-xs text-slate-500 text-center">
+                Отправьте сообщение или стикер из вашей коллекции
+              </div>
+            ) : (
+              chatMessages.map((msg) => (
+                <div key={msg.id} className="text-xs flex items-start gap-2">
+                  <span className="font-semibold text-cyan-300 shrink-0">{msg.senderName}:</span>
+                  <div className="text-slate-200 flex items-center gap-2 flex-wrap">
+                    {msg.text && <span>{msg.text}</span>}
+                    {msg.emojiId && <ChatEmojiSticker emojiId={msg.emojiId} size={32} />}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {unlockedEmojis.map((em) => (
+              <button
+                key={em.id}
+                type="button"
+                onClick={() => onSendChat(undefined, em.id)}
+                aria-label={`Отправить стикер ${em.name}`}
+                className="p-1 rounded-xl bg-[#070B14] border border-slate-800 hover:border-cyan-400 shrink-0"
+              >
+                <ChatEmojiSticker emojiId={em.id} size={30} />
+              </button>
+            ))}
+          </div>
+          <form onSubmit={handleChatSubmit} className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Написать в чат..."
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              maxLength={140}
+              className="flex-1 h-9 px-3 rounded-xl bg-[#070B14] border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-400"
+            />
+            <button
+              type="submit"
+              aria-label="Отправить сообщение в чат"
+              className="w-9 h-9 rounded-xl btn-theme-primary flex items-center justify-center shrink-0"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+
+  // Contextual Turn Action CTA Block (used cleanly in portrait, desktop sidebar, and landscape center dock)
+  const renderPrimaryTurnControls = (compactLandscape = false) => {
+    if (gameState.phase === 'awaiting_auction' && auction && auctionTile) {
+      const minBid =
+        auction.highestBidderId === null
+          ? auction.currentBid
+          : auction.currentBid + auction.minIncrement;
+      const bidOptions =
+        auction.highestBidderId === null
+          ? [
+              { label: `${minBid}`, amount: minBid },
+              { label: `${minBid + 100}`, amount: minBid + 100 },
+              { label: `${minBid + 250}`, amount: minBid + 250 },
+            ]
+          : [
+              { label: `+50 (${minBid})`, amount: minBid },
+              { label: `+100`, amount: auction.currentBid + 100 },
+              { label: `+250`, amount: auction.currentBid + 250 },
+            ];
+      return (
+        <div
+          className={`rounded-xl border border-amber-400/50 bg-[#0A1020]/95 shadow-xl ${
+            compactLandscape ? 'p-2 space-y-1.5 max-w-[340px] w-full' : 'p-3 space-y-2'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-amber-300 inline-flex items-center gap-1 truncate">
+              <Gavel className="w-3.5 h-3.5 shrink-0" />
+              Аукцион: {auctionTile.shortName}
+            </span>
+            <span className="font-mono-num font-bold text-white shrink-0">
+              {auction.currentBid} {cur}
+              {auctionHighestBidder ? ` · ${auctionHighestBidder.name}` : ''}
+            </span>
+          </div>
+          {isMyAuctionTurn ? (
+            <div className="flex items-center gap-1.5">
+              {bidOptions.map((opt) => (
+                <button
+                  key={opt.amount}
+                  type="button"
+                  disabled={myCash < opt.amount}
+                  onClick={() => onAuctionBid(opt.amount)}
+                  className="btn-theme-primary flex-1 py-1.5 px-1 min-h-[36px] font-mono-num text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
+                >
+                  {opt.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={onAuctionPass}
+                className="btn-theme-surface px-2.5 py-1.5 min-h-[36px] text-[11px] font-semibold text-rose-200 whitespace-nowrap"
+              >
+                Пас
+              </button>
+            </div>
+          ) : (
+            <div className="text-[11px] theme-muted text-center py-1">
+              Ставка: {auctionTurnBidder?.name ?? '...'}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (!isMyTurn) {
+      return (
+        <div
+          className={`theme-surface-deep border border-white/10 text-xs theme-muted text-center flex items-center justify-center gap-2 ${
+            compactLandscape ? 'px-3 py-1.5 rounded-xl' : 'px-3 py-2.5 rounded-xl w-full'
+          }`}
+        >
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: activePlayer.color }}
+          />
+          <span className="truncate">
+            {activePlayer.isBot
+              ? `Ходит ${activePlayer.name}...`
+              : `Ждём ход игрока ${activePlayer.name}...`}
+          </span>
+        </div>
+      );
+    }
+
+    if (gameState.phase === 'awaiting_roll') {
+      return (
+        <div className={`flex items-center gap-2 ${compactLandscape ? '' : 'w-full'}`}>
+          <button
+            type="button"
+            disabled={rollingAnim}
+            onClick={onRoll}
+            className={`btn-theme-primary inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg ${
+              compactLandscape
+                ? 'px-5 py-2 min-h-[40px] text-sm rounded-xl whitespace-nowrap'
+                : 'flex-1 py-3 min-h-[48px] text-sm sm:text-base rounded-xl'
+            }`}
+          >
+            <Dices className="w-4 h-4 sm:w-5 sm:h-5" />
+            {rollingAnim ? 'Бросаем...' : 'Бросить кубики'}
+          </button>
+          {activePlayer.inJail && (
+            <>
+              <button
+                type="button"
+                disabled={activePlayer.money < JAIL_BAIL}
+                onClick={onPayBail}
+                className="px-2.5 py-2 min-h-[40px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
+              >
+                Залог {JAIL_BAIL}
+              </button>
+              {activePlayer.jailFreeCards > 0 && (
+                <button
+                  type="button"
+                  onClick={onUseJailCard}
+                  className="px-2.5 py-2 min-h-[40px] rounded-xl bg-pink-500/20 border border-pink-500/50 text-pink-200 text-[11px] font-bold whitespace-nowrap"
+                >
+                  Пропуск
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      );
+    }
+
+    if (gameState.phase === 'awaiting_buy' && pendingTile) {
+      return (
+        <div
+          className={`flex items-center gap-1.5 ${
+            compactLandscape
+              ? 'px-2.5 py-1.5 rounded-xl bg-[#0B1222]/95 border border-[var(--t-accent)]/60 shadow-xl'
+              : 'w-full flex-col sm:flex-row'
+          }`}
+        >
+          <div className={`${compactLandscape ? 'pr-1' : 'w-full flex items-center justify-between px-1'}`}>
+            <span className="text-xs font-bold text-white truncate block max-w-[120px] sm:max-w-none">
+              {pendingTile.shortName}
+            </span>
+            <span className="font-mono-num text-xs font-bold text-amber-300 whitespace-nowrap">
+              {pendingTile.price} {cur}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={onBuy}
+              className="btn-theme-primary flex-1 sm:flex-none px-4 py-2 min-h-[40px] font-display text-xs sm:text-sm font-bold whitespace-nowrap"
+            >
+              Купить
+            </button>
+            <button
+              type="button"
+              onClick={onDecline}
+              className="btn-theme-surface flex-1 sm:flex-none px-3 py-2 min-h-[40px] inline-flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap"
+            >
+              <Gavel className="w-3.5 h-3.5" />
+              Аукцион
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={onEndTurn}
+        className={`inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg rounded-xl transition-transform active:scale-95 ${
+          gameState.consecutiveDoubles > 0 && !activePlayer.inJail
+            ? 'btn-theme-primary'
+            : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-300/60'
+        } ${
+          compactLandscape
+            ? 'px-6 py-2 min-h-[40px] text-sm whitespace-nowrap'
+            : 'w-full py-3 min-h-[48px] text-sm sm:text-base'
+        }`}
+      >
+        {gameState.consecutiveDoubles > 0 && !activePlayer.inJail ? (
+          <>
+            <Dices className="w-4 h-4" />
+            Ещё бросок (Дубль!)
+          </>
+        ) : (
+          <>
+            <Check className="w-4 h-4 stroke-[2.8]" />
+            Готово
+          </>
+        )}
+      </button>
+    );
+  };
+
+  // Property Action Buttons Definition (shared across Photo 1 Portrait Bottom Dock & Photo 2 Landscape Left Rail)
+  const dockActions = [
+    {
+      id: 'assets' as const,
+      label: 'Активы',
+      icon: ArrowLeftRight,
+      active: allOwnedEntries.length > 0,
+      onClick: () => openDrawerToTab('assets'),
+    },
+    {
+      id: 'build' as const,
+      label: 'Строить',
+      icon: Home,
+      active: canBuildAny,
+      onClick: () => setQuickActionModal('build'),
+    },
+    {
+      id: 'sell' as const,
+      label: 'Города',
+      icon: Building2,
+      active: myOwnedEntries.length > 0,
+      onClick: () => setQuickActionModal('sell'),
+    },
+    {
+      id: 'mortgage' as const,
+      label: 'Заложить',
+      icon: Landmark,
+      active: canMortgageAny,
+      onClick: () => setQuickActionModal('mortgage'),
+    },
+    {
+      id: 'redeem' as const,
+      label: 'Выкупить',
+      icon: RotateCcw,
+      active: canRedeemAny,
+      onClick: () => setQuickActionModal('redeem'),
+    },
+  ];
+
   return (
     <div
       className={containerClassName}
@@ -334,853 +1045,642 @@ export function GameArena({
       data-orientation-mode={orientationMode}
       data-landscape-rotated={String(landscapeRotated)}
     >
-      {/* Compact Perimeter Top HUD Strip */}
-      <div
-        className={`sticky top-0 z-30 flex items-center justify-between gap-2 shrink-0 ${
-          isLandscape ? 'px-3 h-11' : 'px-3 sm:px-5 h-14'
-        }`}
-        style={{
-          backgroundColor: `${uiTheme.surfaceHex}F0`,
-          borderBottom: '1px solid var(--t-border)',
-        }}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <AvatarWithFrame
-            name={activePlayer.name}
-            avatarUrl={activePlayer.avatarUrl}
-            frameId={activePlayer.equipped.frame}
-            tokenId={activePlayer.equipped.token}
-            color={activePlayer.color}
-            size="sm"
-          />
-          <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-bold truncate">
-              Ход: <span style={{ color: activePlayer.color }}>{activePlayer.name}</span>
-            </div>
-            <div className="text-[11px] theme-muted truncate">
-              {edition.shortName}
-              {roomCode ? ` · Комната #${roomCode}` : ''} · {uiTheme.shortName} ·{' '}
-              {activeDiceMeta?.name || 'Плазма'}
-            </div>
-          </div>
-        </div>
-
-        {/* Utility Icon Buttons (Wallet, Orientation Toggle, Leaderboard, Mute, Pause) */}
-        <div className={`flex items-center shrink-0 ${isLandscape ? 'gap-1.5' : 'gap-1 sm:gap-1.5'}`}>
-          <button
-            type="button"
-            onClick={() => onOpenHub('shop')}
-            aria-label={`Магазин и кошелёк ${profile.coins} коинов`}
-            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 btn-theme-surface text-[11px] sm:text-xs font-mono-num font-bold theme-accent-text whitespace-nowrap ${
-              isLandscape ? 'h-8' : 'h-9 sm:h-10'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5 hidden sm:inline" />
-            <Coins className="w-3.5 h-3.5" />
-            {profile.coins}
-          </button>
-
-          <button
-            type="button"
-            tabIndex={-1}
-            data-orientation-toggle="true"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              handleToggleOrientation();
-            }}
-            aria-pressed={isLandscape}
-            aria-label={
-              isLandscape
-                ? 'Переключить в вертикальный режим'
-                : 'Переключить в альбомный режим'
-            }
-            title={
-              isLandscape
-                ? 'Вернуть вертикальный режим'
-                : 'Открыть альбомный режим'
-            }
-            className={`inline-flex items-center justify-center gap-1.5 btn-theme-surface text-xs font-semibold whitespace-nowrap transition-colors ${
-              isLandscape
-                ? 'h-8 px-2.5 tab-theme-active'
-                : 'w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 theme-muted hover:text-white'
-            }`}
-          >
-            {isLandscape ? (
-              <Smartphone className="w-4 h-4" />
-            ) : (
-              <RotateCw className="w-4 h-4" />
-            )}
-            <span className={isLandscape ? 'inline' : 'hidden sm:inline'}>
-              {isLandscape ? 'Вертикальный' : 'Альбомный'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            tabIndex={-1}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onOpenHub('leaderboard');
-            }}
-            aria-label="Таблица лидеров"
-            className={`btn-theme-surface flex items-center justify-center theme-muted hover:text-white ${
-              isLandscape ? 'w-8 h-8' : 'w-9 h-9 sm:w-10 sm:h-10'
-            }`}
-          >
-            <Trophy className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            tabIndex={-1}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onToggleMute();
-            }}
-            aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-            className={`btn-theme-surface flex items-center justify-center theme-muted hover:text-white ${
-              isLandscape ? 'w-8 h-8' : 'w-9 h-9 sm:w-10 sm:h-10'
-            }`}
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-
-          <button
-            type="button"
-            tabIndex={-1}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onOpenPause();
-            }}
-            aria-label="Пауза"
-            className={`btn-theme-surface flex items-center justify-center theme-muted hover:text-white ${
-              isLandscape ? 'w-8 h-8' : 'w-9 h-9 sm:w-10 sm:h-10'
-            }`}
-          >
-            <Pause className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Panoramic Arena: Landscape Side-by-Side vs Standard Responsive Stack */}
-      <div
-        className={
-          isLandscape
-            ? 'flex-1 min-h-0 w-full px-2.5 py-2 grid grid-cols-12 gap-2.5 overflow-hidden'
-            : 'flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-5 py-3 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start'
-        }
-      >
-        {/* LEFT / PRIMARY: Interactive 3D & 2D Monopoly Board */}
+      {isLandscape ? (
+        /* =====================================================================
+           LANDSCAPE MODE — Inspired by Reference Photo 2 (Left Actions | Center Board | Right Players)
+           Styled natively in our active UI Theme
+           ===================================================================== */
         <div
-          className={
-            isLandscape
-              ? 'col-span-7 h-full min-h-0 flex flex-col'
-              : 'lg:col-span-8 flex flex-col'
-          }
+          className="flex-1 min-h-0 w-full flex items-stretch gap-2 p-1.5 sm:p-2 overflow-hidden"
+          data-testid="landscape-arena"
         >
-          <MonopolyBoard
-            gameState={gameState}
-            boardSkinId={profile.equipped.board}
-            backgroundSkinId={profile.equipped.background}
-            uiThemeId={profile.equipped.theme}
-            rollingAnim={rollingAnim}
-            landscapeMode={isLandscape}
-            landscapeRotated={landscapeRotated}
-            viewMode={viewMode}
-            onChangeViewMode={setViewMode}
-            onSelectTile={setSelectedTileId}
-            selectedTileId={selectedTileId}
-          />
-        </div>
-
-        {/* RIGHT / PERIMETER DOCK: Dice Tray, Actions, Chronicle, Players, Assets, Chat */}
-        <aside
-          className={
-            isLandscape
-              ? 'col-span-5 h-full min-h-0 overflow-y-auto flex flex-col gap-2.5 pr-0.5'
-              : 'lg:col-span-4 flex flex-col gap-3.5 pb-4'
-          }
-        >
-          {/* Active Turn & Custom Dice Tray */}
-          <div className={`theme-surface ${isLandscape ? 'p-3 space-y-2.5' : 'p-4 space-y-4'}`}>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs theme-muted">
-                  {gameState.phase === 'awaiting_auction'
-                    ? isMyAuctionTurn
-                      ? 'Ваш ход на аукционе'
-                      : `Ставка: ${auctionTurnBidder?.name ?? '...'}`
-                    : isMyTurn
-                    ? 'Ваш ход'
-                    : `Ходит ${activePlayer.name}`}
-                </div>
-                <div className="font-display text-base font-bold mt-0.5">
-                  {gameState.phase === 'awaiting_auction' && auctionTile
-                    ? `Аукцион: ${auctionTile.name}`
-                    : gameState.phase === 'awaiting_roll'
-                    ? activePlayer.inJail
-                      ? 'В Тюрьме'
-                      : 'Бросок кубиков'
-                    : gameState.phase === 'awaiting_buy' && pendingTile
-                    ? `Сделка: ${pendingTile.name}`
-                    : 'Завершение хода'}
-                </div>
-              </div>
-
-              {/* Active Player's Unique Equipped 3D Engraved Dice Display */}
-              <div className="flex items-center gap-1.5">
-                <NeonDiceFace
-                  value={gameState.lastDice?.[0] ?? 5}
-                  diceSkinId={activeDiceSkin}
-                  rolling={rollingAnim}
-                  size={54}
-                />
-                <NeonDiceFace
-                  value={gameState.lastDice?.[1] ?? 6}
-                  diceSkinId={activeDiceSkin}
-                  rolling={rollingAnim}
-                  size={54}
-                />
-              </div>
+          {/* LEFT RAIL: Top Utilities + 5 Labeled Property Action Buttons + Live Dice Readout */}
+          <div className="w-[132px] sm:w-[154px] shrink-0 flex flex-col justify-between gap-1.5 min-h-0">
+            {/* Top-left compact utility row */}
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => onOpenHub('shop')}
+                aria-label={`Магазин и кошелёк ${profile.coins} коинов`}
+                className="flex-1 h-8 px-2 btn-theme-surface inline-flex items-center justify-center gap-1 text-[11px] font-mono-num font-bold theme-accent-text whitespace-nowrap"
+              >
+                <Coins className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{profile.coins}</span>
+              </button>
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleMute();
+                }}
+                aria-label={muted ? 'Включить звук' : 'Выключить звук'}
+                className="w-8 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white shrink-0"
+              >
+                {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              </button>
             </div>
 
-            {/* Contextual Primary Action Controls (Ergonomic >= 48px touch targets) */}
-            {gameState.phase === 'awaiting_auction' && auction && auctionTile ? (
-              <div className="space-y-2.5">
-                <div className="rounded-xl bg-[#070B14] border border-amber-400/45 overflow-hidden">
-                  {auctionTile.photo && (
-                    <CityPhotoTile photo={auctionTile.photo} className="w-full h-20">
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-transparent to-black/35" />
-                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/90 text-[#070B14] text-[10px] font-bold">
-                        <Gavel className="w-3 h-3" />
-                        Аукцион
-                      </span>
-                      <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-[#070B14]/85 text-[10px] font-mono-num text-slate-200">
-                        Номинал {auctionTile.price} {cur}
-                      </span>
-                    </CityPhotoTile>
-                  )}
-                  <div className="p-3 flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="font-semibold text-white truncate">
-                        {auctionTile.name}
-                      </div>
-                      <div className="text-slate-400 mt-0.5 truncate">
-                        {auctionHighestBidder
-                          ? `Лидер: ${auctionHighestBidder.name}`
-                          : 'Стартовая ставка'}
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                        {auctionHighestBidder ? 'Текущая ставка' : 'Старт от'}
-                      </div>
-                      <div className="font-mono-num text-base font-bold text-amber-300">
-                        {auction.currentBid} {cur}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {isMyAuctionTurn ? (() => {
-                  const minBid =
-                    auction.highestBidderId === null
-                      ? auction.currentBid
-                      : auction.currentBid + auction.minIncrement;
-                  const myCash = localGamePlayer?.money ?? 0;
-                  const bidOptions =
-                    auction.highestBidderId === null
-                      ? [
-                          { label: `${minBid} ${cur}`, amount: minBid },
-                          { label: `${minBid + 100} ${cur}`, amount: minBid + 100 },
-                          { label: `${minBid + 250} ${cur}`, amount: minBid + 250 },
-                        ]
-                      : [
-                          { label: `+50 (${minBid})`, amount: minBid },
-                          { label: `+100 (${auction.currentBid + 100})`, amount: auction.currentBid + 100 },
-                          { label: `+250 (${auction.currentBid + 250})`, amount: auction.currentBid + 250 },
-                        ];
-                  return (
-                    <div className="space-y-2">
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {bidOptions.map((opt) => (
-                          <button
-                            key={opt.amount}
-                            type="button"
-                            disabled={myCash < opt.amount}
-                            onClick={() => onAuctionBid(opt.amount)}
-                            className="btn-theme-primary py-2.5 px-1.5 min-h-[44px] font-mono-num text-xs font-bold disabled:opacity-40"
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={onAuctionPass}
-                        className="btn-theme-surface w-full py-2.5 min-h-[42px] text-xs font-semibold text-slate-300 hover:text-white"
-                      >
-                        Пас (выйти из торгов)
-                      </button>
-                    </div>
-                  );
-                })() : (
-                  <div className="py-2.5 px-3 theme-surface-deep text-xs theme-muted text-center">
-                    {auctionTurnBidder?.isBot
-                      ? `${auctionTurnBidder.name} оценивает лот...`
-                      : `Ожидаем ставку от ${auctionTurnBidder?.name ?? 'участника'}...`}
-                  </div>
-                )}
-              </div>
-            ) : isMyTurn ? (
-              <div className="space-y-2.5">
-                {gameState.phase === 'awaiting_roll' && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={rollingAnim}
-                      onClick={onRoll}
-                      className="btn-theme-primary w-full inline-flex items-center justify-center gap-2 py-3.5 min-h-[50px] font-display text-base font-bold"
-                    >
-                      <Dices className="w-5 h-5" />
-                      {rollingAnim ? 'Бросаем...' : 'Бросить кубики'}
-                    </button>
-
-                    {activePlayer.inJail && (
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={activePlayer.money < JAIL_BAIL}
-                          onClick={onPayBail}
-                          className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-amber-400/20 border border-amber-400/50 hover:bg-amber-400/30 disabled:opacity-40 text-amber-200 text-xs font-bold"
-                        >
-                          Залог {JAIL_BAIL} {cur}
-                        </button>
-                        {activePlayer.jailFreeCards > 0 && (
-                          <button
-                            type="button"
-                            onClick={onUseJailCard}
-                            className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-pink-500/20 border border-pink-500/50 hover:bg-pink-500/30 text-pink-200 text-xs font-bold"
-                          >
-                            Использовать пропуск
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-
-                {gameState.phase === 'awaiting_buy' && pendingTile && (
-                  <div className="space-y-2.5">
-                    <div className="rounded-xl bg-[#070B14] border border-cyan-400/35 overflow-hidden">
-                      {pendingTile.photo && (
-                        <CityPhotoTile photo={pendingTile.photo} className="w-full h-24">
-                          <div className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-transparent to-black/30" />
-                          {pendingTile.country && (
-                            <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#070B14]/85 text-[10px] font-semibold text-cyan-200">
-                              {pendingTile.country}
-                            </span>
-                          )}
-                        </CityPhotoTile>
-                      )}
-                      <div className="p-3 flex items-center justify-between text-xs">
-                        <div>
-                          <div className="font-semibold text-white">{pendingTile.name}</div>
-                          <div className="text-slate-400 mt-0.5">
-                            Базовая рента:{' '}
-                            <span className="font-mono-num text-slate-200">
-                              {Math.round((pendingTile.rents?.[0] ?? 300) * gameState.rentMultiplier)}{' '}
-                              {cur}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="font-mono-num text-base font-bold text-amber-300">
-                          {pendingTile.price} {cur}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={onBuy}
-                        className="btn-theme-primary py-3 min-h-[48px] font-display text-sm font-bold"
-                      >
-                        Купить
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onDecline}
-                        className="btn-theme-surface py-3 min-h-[48px] inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold"
-                      >
-                        <Gavel className="w-3.5 h-3.5" />
-                        На аукцион
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {gameState.phase === 'awaiting_end_turn' && (
+            {/* Vertical stack of 5 Photo-2 labeled action buttons */}
+            <div className="flex flex-col gap-1.5 my-auto">
+              {dockActions.map((act) => {
+                const Icon = act.icon;
+                return (
                   <button
+                    key={act.id}
                     type="button"
-                    onClick={onEndTurn}
-                    className="btn-theme-primary w-full inline-flex items-center justify-center gap-2 py-3.5 min-h-[50px] font-display text-base font-bold"
+                    onClick={act.onClick}
+                    className={`w-full px-2.5 py-2 min-h-[38px] rounded-xl border flex items-center gap-2 text-left transition-all active:scale-95 ${
+                      act.active
+                        ? 'tab-theme-active shadow-md'
+                        : 'btn-theme-surface opacity-70 hover:opacity-100'
+                    }`}
                   >
-                    <Flag className="w-4 h-4" />
-                    {gameState.consecutiveDoubles > 0 && !activePlayer.inJail
-                      ? 'Бросить ещё раз (Дубль!)'
-                      : 'Завершить ход'}
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="font-display text-[11px] sm:text-xs font-bold tracking-wide uppercase truncate">
+                      {act.label}
+                    </span>
                   </button>
-                )}
-              </div>
-            ) : (
-              <div className="py-3 px-4 theme-surface-deep text-xs theme-muted text-center">
-                {activePlayer.isBot
-                  ? `${activePlayer.name} обдумывает следующий шаг...`
-                  : `Ожидаем действия игрока ${activePlayer.name}...`}
-              </div>
-            )}
+                );
+              })}
+            </div>
+
+            {/* Bottom-left equipped dice readout */}
+            <div className="theme-surface p-1.5 flex items-center justify-center gap-1.5 shrink-0">
+              <NeonDiceFace
+                value={gameState.lastDice?.[0] ?? 5}
+                diceSkinId={activeDiceSkin}
+                rolling={rollingAnim}
+                size={36}
+              />
+              <NeonDiceFace
+                value={gameState.lastDice?.[1] ?? 6}
+                diceSkinId={activeDiceSkin}
+                rolling={rollingAnim}
+                size={36}
+              />
+            </div>
           </div>
 
-          {/* Dock Switcher: Chronicle (Default) | Players | Acquired City Deeds | Live Chat */}
-          <div className="theme-surface overflow-hidden">
-            <div
-              className="grid grid-cols-4"
-              role="tablist"
-              aria-label="Разделы панели партии"
-              style={{ borderBottom: '1px solid var(--t-border)' }}
-            >
+          {/* CENTER STAGE: Full-Height Board + Anchored Primary Turn CTA */}
+          <div className="flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col">
+              <MonopolyBoard
+                gameState={gameState}
+                boardSkinId={profile.equipped.board}
+                backgroundSkinId={profile.equipped.background}
+                uiThemeId={profile.equipped.theme}
+                rollingAnim={rollingAnim}
+                landscapeMode={true}
+                landscapeRotated={landscapeRotated}
+                viewMode={viewMode}
+                onChangeViewMode={setViewMode}
+                onSelectTile={setSelectedTileId}
+                selectedTileId={selectedTileId}
+              />
+            </div>
+            {/* Anchored bottom-center turn CTA bar (never covers outer edge tiles on left/right) */}
+            <div className="pt-1 shrink-0 flex items-center justify-center z-20" data-testid="landscape-turn-cta">
+              {renderPrimaryTurnControls(true)}
+            </div>
+          </div>
+
+          {/* RIGHT RAIL: Top Utilities (Chronicle/Menu, Phone-Rotate, Pause/Exit) + Stacked Player Cards */}
+          <div className="w-[186px] sm:w-[202px] shrink-0 flex flex-col justify-between gap-1.5 min-h-0">
+            {/* Top-right utility buttons matching Photo 2 */}
+            <div className="flex items-center justify-end gap-1.5 shrink-0">
               <button
                 type="button"
-                role="tab"
-                aria-selected={dockTab === 'log'}
-                data-dock-tab="log"
-                onClick={() => setDockTab('log')}
-                className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
-                  dockTab === 'log'
-                    ? 'tab-theme-active'
-                    : 'theme-muted hover:text-white'
-                }`}
+                onClick={() => openDrawerToTab(dockTab)}
+                aria-label="Открыть хронику, чат и меню партии"
+                title="Хроника и чат"
+                className="w-9 h-8 btn-theme-primary flex items-center justify-center rounded-lg"
               >
-                <ScrollText className="w-3.5 h-3.5 shrink-0" />
-                <span>Хроника</span>
+                <List className="w-4 h-4" />
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={dockTab === 'players'}
-                data-dock-tab="players"
-                onClick={() => setDockTab('players')}
-                className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
-                  dockTab === 'players'
-                    ? 'tab-theme-active'
-                    : 'theme-muted hover:text-white'
-                }`}
+                tabIndex={-1}
+                data-orientation-toggle="true"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  handleToggleOrientation();
+                }}
+                aria-pressed={true}
+                aria-label="Переключить в вертикальный режим"
+                title="Вернуть вертикальный режим"
+                className="w-9 h-8 tab-theme-active rounded-lg flex items-center justify-center"
               >
-                <Users className="w-3.5 h-3.5 shrink-0" />
-                <span>Игроки</span>
+                <ScreenRotateIcon className="w-4 h-4" rotated />
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={dockTab === 'assets'}
-                data-dock-tab="assets"
-                onClick={() => setDockTab('assets')}
-                className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
-                  dockTab === 'assets'
-                    ? 'tab-theme-active'
-                    : 'theme-muted hover:text-white'
-                }`}
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onOpenPause();
+                }}
+                aria-label="Пауза и выход"
+                title="Пауза / Выход"
+                className="w-9 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white rounded-lg"
               >
-                <Briefcase className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  Активы{myOwnedEntries.length > 0 ? ` (${myOwnedEntries.length})` : ''}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={dockTab === 'chat'}
-                data-dock-tab="chat"
-                onClick={() => setDockTab('chat')}
-                className={`py-2.5 px-1 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
-                  dockTab === 'chat'
-                    ? 'tab-theme-active'
-                    : 'theme-muted hover:text-white'
-                }`}
-              >
-                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                <span>Чат</span>
+                <LogOut className="w-4 h-4" />
               </button>
             </div>
 
-            {dockTab === 'log' ? (
-              /* Match Chronicle Tab (Default on match start) */
-              <div className="p-3.5 space-y-2.5" data-testid="match-chronicle-panel">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                  <span className="font-semibold text-slate-300">
-                    Хроника партии · Ход {gameState.turnNumber}
-                  </span>
-                  {localGamePlayer && (
-                    <span className="font-mono-num text-amber-300 font-bold">
-                      {localGamePlayer.money.toLocaleString('ru-RU')} {cur}
-                    </span>
-                  )}
-                </div>
-
-                <div
-                  className={`${
-                    isLandscape ? 'max-h-44' : 'max-h-[340px]'
-                  } overflow-y-auto space-y-1.5 pr-1`}
-                >
-                  {gameState.logs.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-500">
-                      События партии появятся здесь после первого броска
-                    </div>
-                  ) : (
-                    gameState.logs.slice(0, 35).map((log, idx) => (
-                      <div
-                        key={log.id}
-                        className={`px-2.5 py-2 rounded-lg border text-xs leading-snug ${
-                          log.tone === 'combo'
-                            ? 'bg-cyan-950/35 border-cyan-500/35 text-cyan-200 font-medium'
-                            : log.tone === 'cash'
-                            ? 'bg-amber-950/25 border-amber-500/30 text-amber-200'
-                            : log.tone === 'alert'
-                            ? 'bg-rose-950/35 border-rose-500/35 text-rose-200'
-                            : idx === 0
-                            ? 'bg-[#10192D] border-slate-700/80 text-slate-100'
-                            : 'bg-[#080C17] border-slate-800/80 text-slate-300'
-                        }`}
-                      >
-                        {log.text}
+            {/* Vertically stacked sleek Player Cards (Photo 2 right column!) */}
+            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-center gap-1.5 py-0.5">
+              {gameState.players.map((p, idx) => {
+                const isTurn = idx === gameState.currentPlayerIndex;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => openDrawerToTab('players')}
+                    className={`w-full text-left px-2 py-1.5 rounded-xl border transition-all flex items-center gap-1.5 relative overflow-hidden ${
+                      p.bankrupt
+                        ? 'opacity-45 bg-slate-950/70 border-slate-800'
+                        : isTurn
+                        ? 'border-[var(--t-accent)] shadow-[0_0_16px_rgba(245,196,81,0.28)]'
+                        : 'theme-surface-elev border-white/10 hover:border-white/25'
+                    }`}
+                    style={
+                      isTurn && !p.bankrupt
+                        ? {
+                            background: `linear-gradient(135deg, ${uiTheme.accentHex}33 0%, ${uiTheme.surfaceHex}EE 100%)`,
+                          }
+                        : undefined
+                    }
+                  >
+                    <AvatarWithFrame
+                      name={p.name}
+                      avatarUrl={p.avatarUrl}
+                      frameId={p.equipped.frame}
+                      tokenId={p.equipped.token}
+                      color={p.color}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-mono-num text-[12px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">
+                        {p.money.toLocaleString('ru-RU')} {cur}
                       </div>
-                    ))
-                  )}
+                      <div className="text-[11px] font-semibold text-white truncate mt-0.5">
+                        {p.name}
+                      </div>
+                    </div>
+                    <div className="shrink-0 self-end">
+                      <TokenSprite tokenId={p.equipped.token} color={p.color} size={18} />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bottom-right clickable Chronicle ticker */}
+            <button
+              type="button"
+              onClick={() => openDrawerToTab('log')}
+              className="w-full text-left px-2.5 py-1.5 rounded-xl theme-surface border border-white/10 hover:border-[var(--t-accent)]/60 shrink-0"
+            >
+              <div className="text-[10px] font-bold theme-accent-text flex items-center justify-between gap-1">
+                <span className="inline-flex items-center gap-1">
+                  <ScrollText className="w-3 h-3" />
+                  Хроника · Ход {gameState.turnNumber}
+                </span>
+              </div>
+              <div className="text-[10px] theme-muted line-clamp-2 leading-snug mt-0.5">
+                {latestLog?.text || 'Нажмите для просмотра хроники партии'}
+              </div>
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* =====================================================================
+           PORTRAIT & DESKTOP MODE — Inspired by Reference Photo 1
+           (Top Utility Icons + Horizontal Player Cards | Unobstructed Board | Bottom Action Dock)
+           ===================================================================== */
+        <>
+          {/* TOP BAR: Compact Corner Utilities + Horizontal Player Cards Row (Photo 1 style!) */}
+          <div
+            className="sticky top-0 z-30 shrink-0 px-2 sm:px-4 pt-2 pb-1.5 space-y-1.5"
+            style={{
+              backgroundColor: `${uiTheme.surfaceHex}EE`,
+              borderBottom: '1px solid var(--t-border)',
+            }}
+          >
+            {/* Row 1: Compact Utility Bar (Shop/Coins, Room Badge, Phone-Rotate, Leaderboard, Sound, Pause/Exit) */}
+            <div className="flex items-center justify-between gap-2 max-w-[1440px] mx-auto">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenHub('shop')}
+                  aria-label={`Магазин и кошелёк ${profile.coins} коинов`}
+                  className="h-9 px-2.5 btn-theme-surface inline-flex items-center gap-1.5 text-xs font-mono-num font-bold theme-accent-text whitespace-nowrap shrink-0"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5 hidden sm:inline" />
+                  <Coins className="w-3.5 h-3.5" />
+                  {profile.coins}
+                </button>
+                <div className="text-[11px] theme-muted truncate hidden xs:block">
+                  {edition.shortName}
+                  {roomCode ? ` · #${roomCode}` : ''} · Ход {gameState.turnNumber}
                 </div>
               </div>
-            ) : dockTab === 'players' ? (
-              <div className="p-3.5 space-y-3">
-                {/* Players List with Equipped Frames, Telegram Avatars & Clickable Deed Chips */}
-                <div className="space-y-2">
-                  {gameState.players.map((p, idx) => {
-                    const isTurn = idx === gameState.currentPlayerIndex;
-                    const ownedTiles = allOwnedEntries.filter(
-                      (entry) => entry.own.ownerId === p.id
-                    );
 
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  data-orientation-toggle="true"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleToggleOrientation();
+                  }}
+                  aria-pressed={false}
+                  aria-label="Переключить в альбомный режим"
+                  title="Повернуть экран (альбомный режим)"
+                  className="h-9 px-2 sm:px-2.5 btn-theme-surface inline-flex items-center justify-center gap-1.5 text-xs font-semibold theme-muted hover:text-white whitespace-nowrap"
+                >
+                  <ScreenRotateIcon className="w-4 h-4" />
+                  <span className="hidden sm:inline">Повернуть</span>
+                </button>
+
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onOpenHub('leaderboard');
+                  }}
+                  aria-label="Таблица лидеров"
+                  className="w-9 h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                >
+                  <Trophy className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onToggleMute();
+                  }}
+                  aria-label={muted ? 'Включить звук' : 'Выключить звук'}
+                  className="w-9 h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                >
+                  {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                </button>
+
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onOpenPause();
+                  }}
+                  aria-label="Пауза и меню выхода"
+                  className="w-9 h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Row 2: Photo-1 Horizontal Player Cards Strip (2-4 players side-by-side at top!) */}
+            <div
+              className="max-w-[1440px] mx-auto grid gap-1.5"
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(2, gameState.players.length)}, minmax(0, 1fr))`,
+              }}
+              data-testid="top-players-strip"
+            >
+              {gameState.players.map((p, idx) => {
+                const isTurn = idx === gameState.currentPlayerIndex;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => openDrawerToTab('players')}
+                    className={`rounded-xl px-2 py-1.5 border transition-all flex flex-col items-center text-center relative overflow-hidden ${
+                      p.bankrupt
+                        ? 'opacity-45 bg-slate-950/60 border-slate-800'
+                        : isTurn
+                        ? 'border-[var(--t-accent)] shadow-[0_0_16px_rgba(245,196,81,0.28)]'
+                        : 'bg-[#080C17]/85 border-white/10 hover:border-white/25'
+                    }`}
+                    style={
+                      isTurn && !p.bankrupt
+                        ? {
+                            background: `linear-gradient(180deg, ${uiTheme.accentHex}38 0%, ${uiTheme.surfaceHex}EE 100%)`,
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="text-[10px] sm:text-xs font-bold text-white truncate w-full leading-tight">
+                      {p.name}
+                    </div>
+                    <div className="relative my-1 flex items-center justify-center">
+                      <AvatarWithFrame
+                        name={p.name}
+                        avatarUrl={p.avatarUrl}
+                        frameId={p.equipped.frame}
+                        tokenId={p.equipped.token}
+                        color={p.color}
+                        size="sm"
+                      />
+                      <span className="absolute -bottom-1 -right-2 bg-[#070B14]/90 rounded-full p-0.5 border border-white/15">
+                        <TokenSprite tokenId={p.equipped.token} color={p.color} size={14} />
+                      </span>
+                    </div>
+                    <div className="font-mono-num text-[11px] sm:text-xs font-extrabold text-amber-300 leading-tight whitespace-nowrap">
+                      {p.money.toLocaleString('ru-RU')} {cur}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* MAIN PLAYFIELD */}
+          <div className="flex-1 w-full max-w-[1440px] mx-auto px-2.5 sm:px-5 py-2.5 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start pb-20 lg:pb-6">
+            {/* PRIMARY BOARD */}
+            <div className="lg:col-span-8 flex flex-col gap-2.5">
+              <MonopolyBoard
+                gameState={gameState}
+                boardSkinId={profile.equipped.board}
+                backgroundSkinId={profile.equipped.background}
+                uiThemeId={profile.equipped.theme}
+                rollingAnim={rollingAnim}
+                landscapeMode={false}
+                landscapeRotated={false}
+                viewMode={viewMode}
+                onChangeViewMode={setViewMode}
+                onSelectTile={setSelectedTileId}
+                selectedTileId={selectedTileId}
+              />
+
+              {/* Mobile Portrait Compact Turn + Equipped Dice Bar (right below board!) */}
+              <div className="lg:hidden theme-surface p-2.5 space-y-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-1 shrink-0">
+                    <NeonDiceFace
+                      value={gameState.lastDice?.[0] ?? 5}
+                      diceSkinId={activeDiceSkin}
+                      rolling={rollingAnim}
+                      size={40}
+                    />
+                    <NeonDiceFace
+                      value={gameState.lastDice?.[1] ?? 6}
+                      diceSkinId={activeDiceSkin}
+                      rolling={rollingAnim}
+                      size={40}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">{renderPrimaryTurnControls(false)}</div>
+                </div>
+
+                {/* Clickable 1-Line Live Chronicle Ticker on mobile (opens Chronicle drawer!) */}
+                <button
+                  type="button"
+                  onClick={() => openDrawerToTab('log')}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg theme-surface-deep border border-white/10 flex items-center justify-between gap-2 text-[11px]"
+                >
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <ScrollText className="w-3.5 h-3.5 theme-accent-text shrink-0" />
+                    <span className="truncate text-slate-200">
+                      {latestLog?.text || `Хроника партии · Ход ${gameState.turnNumber}`}
+                    </span>
+                  </span>
+                  <span className="theme-accent-text font-semibold shrink-0">Хроника</span>
+                </button>
+              </div>
+            </div>
+
+            {/* DESKTOP RIGHT SIDEBAR: Dice/Turn Tray + Quick Property Actions + 4-Tab Dock (Chronicle default) */}
+            <aside className="hidden lg:flex lg:col-span-4 flex-col gap-3">
+              <div className="theme-surface p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs theme-muted truncate">
+                      {isMyTurn ? 'Ваш ход' : `Ходит ${activePlayer.name}`}
+                    </div>
+                    <div className="font-display text-base font-bold mt-0.5 truncate">
+                      {gameState.phase === 'awaiting_auction' && auctionTile
+                        ? `Аукцион: ${auctionTile.name}`
+                        : gameState.phase === 'awaiting_roll'
+                        ? activePlayer.inJail
+                          ? 'В Тюрьме'
+                          : 'Бросок кубиков'
+                        : gameState.phase === 'awaiting_buy' && pendingTile
+                        ? `Сделка: ${pendingTile.name}`
+                        : 'Завершение хода'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <NeonDiceFace
+                      value={gameState.lastDice?.[0] ?? 5}
+                      diceSkinId={activeDiceSkin}
+                      rolling={rollingAnim}
+                      size={50}
+                    />
+                    <NeonDiceFace
+                      value={gameState.lastDice?.[1] ?? 6}
+                      diceSkinId={activeDiceSkin}
+                      rolling={rollingAnim}
+                      size={50}
+                    />
+                  </div>
+                </div>
+                {renderPrimaryTurnControls(false)}
+
+                {/* Compact Property Quick-Action Row on Desktop */}
+                <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-white/10">
+                  {dockActions.slice(1).map((act) => {
+                    const Icon = act.icon;
                     return (
-                      <div
-                        key={p.id}
-                        className={`p-2.5 rounded-xl border space-y-2 ${
-                          p.bankrupt
-                            ? 'bg-slate-950/60 border-slate-900 opacity-50'
-                            : isTurn
-                            ? 'bg-[#121D34] border-cyan-400/50'
-                            : 'bg-[#080C17] border-slate-800/80'
+                      <button
+                        key={act.id}
+                        type="button"
+                        onClick={act.onClick}
+                        className={`py-1.5 px-1 rounded-lg border flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+                          act.active
+                            ? 'tab-theme-active'
+                            : 'btn-theme-surface opacity-70 hover:opacity-100'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2.5">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <AvatarWithFrame
-                              name={p.name}
-                              avatarUrl={p.avatarUrl}
-                              frameId={p.equipped.frame}
-                              tokenId={p.equipped.token}
-                              color={p.color}
-                              size="sm"
-                            />
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-white truncate flex items-center gap-1.5">
-                                {!p.isBot && connectedUserIds && (
-                                  <span
-                                    className={`w-2 h-2 rounded-full shrink-0 ${
-                                      connectedUserIds.includes(p.id)
-                                        ? 'bg-emerald-400'
-                                        : 'bg-amber-400'
-                                    }`}
-                                    title={
-                                      connectedUserIds.includes(p.id)
-                                        ? 'В сети'
-                                        : 'Временно отошёл (может вернуться)'
-                                    }
-                                  />
-                                )}
-                                <span className="truncate">
-                                  {p.name}
-                                  {p.id === localPlayerId && ' (Вы)'}
-                                </span>
-                              </div>
-                              <div className="text-[11px] text-slate-400 truncate">
-                                {p.bankrupt
-                                  ? 'Банкрот'
-                                  : `${tiles[p.position].shortName} · Активов: ${ownedTiles.length}${
-                                      !p.isBot &&
-                                      connectedUserIds &&
-                                      !connectedUserIds.includes(p.id)
-                                        ? ' · Отошёл'
-                                        : ''
-                                    }`}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            <div className="font-mono-num text-sm font-bold text-amber-300">
-                              {p.money.toLocaleString('ru-RU')} {cur}
-                            </div>
-                            <div className="font-mono-num text-[10px] text-slate-500">
-                              Кап: {calculateNetWorth(gameState, p.id).toLocaleString('ru-RU')}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Clickable Mini City Deed Chips -> Open full City Deed Card */}
-                        {ownedTiles.length > 0 && (
-                          <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-800/70">
-                            {ownedTiles.map(({ tile, own }) => {
-                              const dotColor = tile.group
-                                ? DISTRICT_COLORS[tile.group].hex
-                                : tile.kind === 'station'
-                                ? '#38BDF8'
-                                : '#A3E635';
-                              return (
-                                <button
-                                  key={tile.id}
-                                  type="button"
-                                  onClick={() => setSelectedTileId(tile.id)}
-                                  title={`Открыть карту города «${tile.name}»`}
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 hover:border-cyan-400/60 text-[10px] text-slate-200 transition-colors ${
-                                    own.mortgaged ? 'opacity-55 line-through' : ''
-                                  }`}
-                                >
-                                  <span
-                                    className="w-2 h-2 rounded-full shrink-0"
-                                    style={{ backgroundColor: dotColor }}
-                                  />
-                                  <span className="font-medium">{tile.shortName}</span>
-                                  {own.houses > 0 && (
-                                    <span className="font-mono-num text-[9px] font-bold text-emerald-300">
-                                      {own.houses === 5 ? 'H★' : `${own.houses}д`}
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
+                        <Icon className="w-3.5 h-3.5" />
+                        <span className="truncate">{act.label}</span>
+                      </button>
                     );
                   })}
                 </div>
               </div>
-            ) : dockTab === 'assets' ? (
-              /* Acquired City Deeds Portfolio Tab */
-              <div className="p-3.5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex rounded-lg bg-[#070B14] border border-slate-800 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setAssetsFilter('mine')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                        assetsFilter === 'mine'
-                          ? 'tab-theme-active'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      Мои ({myOwnedEntries.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAssetsFilter('all')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                        assetsFilter === 'all'
-                          ? 'tab-theme-active'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      Все купленные ({allOwnedEntries.length})
-                    </button>
-                  </div>
-                  <span className="text-[10px] text-slate-400">
-                    Клик — полная карта
-                  </span>
-                </div>
 
-                {visibleOwnedEntries.length === 0 ? (
-                  <div className="py-8 px-4 text-center rounded-xl bg-[#070B14] border border-slate-800/80 space-y-1.5">
-                    <Briefcase className="w-6 h-6 text-slate-500 mx-auto" />
-                    <div className="text-xs font-semibold text-slate-300">
-                      {assetsFilter === 'mine'
-                        ? 'У вас пока нет приобретённых городов'
-                        : 'Пока никто не купил ни одного города'}
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Покупайте города на доске — здесь появятся все карточки собственности с ценой, улучшениями и таблицей ренты.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="max-h-[380px] overflow-y-auto space-y-2 pr-1">
-                    {visibleOwnedEntries.map(({ tile, own, owner }) => {
-                      const stripeHex = tile.group
-                        ? DISTRICT_COLORS[tile.group].hex
-                        : tile.kind === 'station'
-                        ? '#38BDF8'
-                        : '#A3E635';
-                      const rentNow = calculateRent(gameState, tile.id, 7);
-                      const isMono = hasFullMonopoly(gameState, own.ownerId, tile);
-                      const groupTotal = tile.group
-                        ? tiles.filter((t) => t.group === tile.group).length
-                        : 0;
-                      const groupOwned = tile.group
-                        ? tiles.filter(
-                            (t) =>
-                              t.group === tile.group &&
-                              gameState.ownership[t.id]?.ownerId === own.ownerId
-                          ).length
-                        : 0;
-
-                      return (
-                        <button
-                          key={tile.id}
-                          type="button"
-                          onClick={() => setSelectedTileId(tile.id)}
-                          className={`w-full text-left rounded-xl bg-[#080C17] hover:bg-[#10192D] border border-slate-800 hover:border-cyan-400/60 overflow-hidden transition-colors ${
-                            own.mortgaged ? 'opacity-65' : ''
-                          }`}
-                        >
-                          <div
-                            className="h-1.5 w-full"
-                            style={{ backgroundColor: stripeHex }}
-                          />
-                          <div className="p-2.5 flex items-center gap-2.5">
-                            {tile.photo && (
-                              <CityPhotoTile
-                                photo={tile.photo}
-                                className="w-12 h-12 rounded-lg shrink-0 border border-slate-700/70"
-                              />
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-bold text-white truncate">
-                                  {tile.name}
-                                </span>
-                                <span className="font-mono-num text-xs font-bold text-cyan-300 shrink-0">
-                                  Рента {rentNow} {cur}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
-                                <span className="truncate">
-                                  Цена:{' '}
-                                  <strong className="font-mono-num text-amber-300">
-                                    {tile.price} {cur}
-                                  </strong>
-                                  {tile.houseCost ? ` · Дом: ${tile.houseCost}` : ''}
-                                </span>
-                                <span className="shrink-0 font-semibold">
-                                  {own.mortgaged ? (
-                                    <span className="text-rose-400">В залоге</span>
-                                  ) : own.houses === 5 ? (
-                                    <span className="text-rose-300">Отель ★</span>
-                                  ) : own.houses > 0 ? (
-                                    <span className="text-emerald-300">{own.houses} дом(а)</span>
-                                  ) : isMono ? (
-                                    <span className="text-amber-300">Монополия ×2</span>
-                                  ) : groupTotal > 0 ? (
-                                    <span className="text-slate-400">
-                                      Квартал {groupOwned}/{groupTotal}
-                                    </span>
-                                  ) : (
-                                    <span className="text-slate-400">Актив</span>
-                                  )}
-                                </span>
-                              </div>
-                              {assetsFilter === 'all' && owner && (
-                                <div className="text-[10px] mt-0.5 truncate" style={{ color: owner.color }}>
-                                  Владелец: {owner.name}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ) : (
-              /* Live Emoji & Message Chat */
-              <div className="p-3.5 space-y-3">
-                <div className="h-44 overflow-y-auto space-y-2 pr-1">
-                  {chatMessages.length === 0 ? (
-                    <div className="h-full flex items-center justify-center text-xs text-slate-500 text-center">
-                      Отправьте сообщение или неоновый стикер из вашей коллекции
-                    </div>
-                  ) : (
-                    chatMessages.map((msg) => (
-                      <div key={msg.id} className="text-xs flex items-start gap-2">
-                        <span className="font-semibold text-cyan-300 shrink-0">
-                          {msg.senderName}:
-                        </span>
-                        <div className="text-slate-200 flex items-center gap-2 flex-wrap">
-                          {msg.text && <span>{msg.text}</span>}
-                          {msg.emojiId && (
-                            <ChatEmojiSticker emojiId={msg.emojiId} size={36} />
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                {/* Unlocked Exclusive Chat Stickers */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {unlockedEmojis.map((em) => (
-                    <button
-                      key={em.id}
-                      type="button"
-                      onClick={() => onSendChat(undefined, em.id)}
-                      aria-label={`Отправить стикер ${em.name}`}
-                      className="p-1 rounded-xl bg-[#070B14] border border-slate-800 hover:border-cyan-400 shrink-0 transition-transform active:scale-95"
-                    >
-                      <ChatEmojiSticker emojiId={em.id} size={34} />
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => onOpenHub('shop')}
-                    aria-label="Купить ещё стикеры в магазине"
-                    className="h-10 px-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-400 text-[11px] text-amber-300 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5" />
-                    Ещё
-                  </button>
-                </div>
-
-                <form onSubmit={handleChatSubmit} className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Написать в чат..."
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    maxLength={140}
-                    className="flex-1 h-10 px-3 rounded-xl bg-[#070B14] border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-400"
-                  />
-                  <button
-                    type="submit"
-                    aria-label="Отправить сообщение в чат"
-                    className="w-10 h-10 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 flex items-center justify-center shrink-0"
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
-                </form>
-              </div>
-            )}
+              {renderDockTabsContent(false)}
+            </aside>
           </div>
-        </aside>
-      </div>
 
-      {/* Official City Title Deed Card Modal (Стоимость, Улучшения, Рента, Залог) */}
+          {/* MOBILE PORTRAIT BOTTOM UNIFIED ACTION DOCK (Modeled directly on Reference Photo 1!) */}
+          <div
+            className="lg:hidden fixed bottom-0 left-0 right-0 z-30 px-2 py-1.5"
+            style={{
+              backgroundColor: `${uiTheme.surfaceHex}F5`,
+              borderTop: '1px solid var(--t-border)',
+            }}
+            data-testid="portrait-bottom-dock"
+          >
+            <div className="grid grid-cols-6 gap-1 max-w-lg mx-auto">
+              {dockActions.map((act) => {
+                const Icon = act.icon;
+                return (
+                  <button
+                    key={act.id}
+                    type="button"
+                    onClick={act.onClick}
+                    className={`py-1.5 px-1 min-h-[48px] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
+                      act.active
+                        ? 'tab-theme-active'
+                        : 'bg-[#080C17]/80 border-white/10 text-slate-300 opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="text-[9px] font-bold leading-none truncate w-full text-center">
+                      {act.label}
+                    </span>
+                  </button>
+                );
+              })}
+
+              {/* Rightmost Bright Accent Menu / Chronicle Drawer Button (exact Photo 1 anchor!) */}
+              <button
+                type="button"
+                onClick={() => openDrawerToTab(dockTab)}
+                aria-label="Открыть хронику, игроков и чат"
+                className="py-1.5 px-1 min-h-[48px] rounded-xl btn-theme-primary flex flex-col items-center justify-center gap-0.5 shadow-md active:scale-95"
+              >
+                <List className="w-4 h-4 shrink-0" />
+                <span className="text-[9px] font-bold leading-none">Меню</span>
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* =====================================================================
+          IN-ARENA OVERLAYS & POPUPS (ALL RENDER INSIDE ROTATED LANDSCAPE STAGE!)
+          Zero sideways popups in landscape mode!
+          ===================================================================== */}
+
+      {/* 1. Upright Dice Roll & Chance/Treasury Card Result Toast */}
+      {rollToast && !activeCombo && (
+        <div
+          className={`${
+            landscapeRotated ? 'absolute top-10' : 'fixed top-16'
+          } inset-x-0 z-40 flex justify-center pointer-events-none px-3`}
+          data-testid="dice-roll-popup"
+          role="status"
+          aria-live="polite"
+        >
+          <button
+            type="button"
+            onClick={() => setRollToast(null)}
+            className="pointer-events-auto max-w-sm w-full theme-surface border border-[var(--t-accent)]/70 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-3 text-left transition-transform active:scale-95"
+            style={{ backgroundColor: `${uiTheme.surfaceHex}F5` }}
+          >
+            <div className="flex items-center gap-1 shrink-0">
+              <NeonDiceFace
+                value={rollToast.dice[0]}
+                diceSkinId={rollToast.diceSkinId}
+                size={34}
+              />
+              <NeonDiceFace
+                value={rollToast.dice[1]}
+                diceSkinId={rollToast.diceSkinId}
+                size={34}
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-bold text-white flex items-center gap-1.5 flex-wrap">
+                <span className="truncate">{rollToast.playerName}</span>
+                <span className="font-mono-num theme-accent-text">
+                  · Выпало {rollToast.dice[0] + rollToast.dice[1]}
+                </span>
+              </div>
+              {rollToast.card ? (
+                <div className="text-[11px] text-cyan-200 mt-0.5 leading-snug">
+                  <span className="inline-flex items-center gap-1 font-bold text-amber-300">
+                    <Sparkles className="w-3 h-3" />
+                    {rollToast.card.deck === 'chance' ? 'Шанс' : 'Казна'}: {rollToast.card.title}
+                  </span>{' '}
+                  — {rollToast.card.description}
+                </div>
+              ) : (
+                <div className="text-[11px] theme-muted truncate mt-0.5">
+                  Клетка: {rollToast.tileName}
+                </div>
+              )}
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* 2. Rare Dice Combo FX Overlay (rotated cleanly inside stage!) */}
+      <RareComboOverlay
+        combo={activeCombo}
+        onDismiss={onDismissCombo}
+        contained={landscapeRotated}
+      />
+
+      {/* 3. Chronicle / Players / Assets / Chat Slide-Over Drawer (mobile portrait & landscape) */}
+      {drawerOpen && (
+        <div
+          className={`${
+            landscapeRotated ? 'absolute' : 'fixed'
+          } inset-0 z-40 bg-black/70 flex items-end sm:items-center justify-center sm:p-4`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Хроника, игроки и чат партии"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDrawerOpen(false);
+          }}
+        >
+          <div className="w-full max-w-md max-h-[88%] theme-surface rounded-t-3xl sm:rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+            <div
+              className="flex items-center justify-between px-4 py-2.5 shrink-0"
+              style={{ borderBottom: '1px solid var(--t-border)' }}
+            >
+              <span className="font-display text-sm font-bold flex items-center gap-1.5">
+                <Flag className="w-4 h-4 theme-accent-text" />
+                Панель партии · {edition.shortName}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Закрыть панель партии"
+                className="w-8 h-8 btn-theme-surface flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">{renderDockTabsContent(true)}</div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Property Quick-Action Modal (Build / Mortgage / Redeem / Cities) */}
+      <PropertyQuickActionModal
+        mode={quickActionModal}
+        gameState={gameState}
+        localPlayerId={localPlayerId}
+        isMyTurn={isMyTurn}
+        contained={landscapeRotated}
+        onBuildHouse={onBuildHouse}
+        onToggleMortgage={onToggleMortgage}
+        onInspectTile={(tileId) => setSelectedTileId(tileId)}
+        onClose={() => setQuickActionModal(null)}
+      />
+
+      {/* 5. Official City Title Deed Card Modal (Стоимость, Улучшения, Рента, Залог) */}
       {inspectedTile && (
         <div
           className={`${
@@ -1193,8 +1693,7 @@ export function GameArena({
             if (e.target === e.currentTarget) setSelectedTileId(null);
           }}
         >
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#0D1322] border border-slate-700 shadow-2xl">
-            {/* Top District Color Ribbon */}
+          <div className="w-full max-w-md max-h-[88%] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#0D1322] border border-slate-700 shadow-2xl">
             <div
               className="h-2 w-full"
               style={{
@@ -1209,7 +1708,7 @@ export function GameArena({
             />
 
             {inspectedTile.photo && (
-              <CityPhotoTile photo={inspectedTile.photo} className="w-full h-36">
+              <CityPhotoTile photo={inspectedTile.photo} className="w-full h-32">
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0D1322] via-[#0D1322]/30 to-black/35" />
                 <button
                   type="button"
@@ -1223,7 +1722,7 @@ export function GameArena({
                   Карточка собственности
                 </div>
                 {inspectedTile.photo.landmark && (
-                  <div className="absolute bottom-2.5 left-4 text-[11px] font-medium text-slate-200 drop-shadow">
+                  <div className="absolute bottom-2 left-4 text-[11px] font-medium text-slate-200 drop-shadow">
                     {inspectedTile.country ? `${inspectedTile.country} · ` : ''}
                     {inspectedTile.photo.landmark}
                   </div>
@@ -1231,7 +1730,7 @@ export function GameArena({
               </CityPhotoTile>
             )}
 
-            <div className="p-5 space-y-4">
+            <div className="p-4 space-y-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   {inspectedTile.group ? (
@@ -1252,7 +1751,7 @@ export function GameArena({
                         : 'Особая клетка'}
                     </div>
                   )}
-                  <h3 className="font-display text-xl font-bold text-white">
+                  <h3 className="font-display text-lg font-bold text-white">
                     {inspectedTile.name}
                   </h3>
                 </div>
@@ -1269,8 +1768,7 @@ export function GameArena({
               </div>
 
               {inspectedTile.price > 0 ? (
-                <div className="space-y-3.5 text-xs">
-                  {/* Owner Banner with Telegram Avatar */}
+                <div className="space-y-3 text-xs">
                   <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#070B14] border border-slate-800">
                     {inspectedOwner ? (
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1292,7 +1790,7 @@ export function GameArena({
                       </div>
                     ) : (
                       <div className="text-xs text-slate-300">
-                        Владелец: <strong className="text-emerald-300">Свободно для покупки</strong>
+                        Владелец: <strong className="text-emerald-300">Свободно</strong>
                       </div>
                     )}
 
@@ -1308,7 +1806,7 @@ export function GameArena({
                       ) : inspectedOwn && inspectedOwn.houses > 0 ? (
                         <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold text-[11px]">
                           <Home className="w-3 h-3" />
-                          {inspectedOwn.houses} дом(а)
+                          {inspectedOwn.houses}д
                         </span>
                       ) : inspectedIsMonopoly ? (
                         <span className="px-2 py-1 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-200 font-bold text-[11px]">
@@ -1318,18 +1816,15 @@ export function GameArena({
                     </div>
                   </div>
 
-                  {/* 3-Column Financial Summary: Cost, Active Rent, Mortgage */}
                   <div className="grid grid-cols-3 gap-2">
-                    <div className="p-2.5 rounded-xl bg-[#070B14] border border-slate-800 text-center">
+                    <div className="p-2 rounded-xl bg-[#070B14] border border-slate-800 text-center">
                       <div className="text-[10px] text-slate-400">Стоимость</div>
                       <div className="font-mono-num text-sm font-bold text-amber-300 mt-0.5">
                         {inspectedTile.price} {cur}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-[#070B14] border border-slate-800 text-center">
-                      <div className="text-[10px] text-slate-400">
-                        {inspectedOwn ? 'Текущая рента' : 'Базовая рента'}
-                      </div>
+                    <div className="p-2 rounded-xl bg-[#070B14] border border-slate-800 text-center">
+                      <div className="text-[10px] text-slate-400">Рента</div>
                       <div className="font-mono-num text-sm font-bold text-cyan-300 mt-0.5">
                         {inspectedOwn
                           ? `${calculateRent(gameState, inspectedTile.id, 7)} ${cur}`
@@ -1340,53 +1835,30 @@ export function GameArena({
                           : `${Math.round((inspectedTile.rents?.[0] ?? 0) * gameState.rentMultiplier)} ${cur}`}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-[#070B14] border border-slate-800 text-center">
-                      <div className="text-[10px] text-slate-400">Залог / Выкуп</div>
+                    <div className="p-2 rounded-xl bg-[#070B14] border border-slate-800 text-center">
+                      <div className="text-[10px] text-slate-400">Залог/Выкуп</div>
                       <div className="font-mono-num text-xs font-bold text-slate-200 mt-1">
                         {Math.floor(inspectedTile.price * 0.5)} / {Math.floor(inspectedTile.price * 0.55)}
                       </div>
                     </div>
                   </div>
 
-                  {/* Full Rent & Upgrades Schedule for Properties */}
                   {inspectedTile.rents && inspectedTile.kind === 'property' && (
-                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-3 space-y-1.5">
+                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-2.5 space-y-1">
                       <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 pb-1 border-b border-slate-800/80">
-                        <span>Шкала ренты и улучшений</span>
+                        <span>Шкала ренты</span>
                         <span className="font-mono-num text-amber-300">
-                          Улучшение: {inspectedTile.houseCost} {cur}
+                          Дом: {inspectedTile.houseCost} {cur}
                         </span>
                       </div>
-
-                      {/* Base Rent row */}
-                      <div
-                        className={`flex justify-between items-center px-2 py-1 rounded-md font-mono-num ${
-                          inspectedOwn && !inspectedOwn.mortgaged && inspectedOwn.houses === 0 && !inspectedIsMonopoly
-                            ? 'bg-cyan-400/15 text-cyan-200 font-bold'
-                            : 'text-slate-300'
-                        }`}
-                      >
-                        <span>Базовая рента (без домов)</span>
-                        <span>
-                          {Math.round(inspectedTile.rents[0] * gameState.rentMultiplier)} {cur}
-                        </span>
+                      <div className="flex justify-between items-center px-2 py-0.5 rounded font-mono-num text-slate-300">
+                        <span>Базовая рента</span>
+                        <span>{Math.round(inspectedTile.rents[0] * gameState.rentMultiplier)} {cur}</span>
                       </div>
-
-                      {/* Full Monopoly 2x Rent row */}
-                      <div
-                        className={`flex justify-between items-center px-2 py-1 rounded-md font-mono-num ${
-                          inspectedOwn && !inspectedOwn.mortgaged && inspectedOwn.houses === 0 && inspectedIsMonopoly
-                            ? 'bg-amber-400/15 text-amber-200 font-bold'
-                            : 'text-slate-300'
-                        }`}
-                      >
-                        <span>Полный квартал (Монополия ×2)</span>
-                        <span>
-                          {Math.round(inspectedTile.rents[0] * 2 * gameState.rentMultiplier)} {cur}
-                        </span>
+                      <div className="flex justify-between items-center px-2 py-0.5 rounded font-mono-num text-amber-200">
+                        <span>Монополия (×2)</span>
+                        <span>{Math.round(inspectedTile.rents[0] * 2 * gameState.rentMultiplier)} {cur}</span>
                       </div>
-
-                      {/* 1..4 Houses & Hotel rows */}
                       {inspectedTile.rents.slice(1).map((r, idx) => {
                         const lvl = idx + 1;
                         const activeLvl =
@@ -1394,89 +1866,50 @@ export function GameArena({
                         return (
                           <div
                             key={lvl}
-                            className={`flex justify-between items-center px-2 py-1 rounded-md font-mono-num ${
-                              activeLvl
-                                ? 'bg-cyan-400/15 text-cyan-200 font-bold'
-                                : 'text-slate-300'
+                            className={`flex justify-between items-center px-2 py-0.5 rounded font-mono-num ${
+                              activeLvl ? 'bg-cyan-400/15 text-cyan-200 font-bold' : 'text-slate-300'
                             }`}
                           >
-                            <span>
-                              {lvl === 5
-                                ? 'Отель (5-й уровень)'
-                                : `${lvl} ${lvl === 1 ? 'дом' : 'дома'}`}
-                            </span>
-                            <span>
-                              {Math.round(r * gameState.rentMultiplier)} {cur}
-                            </span>
+                            <span>{lvl === 5 ? 'Отель' : `${lvl} ${lvl === 1 ? 'дом' : 'дома'}`}</span>
+                            <span>{Math.round(r * gameState.rentMultiplier)} {cur}</span>
                           </div>
                         );
                       })}
                     </div>
                   )}
 
-                  {/* Full Rent Schedule for Stations */}
                   {inspectedTile.kind === 'station' && (
-                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-3 space-y-1">
-                      <div className="text-[11px] font-semibold text-slate-300 pb-1 border-b border-slate-800/80">
-                        Шкала ренты транспортных узлов
-                      </div>
-                      {[1, 2, 3, 4].map((count) => {
-                        const rentVal = Math.round(
-                          250 * Math.pow(2, count - 1) * gameState.rentMultiplier
-                        );
-                        const isActiveTier = inspectedOwnerStationCount === count;
-                        return (
-                          <div
-                            key={count}
-                            className={`flex justify-between items-center px-2 py-1 rounded-md font-mono-num ${
-                              isActiveTier
-                                ? 'bg-cyan-400/15 text-cyan-200 font-bold'
-                                : 'text-slate-300'
-                            }`}
-                          >
-                            <span>
-                              Если у владельца {count} {count === 1 ? 'станция' : 'станции'}
-                            </span>
-                            <span>
-                              {rentVal} {cur}
-                            </span>
-                          </div>
-                        );
-                      })}
+                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-2.5 space-y-1">
+                      {[1, 2, 3, 4].map((count) => (
+                        <div
+                          key={count}
+                          className={`flex justify-between px-2 py-0.5 rounded font-mono-num ${
+                            inspectedOwnerStationCount === count
+                              ? 'bg-cyan-400/15 text-cyan-200 font-bold'
+                              : 'text-slate-300'
+                          }`}
+                        >
+                          <span>{count} {count === 1 ? 'станция' : 'станции'}</span>
+                          <span>{Math.round(250 * Math.pow(2, count - 1) * gameState.rentMultiplier)} {cur}</span>
+                        </div>
+                      ))}
                     </div>
                   )}
 
-                  {/* Full Rent Schedule for Utilities */}
                   {inspectedTile.kind === 'utility' && (
-                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-3 space-y-1">
-                      <div className="text-[11px] font-semibold text-slate-300 pb-1 border-b border-slate-800/80">
-                        Тариф коммунальной инфраструктуры
+                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-2.5 space-y-1">
+                      <div className={`flex justify-between px-2 py-0.5 rounded font-mono-num ${inspectedOwnerUtilityCount === 1 ? 'bg-cyan-400/15 text-cyan-200 font-bold' : 'text-slate-300'}`}>
+                        <span>1 компания</span>
+                        <span>Сумма кубиков × 40</span>
                       </div>
-                      <div
-                        className={`flex justify-between px-2 py-1 rounded-md font-mono-num ${
-                          inspectedOwnerUtilityCount === 1
-                            ? 'bg-cyan-400/15 text-cyan-200 font-bold'
-                            : 'text-slate-300'
-                        }`}
-                      >
-                        <span>1 предприятие у владельца</span>
-                        <span>Кубики × {Math.round(40 * gameState.rentMultiplier)}</span>
-                      </div>
-                      <div
-                        className={`flex justify-between px-2 py-1 rounded-md font-mono-num ${
-                          inspectedOwnerUtilityCount >= 2
-                            ? 'bg-cyan-400/15 text-cyan-200 font-bold'
-                            : 'text-slate-300'
-                        }`}
-                      >
-                        <span>Оба предприятия у владельца</span>
-                        <span>Кубики × {Math.round(100 * gameState.rentMultiplier)}</span>
+                      <div className={`flex justify-between px-2 py-0.5 rounded font-mono-num ${inspectedOwnerUtilityCount >= 2 ? 'bg-cyan-400/15 text-cyan-200 font-bold' : 'text-slate-300'}`}>
+                        <span>Обе компании</span>
+                        <span>Сумма кубиков × 100</span>
                       </div>
                     </div>
                   )}
 
-                  {/* Owner Action Controls: Build House/Hotel + Mortgage/Redeem */}
-                  {inspectedOwn?.ownerId === localPlayerId && (
+                  {inspectedOwn && inspectedOwn.ownerId === localPlayerId && (
                     <div className="space-y-2 pt-1">
                       <div className="flex gap-2">
                         {inspectedTile.kind === 'property' && inspectedTile.houseCost && (
@@ -1484,25 +1917,22 @@ export function GameArena({
                             type="button"
                             disabled={!canBuildOnInspected}
                             onClick={() => onBuildHouse(inspectedTile.id)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 min-h-[44px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold"
+                            className="flex-1 btn-theme-primary py-2.5 min-h-[42px] text-xs font-bold disabled:opacity-40"
                           >
-                            <Building2 className="w-4 h-4 shrink-0" />
-                            <span>
-                              {inspectedOwn.houses === 4
-                                ? `Отель (${inspectedTile.houseCost})`
-                                : `Улучшить (${inspectedTile.houseCost})`}
-                            </span>
+                            {inspectedOwn.houses === 4
+                              ? `Отель (-${inspectedTile.houseCost} ${cur})`
+                              : `Построить дом (-${inspectedTile.houseCost} ${cur})`}
                           </button>
                         )}
                         <button
                           type="button"
                           disabled={!canToggleMortgageOnInspected}
                           onClick={() => onToggleMortgage(inspectedTile.id)}
-                          className="flex-1 py-2.5 px-3 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 font-semibold"
+                          className="flex-1 btn-theme-surface py-2.5 min-h-[42px] text-xs font-semibold disabled:opacity-40"
                         >
                           {inspectedOwn.mortgaged
-                            ? `Выкупить (-${Math.floor(inspectedTile.price * 0.55)})`
-                            : `Заложить (+${Math.floor(inspectedTile.price * 0.5)})`}
+                            ? `Выкупить (-${Math.floor(inspectedTile.price * 0.55)} ${cur})`
+                            : `Заложить (+${Math.floor(inspectedTile.price * 0.5)} ${cur})`}
                         </button>
                       </div>
                       {buildDisabledReason && (
@@ -1514,27 +1944,48 @@ export function GameArena({
                   )}
                 </div>
               ) : (
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <div className="text-xs text-slate-300 leading-relaxed">
                   {inspectedTile.kind === 'corner_go' &&
-                    `Проходя Старт, вы получаете +${gameState.goSalary} ${cur}. Точная остановка даёт ещё +500 ${cur}.`}
+                    `При прохождении клетки «Старт» игрок получает +${gameState.goSalary} ${cur}.`}
                   {inspectedTile.kind === 'corner_parking' &&
-                    `Все штрафы и налоги копятся здесь. Текущий фонд: ${gameState.parkingPool} ${cur}.`}
+                    `Бонус-Зона накапливает штрафы и налоги. Сейчас в банке: ${gameState.parkingPool} ${cur}.`}
                   {inspectedTile.kind === 'corner_jail' &&
-                    `Тюрьма. Выйдите по дублю, оплатите залог ${JAIL_BAIL} ${cur} или используйте пропуск.`}
+                    `Выход из Тюрьмы: выбросить дубль, оплатить залог ${JAIL_BAIL} ${cur} или использовать карту пропуска.`}
                   {inspectedTile.kind === 'corner_goto_jail' &&
-                    'Мгновенная отправка в Тюрьму без бонуса старта.'}
+                    'Отправляет фишку игрока прямиком в Тюрьму без выплаты зарплаты круга.'}
                   {inspectedTile.kind === 'chance' &&
-                    'Вытяните неожиданную карту «Шанс» с бонусами, перелётом или испытанием.'}
+                    'Перемешанная колода «Шанс» (14 карт) — случайный бонус, штраф или перемещение.'}
                   {inspectedTile.kind === 'treasury' &&
-                    'Казна Общего Бота: дивиденды, бонусы или налоги экосистемы.'}
+                    'Перемешанная колода «Общественная казна» (14 карт) — финансовые события и награды.'}
                   {inspectedTile.kind === 'tax' &&
-                    `Налог: ${inspectedTile.taxAmount} ${cur} отправляются в фонд Бонус-Зоны.`}
-                </p>
+                    `Обязательный налог: -${inspectedTile.taxAmount} ${cur} в фонд Бонус-Зоны.`}
+                </div>
               )}
             </div>
           </div>
         </div>
       )}
+
+      {/* 6. Pause & GameOver Modals rendered INSIDE GameArena so they rotate upright in Landscape! */}
+      <PauseModal
+        open={shellState === 'paused'}
+        canFinishEarly={canFinishEarly}
+        canRestart={canRestart}
+        contained={landscapeRotated}
+        onResume={onResumePause}
+        onFinishEarly={onFinishEarly}
+        onRestart={onRestartMatch}
+        onExitToTitle={onExitToTitle}
+      />
+
+      <GameOverModal
+        open={shellState === 'gameover'}
+        gameState={gameState}
+        localPlayerId={localPlayerId}
+        contained={landscapeRotated}
+        onPlayAgain={onRestartMatch}
+        onExitToTitle={onExitToTitle}
+      />
     </div>
   );
 }
