@@ -23,6 +23,7 @@ import {
 } from '../game/threeBoardBuilder';
 import { build3DDie, getDieQuaternionForValue } from '../game/threeDiceBuilder';
 import type { Board3DTheme, MonopolyGameState } from '../game/types';
+import { soundFX } from '../utils/sound';
 
 interface MonopolyBoard3DProps {
   gameState: MonopolyGameState;
@@ -150,6 +151,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         currentTile: number;
         fromPos: THREE.Vector3;
         toPos: THREE.Vector3;
+        hopQueue: THREE.Vector3[];
+        hopStepIdx: number;
         hopProgress: number;
       }
     >;
@@ -372,6 +375,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           currentTile: number;
           fromPos: THREE.Vector3;
           toPos: THREE.Vector3;
+          hopQueue: THREE.Vector3[];
+          hopStepIdx: number;
           hopProgress: number;
         }
       >(),
@@ -406,16 +411,30 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
       let needsMoreFrames = false;
 
-      // 1. Smooth token parabolic hops
+      // 1. Step-by-step tile-by-tile parabolic token hops
       for (const entry of ctxObj.tokenObjects.values()) {
         if (entry.hopProgress < 1) {
-          entry.hopProgress = Math.min(1, entry.hopProgress + (isSoftwareGl ? 0.5 : dt * 2.4));
+          const isShortStep = entry.hopQueue.length > 0 || entry.fromPos.distanceTo(entry.toPos) < 2.2;
+          const speed = isShortStep ? 7.2 : 2.6;
+          entry.hopProgress = Math.min(1, entry.hopProgress + (isSoftwareGl ? 0.65 : dt * speed));
           const t = entry.hopProgress;
           const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
           entry.group.position.lerpVectors(entry.fromPos, entry.toPos, ease);
-          const arc = Math.sin(t * Math.PI) * 1.15;
+          const arcHeight = isShortStep ? 0.62 : 1.15;
+          const arc = Math.sin(t * Math.PI) * arcHeight;
           entry.group.position.y = BOARD_TOP_Y + arc;
-          if (entry.hopProgress < 1) needsMoreFrames = true;
+
+          if (entry.hopProgress >= 1 && entry.hopQueue.length > 0) {
+            const nextPos = entry.hopQueue.shift()!;
+            entry.fromPos.copy(entry.toPos);
+            entry.toPos.copy(nextPos);
+            entry.hopProgress = 0;
+            entry.hopStepIdx += 1;
+            soundFX.tokenHop(entry.hopStepIdx);
+            needsMoreFrames = true;
+          } else if (entry.hopProgress < 1) {
+            needsMoreFrames = true;
+          }
         }
       }
 
@@ -831,15 +850,37 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           currentTile: p.position,
           fromPos: targetPos.clone(),
           toPos: targetPos.clone(),
+          hopQueue: [],
+          hopStepIdx: 0,
           hopProgress: 1,
         };
         ctx.tokenObjects.set(p.id, entry);
       } else if (entry.currentTile !== p.position) {
-        entry.fromPos.copy(entry.group.position);
-        entry.toPos.copy(targetPos);
+        const prevTile = entry.currentTile;
+        const forwardSteps = (p.position - prevTile + tiles.length) % tiles.length;
+        const isDirectTeleport = (p.inJail && p.position === 10) || forwardSteps === 0 || forwardSteps > 15;
         entry.currentTile = p.position;
-        entry.hopProgress = 0;
-      } else if (entry.toPos.distanceTo(targetPos) > 0.05) {
+        entry.hopStepIdx = 0;
+        if (isDirectTeleport || ctx.isSoftwareGl) {
+          entry.fromPos.copy(entry.group.position);
+          entry.toPos.copy(targetPos);
+          entry.hopQueue = [];
+          entry.hopProgress = 0;
+        } else {
+          const waypoints: THREE.Vector3[] = [];
+          for (let s = 1; s < forwardSteps; s++) {
+            const midTile = tiles[(prevTile + s) % tiles.length];
+            const midCenter = getTileWorldCenter(midTile);
+            waypoints.push(new THREE.Vector3(midCenter.x, BOARD_TOP_Y, midCenter.z));
+          }
+          waypoints.push(targetPos.clone());
+          entry.fromPos.copy(entry.group.position);
+          entry.toPos.copy(waypoints.shift()!);
+          entry.hopQueue = waypoints;
+          entry.hopProgress = 0;
+          soundFX.tokenHop(0);
+        }
+      } else if (entry.hopQueue.length === 0 && entry.toPos.distanceTo(targetPos) > 0.05) {
         entry.fromPos.copy(entry.group.position);
         entry.toPos.copy(targetPos);
         entry.hopProgress = 0.4;

@@ -5,11 +5,16 @@ import {
   Coins,
   Home,
   Landmark,
+  MinusCircle,
   RotateCcw,
   X,
 } from 'lucide-react';
 import { DISTRICT_COLORS, getBoardTiles } from '../game/catalog';
-import { calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
+import {
+  calculateRent,
+  getPlayerActionHints,
+  hasFullMonopoly,
+} from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TileOwnership } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
 
@@ -27,6 +32,7 @@ export function PropertyQuickActionModal({
   isMyTurn,
   contained = false,
   onBuildHouse,
+  onSellHouse,
   onToggleMortgage,
   onInspectTile,
   onClose,
@@ -37,6 +43,7 @@ export function PropertyQuickActionModal({
   isMyTurn: boolean;
   contained?: boolean;
   onBuildHouse: (tileId: number) => void;
+  onSellHouse?: (tileId: number) => void;
   onToggleMortgage: (tileId: number) => void;
   onInspectTile: (tileId: number) => void;
   onClose: () => void;
@@ -47,6 +54,10 @@ export function PropertyQuickActionModal({
   const cur = gameState.currencySymbol || 'M';
   const localPlayer = gameState.players.find((p) => p.id === localPlayerId);
   const myMoney = localPlayer?.money ?? 0;
+  const isDebtRecovery =
+    gameState.phase === 'awaiting_debt' && gameState.debtorId === localPlayerId;
+  const canManageAssets = isMyTurn || isDebtRecovery;
+  const hints = getPlayerActionHints(gameState, localPlayerId);
 
   const myEntries: OwnedTileEntry[] = Object.entries(gameState.ownership)
     .filter(([, own]) => own.ownerId === localPlayerId)
@@ -69,8 +80,8 @@ export function PropertyQuickActionModal({
 
   const meta = {
     build: {
-      title: 'Строить дома и отели',
-      subtitle: 'Улучшайте города собранного цветового квартала',
+      title: 'Дома и отели',
+      subtitle: 'Стройте дома в собранном квартале или продавайте их за 50%',
       icon: Home,
       emptyText: 'Сначала купите города одного цветового квартала, чтобы строить дома.',
     },
@@ -88,7 +99,7 @@ export function PropertyQuickActionModal({
     },
     sell: {
       title: 'Ваши города и активы',
-      subtitle: 'Нажмите на любой город для полной карточки ренты и улучшений',
+      subtitle: 'Продажа домов (+50%), залог и прогресс монополий',
       icon: Briefcase,
       emptyText: 'Вы ещё не приобрели ни одного города в этой партии.',
     },
@@ -130,6 +141,15 @@ export function PropertyQuickActionModal({
           </button>
         </div>
 
+        {isDebtRecovery && (
+          <div className="px-4 py-2 bg-rose-950/80 border-b border-rose-500/40 text-xs text-rose-200 flex items-center justify-between gap-2 shrink-0">
+            <span>Погасите долг, чтобы остаться в партии</span>
+            <span className="font-mono-num font-bold text-rose-300">
+              {myMoney.toLocaleString('ru-RU')} {cur}
+            </span>
+          </div>
+        )}
+
         <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
           {filteredEntries.length === 0 ? (
             <div className="py-8 px-4 text-center theme-surface-deep space-y-2">
@@ -144,24 +164,34 @@ export function PropertyQuickActionModal({
                 ? '#38BDF8'
                 : '#A3E635';
               const isMono = hasFullMonopoly(gameState, localPlayerId, tile);
+              const groupProg = tile.group ? hints.colorGroupProgress[tile.group] : null;
               const houseCost = tile.houseCost ?? 0;
+              const sellRefund = Math.floor(houseCost * 0.5);
               const canBuild =
                 isMyTurn &&
+                !isDebtRecovery &&
                 tile.kind === 'property' &&
                 !own.mortgaged &&
                 own.houses < 5 &&
                 isMono &&
                 myMoney >= houseCost;
+              const canSellHouse =
+                canManageAssets &&
+                Boolean(onSellHouse) &&
+                tile.kind === 'property' &&
+                own.houses > 0;
               const mortgageGain = Math.floor(tile.price * 0.5);
               const redeemCost = Math.floor(tile.price * 0.55);
-              const canMortgage = isMyTurn && !own.mortgaged && own.houses === 0;
-              const canRedeem = isMyTurn && own.mortgaged && myMoney >= redeemCost;
+              const canMortgage = canManageAssets && !own.mortgaged && own.houses === 0;
+              const canRedeem = isMyTurn && !isDebtRecovery && own.mortgaged && myMoney >= redeemCost;
               const rentNow = calculateRent(gameState, tile.id, 7);
 
               return (
                 <div
                   key={tile.id}
-                  className="rounded-xl theme-surface-elev overflow-hidden border border-white/10"
+                  className={`rounded-xl theme-surface-elev overflow-hidden border ${
+                    isMono ? 'border-amber-400/50' : 'border-white/10'
+                  }`}
                 >
                   <div className="h-1.5 w-full" style={{ backgroundColor: stripeHex }} />
                   <div className="p-2.5 flex items-center justify-between gap-2.5">
@@ -180,7 +210,22 @@ export function PropertyQuickActionModal({
                         />
                       )}
                       <div className="min-w-0">
-                        <div className="text-xs font-bold truncate">{tile.name}</div>
+                        <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                          <span className="truncate">{tile.name}</span>
+                          {groupProg && (
+                            <span
+                              className={`text-[10px] font-mono-num font-bold px-1 py-0.5 rounded shrink-0 ${
+                                groupProg.isMonopoly
+                                  ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                                  : 'bg-white/5 theme-muted'
+                              }`}
+                            >
+                              {groupProg.isMonopoly
+                                ? `★ ${groupProg.owned}/${groupProg.total}`
+                                : `${groupProg.owned}/${groupProg.total}`}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] theme-muted font-mono-num truncate mt-0.5">
                           Цена {tile.price} {cur} · Рента {rentNow} {cur}
                           {own.houses > 0
@@ -189,37 +234,60 @@ export function PropertyQuickActionModal({
                               : ` · ${own.houses}д`
                             : own.mortgaged
                             ? ' · Залог'
-                            : isMono
-                            ? ' · Монополия'
                             : ''}
                         </div>
                       </div>
                     </button>
 
-                    <div className="shrink-0">
+                    <div className="shrink-0 flex items-center gap-1.5">
                       {mode === 'build' && (
-                        <button
-                          type="button"
-                          disabled={!canBuild}
-                          onClick={() => onBuildHouse(tile.id)}
-                          className="btn-theme-primary px-3 py-1.5 min-h-[34px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
-                        >
-                          {own.houses >= 5
-                            ? 'Отель ★'
-                            : !isMono
-                            ? 'Нужен квартал'
-                            : `+Дом (${houseCost})`}
-                        </button>
+                        <>
+                          {canSellHouse && onSellHouse && (
+                            <button
+                              type="button"
+                              onClick={() => onSellHouse(tile.id)}
+                              title={`Продать дом за +${sellRefund} ${cur}`}
+                              className="px-2 py-1.5 min-h-[34px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <MinusCircle className="w-3 h-3" />
+                              +{sellRefund}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!canBuild}
+                            onClick={() => onBuildHouse(tile.id)}
+                            className="btn-theme-primary px-2.5 py-1.5 min-h-[34px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
+                          >
+                            {own.houses >= 5
+                              ? 'Отель ★'
+                              : !isMono
+                              ? 'Нужен квартал'
+                              : `+Дом (${houseCost})`}
+                          </button>
+                        </>
                       )}
                       {mode === 'mortgage' && (
-                        <button
-                          type="button"
-                          disabled={!canMortgage}
-                          onClick={() => onToggleMortgage(tile.id)}
-                          className="btn-theme-secondary px-3 py-1.5 min-h-[34px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
-                        >
-                          {own.houses > 0 ? 'Есть дома' : `+${mortgageGain} ${cur}`}
-                        </button>
+                        <>
+                          {own.houses > 0 && canSellHouse && onSellHouse ? (
+                            <button
+                              type="button"
+                              onClick={() => onSellHouse(tile.id)}
+                              className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-[11px] font-bold whitespace-nowrap"
+                            >
+                              Продать дом (+{sellRefund})
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!canMortgage}
+                              onClick={() => onToggleMortgage(tile.id)}
+                              className="btn-theme-secondary px-3 py-1.5 min-h-[34px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
+                            >
+                              {own.houses > 0 ? 'Есть дома' : `+${mortgageGain} ${cur}`}
+                            </button>
+                          )}
+                        </>
                       )}
                       {mode === 'redeem' && (
                         <button
@@ -232,17 +300,28 @@ export function PropertyQuickActionModal({
                         </button>
                       )}
                       {mode === 'sell' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onInspectTile(tile.id);
-                          }}
-                          className="btn-theme-surface px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                        >
-                          <Coins className="w-3 h-3 theme-accent-text" />
-                          Карта
-                        </button>
+                        <>
+                          {canSellHouse && onSellHouse && (
+                            <button
+                              type="button"
+                              onClick={() => onSellHouse(tile.id)}
+                              className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-bold whitespace-nowrap"
+                            >
+                              -Дом (+{sellRefund})
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onInspectTile(tile.id);
+                            }}
+                            className="btn-theme-surface px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Coins className="w-3 h-3 theme-accent-text" />
+                            Карта
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>

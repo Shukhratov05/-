@@ -8,6 +8,7 @@ import {
   ShoppingBag,
   Trophy,
   Users,
+  Zap,
 } from 'lucide-react';
 import { EDITION_LIST, getEdition } from '../game/catalog';
 import { UI_THEME_LIST, getUiTheme } from '../game/themes';
@@ -23,9 +24,11 @@ import type { HubTab } from './HubOverlay';
 export function TitleScreen({
   profile,
   selectedEdition,
+  fastStart = false,
   rejoinableRoom,
   savedSoloTurn,
   onSelectEdition,
+  onToggleFastStart,
   onQuickEquipTheme,
   onRejoinRoom,
   onResumeSolo,
@@ -35,9 +38,11 @@ export function TitleScreen({
 }: {
   profile: PlayerProfile | null;
   selectedEdition: MonopolyEditionId;
+  fastStart?: boolean;
   rejoinableRoom?: ActiveRoomSummary | null;
   savedSoloTurn?: number | null;
   onSelectEdition: (id: MonopolyEditionId) => void;
+  onToggleFastStart?: (next: boolean) => void;
   onQuickEquipTheme: (themeId: string) => void;
   onRejoinRoom?: (code: string) => void;
   onResumeSolo?: () => void;
@@ -211,9 +216,31 @@ export function TitleScreen({
                 );
               })}
             </div>
-            <div className="text-xs theme-muted leading-snug">
-              <span className="font-semibold text-white/95">{currentEdition.name}:</span>{' '}
-              {currentEdition.ruleTwist}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs theme-muted leading-snug">
+              <div>
+                <span className="font-semibold text-white/95">{currentEdition.name}:</span>{' '}
+                {currentEdition.ruleTwist}
+              </div>
+              {onToggleFastStart && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={fastStart}
+                  data-testid="fast-start-toggle"
+                  onClick={() => onToggleFastStart(!fastStart)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    fastStart
+                      ? 'bg-amber-500/20 border-amber-400/65 text-amber-200'
+                      : 'theme-surface border-white/15 theme-muted hover:text-white'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Быстрый старт (+2 улицы)</span>
+                  <span className="font-mono-num text-[10px] font-bold">
+                    {fastStart ? 'ВКЛ' : 'ВЫКЛ'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 

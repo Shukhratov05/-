@@ -1,18 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  acceptTrade,
+  applyAfkTimeoutAction,
   buildHouse,
   buyCurrentProperty,
   calculateRent,
+  chooseBotAction,
   computeMatchRewards,
   createInitialGameState,
+  declareBankruptcy,
+  declineTrade,
   detectRareDiceCombo,
   endTurn,
+  evaluateBotTradeDecision,
+  getPlayerActionHints,
+  hasFullMonopoly,
   payJailBail,
+  proposeTrade,
   rollDiceAndMove,
+  sellHouse,
   toggleMortgage,
 } from './monopolyEngine';
-import { BOARD_TILES, getEdition, GO_SALARY, JAIL_BAIL, JAIL_TILE_ID } from './catalog';
+import { BOARD_TILES, getBoardTiles, getEdition, GO_SALARY, JAIL_BAIL, JAIL_TILE_ID } from './catalog';
 
 const baseEquipped = {
   board: 'board_neon_city',
@@ -286,4 +296,142 @@ test('Chance and Treasury decks shuffle randomly and draw all unique cards witho
     'Every single Treasury card must be drawn once before any card repeats'
   );
 });
+
+test('Fast Start deals 2 starter properties per player without granting an instant monopoly', () => {
+  const state = createInitialGameState(
+    [
+      { id: 'p1', name: 'Игрок 1', isBot: false, equipped: baseEquipped },
+      { id: 'p2', name: 'Игрок 2', isBot: false, equipped: baseEquipped },
+      { id: 'p3', name: 'Бот 1', isBot: true, equipped: baseEquipped },
+      { id: 'p4', name: 'Бот 2', isBot: true, equipped: baseEquipped },
+    ],
+    'friends',
+    'fast_test',
+    'world',
+    { fastStart: true, turnTimerSec: 45 }
+  );
+
+  assert.equal(state.fastStart, true);
+  assert.equal(state.turnTimerSec, 45);
+  const tiles = getBoardTiles('world');
+
+  for (const p of state.players) {
+    const ownedIds = Object.entries(state.ownership)
+      .filter(([, own]) => own.ownerId === p.id)
+      .map(([id]) => Number(id));
+    assert.equal(ownedIds.length, 2, `${p.name} must start with exactly 2 properties in Fast Start`);
+    for (const tid of ownedIds) {
+      assert.equal(
+        hasFullMonopoly(state, p.id, tiles[tid]),
+        false,
+        'Fast Start should never hand an instant full monopoly on Turn 0'
+      );
+    }
+  }
+});
+
+test('sellHouse refunds 50% of houseCost and human debt enters awaiting_debt for recovery or bankruptcy', () => {
+  let state = makeTwoPlayerGame('friends');
+  // Give p1 full brown monopoly (tiles 1 & 3) with 2 houses on tile 1
+  state.ownership[1] = { ownerId: 'p1', houses: 2, mortgaged: false };
+  state.ownership[3] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  const houseCost = BOARD_TILES[1].houseCost!;
+  const expectedRefund = Math.floor(houseCost * 0.5);
+
+  const moneyBefore = state.players[0].money;
+  state = sellHouse(state, 1, 'p1');
+  assert.equal(state.ownership[1].houses, 1);
+  assert.equal(state.players[0].money, moneyBefore + expectedRefund);
+
+  // Trigger debt via luxury tax (tile 38, tax = 1000) when player only has 200 M cash
+  state.players[0].position = 35;
+  state.players[0].money = 200;
+  state.phase = 'awaiting_roll';
+  state = rollDiceAndMove(state, [1, 2]); // lands on tile 38 (Tax -1000 -> -800 M)
+  assert.equal(state.phase, 'awaiting_debt');
+  assert.equal(state.debtorId, 'p1');
+  assert.equal(state.players[0].bankrupt, false);
+
+  // Sell remaining house + mortgage tile 1 & tile 3 to recover
+  state = sellHouse(state, 1, 'p1');
+  state = toggleMortgage(state, 1, 'p1');
+  state = toggleMortgage(state, 3, 'p1');
+  assert.ok(state.players[0].money >= 0);
+  assert.equal(state.phase, 'awaiting_end_turn');
+  assert.equal(state.debtorId, null);
+
+  // Explicit declareBankruptcy cleanly eliminates player and ends 2-player game
+  const ended = declareBankruptcy(state, 'p1');
+  assert.equal(ended.players[0].bankrupt, true);
+  assert.equal(ended.phase, 'game_over');
+  assert.equal(ended.winnerId, 'p2');
+});
+
+test('proposeTrade, acceptTrade, declineTrade, and bot trade evaluation work cleanly', () => {
+  let state = makeTwoPlayerGame('bots');
+  state.ownership[1] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  state.ownership[3] = { ownerId: 'p2', houses: 0, mortgaged: false };
+
+  // Rip-off trade (p1 asks for p2's street + 1000 M while offering nothing) -> bot declines
+  let ripoff = proposeTrade(state, {
+    fromPlayerId: 'p1',
+    toPlayerId: 'p2',
+    offerTileIds: [],
+    requestTileIds: [3],
+    offerMoney: 0,
+    requestMoney: 1000,
+  });
+  assert.ok(ripoff.pendingTrade);
+  assert.equal(evaluateBotTradeDecision(ripoff, ripoff.pendingTrade!), false);
+  assert.equal(chooseBotAction(ripoff)?.type, 'trade_decline');
+  ripoff = declineTrade(ripoff, 'p2');
+  assert.equal(ripoff.pendingTrade, null);
+
+  // Generous trade (p1 offers tile 1 + 900 M for tile 3) -> bot accepts and swaps ownership/cash atomically
+  const p1Before = state.players[0].money;
+  const p2Before = state.players[1].money;
+  let fair = proposeTrade(state, {
+    fromPlayerId: 'p1',
+    toPlayerId: 'p2',
+    offerTileIds: [1],
+    requestTileIds: [3],
+    offerMoney: 900,
+    requestMoney: 0,
+  });
+  assert.ok(fair.pendingTrade);
+  assert.equal(evaluateBotTradeDecision(fair, fair.pendingTrade!), true);
+  assert.equal(chooseBotAction(fair)?.type, 'trade_accept');
+
+  fair = acceptTrade(fair, 'p2');
+  assert.equal(fair.pendingTrade, null);
+  assert.equal(fair.ownership[1].ownerId, 'p2');
+  assert.equal(fair.ownership[3].ownerId, 'p1');
+  assert.equal(fair.players[0].money, p1Before - 900);
+  assert.equal(fair.players[1].money, p2Before + 900);
+});
+
+test('applyAfkTimeoutAction advances stalled turn and getPlayerActionHints computes accurate counts', () => {
+  let state = makeTwoPlayerGame('friends');
+  state.ownership[1] = { ownerId: 'p1', houses: 1, mortgaged: false };
+  state.ownership[3] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  state.ownership[5] = { ownerId: 'p1', houses: 0, mortgaged: true };
+
+  const hints = getPlayerActionHints(state, 'p1');
+  assert.deepEqual(hints.monopolyGroups, ['brown']);
+  assert.equal(hints.colorGroupProgress.brown.isMonopoly, true);
+  assert.equal(hints.colorGroupProgress.brown.owned, 2);
+  assert.equal(hints.colorGroupProgress.brown.total, 2);
+  assert.ok(hints.buildableTileIds.includes(1));
+  assert.ok(hints.buildableTileIds.includes(3));
+  assert.deepEqual(hints.sellableHouseTileIds, [1]);
+  assert.deepEqual(hints.mortgageableTileIds, [3]);
+  assert.deepEqual(hints.redeemableTileIds, [5]);
+
+  // AFK timeout on awaiting_end_turn hands turn cleanly to p2
+  state.phase = 'awaiting_end_turn';
+  const afterTimeout = applyAfkTimeoutAction(state);
+  assert.equal(afterTimeout.currentPlayerIndex, 1);
+  assert.equal(afterTimeout.phase, 'awaiting_roll');
+});
+
 

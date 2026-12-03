@@ -6,19 +6,25 @@ import { TitleScreen } from './components/TitleScreen';
 import { createDefaultProfile } from './game/economyEngine';
 import {
   DEFAULT_BOT_PROFILES,
+  acceptTrade,
   buildHouse,
   buyCurrentProperty,
   chooseBotAction,
   createInitialGameState,
+  declareBankruptcy,
   declareEarlyFinishByNetWorth,
   declineCurrentProperty,
+  declineTrade,
   endTurn,
   passAuction,
   payJailBail,
   placeAuctionBid,
+  proposeTrade,
   rollDiceAndMove,
+  sellHouse,
   toggleMortgage,
   useJailFreeCard,
+  type ProposeTradeInput,
 } from './game/monopolyEngine';
 import type {
   ActiveRoomSummary,
@@ -117,6 +123,7 @@ function clearInviteParamsFromUrl() {
 export default function App() {
   const [shellState, setShellState] = useState<ShellState>('title');
   const [selectedEdition, setSelectedEdition] = useState<MonopolyEditionId>('world');
+  const [fastStart, setFastStart] = useState(false);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [soloGame, setSoloGame] = useState<MonopolyGameState | null>(null);
   const [savedSoloGame, setSavedSoloGame] = useState<MonopolyGameState | null>(null);
@@ -291,7 +298,8 @@ export default function App() {
         ],
         'bots',
         undefined,
-        edition
+        edition,
+        { fastStart, turnTimerSec: 0 }
       );
       setSoloGame(initial);
       setSavedSoloGame(initial);
@@ -303,7 +311,9 @@ export default function App() {
           senderId: 'bot_1',
           senderName: DEFAULT_BOT_PROFILES[0].name,
           frameId: DEFAULT_BOT_PROFILES[0].equipped.frame,
-          text: 'Удачной 3D-партии! Скупай столицы мира и собирай монополию!',
+          text: fastStart
+            ? '⚡ Быстрый старт! У каждого уже по 2 города — можно сразу торговаться!'
+            : 'Удачной 3D-партии! Скупай столицы мира и собирай монополию!',
           timestamp: Date.now(),
         },
       ]);
@@ -312,7 +322,7 @@ export default function App() {
       setShellState('playing');
       soundFX.click();
     },
-    [profile, selectedEdition, clearRollTimer]
+    [profile, selectedEdition, fastStart, clearRollTimer]
   );
 
   const resumeSavedSoloMatch = useCallback(() => {
@@ -629,6 +639,10 @@ export default function App() {
         setSoloGame((prev) => (prev ? payJailBail(prev) : prev));
       } else if (action.type === 'jail_card') {
         setSoloGame((prev) => (prev ? useJailFreeCard(prev) : prev));
+      } else if (action.type === 'trade_accept') {
+        setSoloGame((prev) => (prev ? acceptTrade(prev, action.playerId) : prev));
+      } else if (action.type === 'trade_decline') {
+        setSoloGame((prev) => (prev ? declineTrade(prev, action.playerId) : prev));
       } else if (action.type === 'build') {
         setSoloGame((prev) => (prev ? buildHouse(prev, action.tileId) : prev));
       } else if (action.type === 'end_turn') {
@@ -695,9 +709,14 @@ export default function App() {
   };
 
   // Player Gameplay Actions (routed either to Solo state or WebSocket server)
-  const dispatchAction = (action: string, tileId?: number, amount?: number) => {
+  const dispatchAction = (
+    action: string,
+    tileId?: number,
+    amount?: number,
+    trade?: Omit<ProposeTradeInput, 'fromPlayerId'>
+  ) => {
     if (activeRoom && activeRoom.status === 'playing') {
-      sendWs({ type: 'game:action', action, tileId, amount });
+      sendWs({ type: 'game:action', action, tileId, amount, trade });
       return;
     }
     if (!profile) return;
@@ -713,8 +732,15 @@ export default function App() {
       if (action === 'jail_card') return useJailFreeCard(prev);
       if (action === 'build' && tileId !== undefined)
         return buildHouse(prev, tileId, profile.userId);
+      if (action === 'sell_house' && tileId !== undefined)
+        return sellHouse(prev, tileId, profile.userId);
       if (action === 'mortgage' && tileId !== undefined)
         return toggleMortgage(prev, tileId, profile.userId);
+      if (action === 'bankrupt') return declareBankruptcy(prev, profile.userId);
+      if (action === 'trade_propose' && trade)
+        return proposeTrade(prev, { ...trade, fromPlayerId: profile.userId });
+      if (action === 'trade_accept') return acceptTrade(prev, profile.userId);
+      if (action === 'trade_decline') return declineTrade(prev, profile.userId);
       if (action === 'end_turn') return endTurn(prev);
       if (action === 'finish_early') return declareEarlyFinishByNetWorth(prev);
       return prev;
@@ -827,6 +853,7 @@ export default function App() {
         <TitleScreen
           profile={profile}
           selectedEdition={selectedEdition}
+          fastStart={fastStart}
           rejoinableRoom={rejoinableRoom}
           savedSoloTurn={
             savedSoloGame && savedSoloGame.phase !== 'game_over'
@@ -836,6 +863,10 @@ export default function App() {
           onSelectEdition={(ed) => {
             soundFX.click();
             setSelectedEdition(ed);
+          }}
+          onToggleFastStart={(next) => {
+            soundFX.click();
+            setFastStart(next);
           }}
           onQuickEquipTheme={handleQuickEquipTheme}
           onRejoinRoom={(code) => {
@@ -909,8 +940,23 @@ export default function App() {
             onBuildHouse={(tileId) => {
               dispatchAction('build', tileId);
             }}
+            onSellHouse={(tileId) => {
+              dispatchAction('sell_house', tileId);
+            }}
             onToggleMortgage={(tileId) => {
               dispatchAction('mortgage', tileId);
+            }}
+            onDeclareBankruptcy={() => {
+              dispatchAction('bankrupt');
+            }}
+            onProposeTrade={(trade) => {
+              dispatchAction('trade_propose', undefined, undefined, trade);
+            }}
+            onAcceptTrade={() => {
+              dispatchAction('trade_accept');
+            }}
+            onDeclineTrade={() => {
+              dispatchAction('trade_decline');
             }}
             onEndTurn={() => {
               dispatchAction('end_turn');
@@ -952,14 +998,23 @@ export default function App() {
         wsConnected={wsConnected}
         selectedEdition={selectedEdition}
         onSelectEdition={setSelectedEdition}
-        onCreateRoom={(name, editionId) => {
+        onCreateRoom={(name, editionId, options) => {
           explicitlyExitedRoomRef.current = false;
-          sendWs({ type: 'room:create', name, editionId });
+          sendWs({
+            type: 'room:create',
+            name,
+            editionId,
+            fastStart: options?.fastStart,
+            turnTimerSec: options?.turnTimerSec,
+          });
         }}
         onJoinRoom={(code) => handleJoinOrRejoinRoom(code)}
         onRejoinRoom={(code) => handleJoinOrRejoinRoom(code)}
         onSetRoomEdition={(editionId) =>
           sendWs({ type: 'room:set_edition', editionId })
+        }
+        onUpdateRoomSettings={(settings) =>
+          sendWs({ type: 'room:set_settings', ...settings })
         }
         onAddBot={() => sendWs({ type: 'room:add_bot' })}
         onKickMember={(targetUserId) => sendWs({ type: 'room:kick', targetUserId })}

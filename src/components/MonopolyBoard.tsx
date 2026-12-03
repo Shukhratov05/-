@@ -110,6 +110,47 @@ export function MonopolyBoard({
   const [autoFollow, setAutoFollow] = useState(true);
   const [imgError, setImgError] = useState(false);
   const [viewportSize, setViewportSize] = useState({ width: 640, height: 640 });
+  const [visualPositions, setVisualPositions] = useState<Record<string, number>>(() =>
+    Object.fromEntries(gameState.players.map((p) => [p.id, p.position]))
+  );
+
+  // Step-by-step tile hopping for 2D Map tokens
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    setVisualPositions((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const p of gameState.players) {
+        if (next[p.id] === undefined) {
+          next[p.id] = p.position;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+
+    for (const p of gameState.players) {
+      if (p.bankrupt) continue;
+      const shown = visualPositions[p.id] ?? p.position;
+      if (shown === p.position) continue;
+      const forwardSteps = (p.position - shown + BOARD_SIZE) % BOARD_SIZE;
+      const isTeleport = (p.inJail && p.position === 10) || forwardSteps > 14;
+      const timer = setTimeout(
+        () => {
+          setVisualPositions((prev) => ({
+            ...prev,
+            [p.id]: isTeleport ? p.position : (shown + 1) % BOARD_SIZE,
+          }));
+        },
+        isTeleport ? 40 : 120
+      );
+      timers.push(timer);
+    }
+
+    return () => {
+      for (const t of timers) clearTimeout(t);
+    };
+  }, [gameState.players, visualPositions]);
 
   const mapViewportRef = useRef<HTMLDivElement | null>(null);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -319,9 +360,10 @@ export function MonopolyBoard({
   const playersByTile = new Map<number, typeof gameState.players>();
   for (const p of gameState.players) {
     if (p.bankrupt) continue;
-    const list = playersByTile.get(p.position) || [];
+    const pos = viewMode === 'map' ? (visualPositions[p.id] ?? p.position) : p.position;
+    const list = playersByTile.get(pos) || [];
     list.push(p);
-    playersByTile.set(p.position, list);
+    playersByTile.set(pos, list);
   }
 
   const trackStartPos = activePlayer?.position ?? 0;
@@ -690,7 +732,7 @@ export function MonopolyBoard({
                       </CityPhotoTile>
                     )}
 
-                    {/* Top District Color Bar + Houses/Hotel Indicator */}
+                    {/* Top District Color Bar + Houses/Hotel/Monopoly Indicator */}
                     <div
                       className="relative z-10 w-full h-[6px] sm:h-[8px] rounded-[2px] shrink-0 flex items-center justify-end gap-0.5 px-0.5"
                       style={{ backgroundColor: accent }}
@@ -703,6 +745,11 @@ export function MonopolyBoard({
                       {own && own.houses === 5 && (
                         <span className="text-[7px] leading-none font-black text-slate-950">
                           H★
+                        </span>
+                      )}
+                      {isMonopoly && own && own.houses === 0 && !own.mortgaged && (
+                        <span className="text-[7px] leading-none font-black text-slate-950">
+                          ★
                         </span>
                       )}
                     </div>

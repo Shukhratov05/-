@@ -19,18 +19,24 @@ import {
 } from './src/game/economyEngine.ts';
 import {
   DEFAULT_BOT_PROFILES,
+  acceptTrade,
+  applyAfkTimeoutAction,
   buildHouse,
   buyCurrentProperty,
   chooseBotAction,
   computeMatchRewards,
   createInitialGameState,
+  declareBankruptcy,
   declareEarlyFinishByNetWorth,
   declineCurrentProperty,
+  declineTrade,
   endTurn,
   passAuction,
   payJailBail,
   placeAuctionBid,
+  proposeTrade,
   rollDiceAndMove,
+  sellHouse,
   toggleMortgage,
   useJailFreeCard,
 } from './src/game/monopolyEngine.ts';
@@ -337,6 +343,20 @@ const rooms = new Map<string, MultiplayerRoom>(Object.entries(store.rooms ?? {})
 const roomSockets = new Map<string, Set<WebSocket>>();
 const socketMeta = new Map<WebSocket, { userId: string; roomCode: string | null }>();
 const roomBotTimers = new Map<string, NodeJS.Timeout>();
+const roomTurnTimers = new Map<string, NodeJS.Timeout>();
+let sendTelegramTurnPush:
+  | ((
+      telegramId: string,
+      params: {
+        displayName: string;
+        roomCode: string;
+        roomName: string;
+        turnNumber: number;
+        kind: 'turn' | 'auction' | 'trade';
+        timerSec?: number;
+      }
+    ) => Promise<boolean>)
+  | null = null;
 
 function persistRooms() {
   const now = Date.now();
@@ -379,7 +399,9 @@ function serializeRoom(room: MultiplayerRoom): MultiplayerRoom {
 function createRoomForHost(
   profile: PlayerProfile,
   rawName?: unknown,
-  rawEditionId?: unknown
+  rawEditionId?: unknown,
+  rawFastStart?: unknown,
+  rawTurnTimerSec?: unknown
 ): MultiplayerRoom {
   const code = generateRoomCode();
   const roomName = sanitizeDisplayName(
@@ -389,12 +411,18 @@ function createRoomForHost(
   const edition = getEdition(
     typeof rawEditionId === 'string' ? rawEditionId : 'world'
   );
+  const fastStart = Boolean(rawFastStart);
+  const allowedTimers = [0, 30, 45, 60, 90];
+  const parsedTimer = Number(rawTurnTimerSec);
+  const turnTimerSec = allowedTimers.includes(parsedTimer) ? parsedTimer : 60;
   const now = Date.now();
   const room: MultiplayerRoom = {
     code,
     hostId: profile.userId,
     name: roomName,
     editionId: edition.id,
+    fastStart,
+    turnTimerSec,
     status: 'lobby',
     members: [
       {
@@ -414,7 +442,7 @@ function createRoomForHost(
         senderId: 'system',
         senderName: 'Бот Монополии',
         frameId: 'frame_cyber',
-        text: `Комната ${code} (${edition.name}) создана! Отправьте ссылку друзьям в Telegram — она откроет сразу эту комнату.`,
+        text: `Комната ${code} (${edition.name}${fastStart ? ' · Быстрый старт' : ''}) создана! Отправьте ссылку друзьям в Telegram — она откроет сразу эту комнату.`,
         timestamp: now,
       },
     ],
@@ -525,6 +553,102 @@ function finalizeMultiplayerMatchIfEnded(room: MultiplayerRoom) {
   saveStore();
 }
 
+function notifyOfflineTurnOwner(room: MultiplayerRoom, kindOverride?: 'trade') {
+  if (!sendTelegramTurnPush || !room.gameState || room.status !== 'playing') return;
+  const gs = room.gameState;
+  if (gs.phase === 'game_over') return;
+
+  let targetUserId: string | null = null;
+  let kind: 'turn' | 'auction' | 'trade' = 'turn';
+  let timerSec = gs.turnTimerSec ?? room.turnTimerSec ?? 0;
+
+  if (kindOverride === 'trade' && gs.pendingTrade) {
+    targetUserId = gs.pendingTrade.toPlayerId;
+    kind = 'trade';
+  } else if (gs.phase === 'awaiting_auction' && gs.auction) {
+    targetUserId = gs.auction.activeBidderIds[gs.auction.turnBidderIndex] ?? null;
+    kind = 'auction';
+    timerSec = timerSec > 0 ? 15 : 0;
+  } else if (gs.phase === 'awaiting_debt' && gs.debtorId) {
+    targetUserId = gs.debtorId;
+    kind = 'turn';
+  } else {
+    targetUserId = gs.players[gs.currentPlayerIndex]?.id ?? null;
+    kind = 'turn';
+  }
+
+  if (!targetUserId) return;
+  const player = gs.players.find((p) => p.id === targetUserId);
+  if (!player || player.isBot || player.bankrupt) return;
+
+  // Send Telegram push alert when player is not currently connected to this room's WebSocket
+  const connectedIds = getConnectedUserIdsForRoom(room.code);
+  if (connectedIds.includes(targetUserId)) return;
+
+  const targetProfile = store.profiles[targetUserId];
+  if (!targetProfile?.telegramId) return;
+
+  void sendTelegramTurnPush(targetProfile.telegramId, {
+    displayName: targetProfile.displayName,
+    roomCode: room.code,
+    roomName: room.name,
+    turnNumber: gs.turnNumber,
+    kind,
+    timerSec,
+  }).catch(() => {});
+}
+
+function clearTurnTimerForRoom(code: string) {
+  const existing = roomTurnTimers.get(code);
+  if (existing) {
+    clearTimeout(existing);
+    roomTurnTimers.delete(code);
+  }
+}
+
+function scheduleTurnTimerForRoom(code: string) {
+  clearTurnTimerForRoom(code);
+  const room = rooms.get(code);
+  if (!room || !room.gameState || room.status !== 'playing' || room.gameState.phase === 'game_over') {
+    if (room?.gameState) room.gameState.turnDeadlineAt = null;
+    return;
+  }
+
+  const gs = room.gameState;
+  const baseSec = gs.turnTimerSec ?? room.turnTimerSec ?? 0;
+  if (baseSec <= 0) {
+    gs.turnDeadlineAt = null;
+    return;
+  }
+
+  // If a bot is acting next, no need to run a human AFK timeout
+  if (chooseBotAction(gs)) {
+    gs.turnDeadlineAt = null;
+    return;
+  }
+
+  const durationSec = gs.phase === 'awaiting_auction' ? 15 : baseSec;
+  gs.turnDeadlineAt = Date.now() + durationSec * 1000;
+
+  const timer = setTimeout(() => {
+    roomTurnTimers.delete(code);
+    const liveRoom = rooms.get(code);
+    if (!liveRoom || !liveRoom.gameState || liveRoom.status !== 'playing') return;
+    if (liveRoom.gameState.phase === 'game_over') return;
+
+    liveRoom.gameState = applyAfkTimeoutAction(liveRoom.gameState);
+    liveRoom.updatedAt = Date.now();
+    finalizeMultiplayerMatchIfEnded(liveRoom);
+    scheduleTurnTimerForRoom(code);
+    persistRooms();
+    broadcastRoom(code, { type: 'room:state', room: liveRoom });
+    notifyOfflineTurnOwner(liveRoom);
+    scheduleBotStepForRoom(code);
+  }, durationSec * 1000 + 250);
+
+  roomTurnTimers.set(code, timer);
+}
+
 function scheduleBotStepForRoom(code: string) {
   const existingTimer = roomBotTimers.get(code);
   if (existingTimer) {
@@ -535,7 +659,10 @@ function scheduleBotStepForRoom(code: string) {
   const room = rooms.get(code);
   if (!room || !room.gameState || room.gameState.phase === 'game_over') return;
   const pendingAction = chooseBotAction(room.gameState);
-  if (!pendingAction) return;
+  if (!pendingAction) {
+    scheduleTurnTimerForRoom(code);
+    return;
+  }
 
   const timer = setTimeout(() => {
     roomBotTimers.delete(code);
@@ -553,16 +680,20 @@ function scheduleBotStepForRoom(code: string) {
     else if (action.type === 'auction_bid')
       next = placeAuctionBid(next, action.playerId, action.amount);
     else if (action.type === 'auction_pass') next = passAuction(next, action.playerId);
+    else if (action.type === 'trade_accept') next = acceptTrade(next, action.playerId);
+    else if (action.type === 'trade_decline') next = declineTrade(next, action.playerId);
     else if (action.type === 'build') next = buildHouse(next, action.tileId);
     else if (action.type === 'end_turn') next = endTurn(next);
 
     liveRoom.gameState = next;
     liveRoom.updatedAt = Date.now();
     finalizeMultiplayerMatchIfEnded(liveRoom);
+    scheduleTurnTimerForRoom(code);
     persistRooms();
     broadcastRoom(code, { type: 'room:state', room: liveRoom });
+    notifyOfflineTurnOwner(liveRoom);
     scheduleBotStepForRoom(code);
-  }, pendingAction.type === 'auction_bid' || pendingAction.type === 'auction_pass' ? 700 : 850);
+  }, pendingAction.type === 'auction_bid' || pendingAction.type === 'auction_pass' || pendingAction.type === 'trade_accept' || pendingAction.type === 'trade_decline' ? 680 : 850);
 
   roomBotTimers.set(code, timer);
 }
@@ -917,6 +1048,7 @@ async function startServer() {
     },
     claimDailyForProfile: claimDailyForBotProfile,
   });
+  sendTelegramTurnPush = telegramBot.sendTurnNotification;
 
   app.get('/api/bot/status', (_req, res) => {
     const st = telegramBot.getStatus();
@@ -1082,7 +1214,13 @@ async function startServer() {
 
       if (msg.type === 'room:create') {
         leaveCurrentRoom(true);
-        const room = createRoomForHost(profile, msg.name, msg.editionId);
+        const room = createRoomForHost(
+          profile,
+          msg.name,
+          msg.editionId,
+          msg.fastStart,
+          msg.turnTimerSec
+        );
         roomSockets.set(room.code, new Set([ws]));
         meta.roomCode = room.code;
         ws.send(JSON.stringify({ type: 'room:state', room: serializeRoom(room) }));
@@ -1097,6 +1235,26 @@ async function startServer() {
           typeof msg.editionId === 'string' ? msg.editionId : 'world'
         );
         room.editionId = nextEdition.id as MonopolyEditionId;
+        room.updatedAt = Date.now();
+        persistRooms();
+        broadcastRoom(room.code, { type: 'room:state', room });
+        return;
+      }
+
+      if (msg.type === 'room:set_settings') {
+        if (!meta.roomCode) return;
+        const room = rooms.get(meta.roomCode);
+        if (!room || room.hostId !== profile.userId || room.status !== 'lobby') return;
+        if (typeof msg.fastStart === 'boolean') {
+          room.fastStart = msg.fastStart;
+        }
+        if (msg.turnTimerSec !== undefined) {
+          const allowedTimers = [0, 30, 45, 60, 90];
+          const nextTimer = Number(msg.turnTimerSec);
+          if (allowedTimers.includes(nextTimer)) {
+            room.turnTimerSec = nextTimer;
+          }
+        }
         room.updatedAt = Date.now();
         persistRooms();
         broadcastRoom(room.code, { type: 'room:state', room });
@@ -1328,10 +1486,16 @@ async function startServer() {
           })),
           mode,
           `room_${room.code}`,
-          room.editionId
+          room.editionId,
+          {
+            fastStart: Boolean(room.fastStart),
+            turnTimerSec: room.turnTimerSec ?? 60,
+          }
         );
+        scheduleTurnTimerForRoom(room.code);
         persistRooms();
         broadcastRoom(room.code, { type: 'room:state', room });
+        notifyOfflineTurnOwner(room);
         scheduleBotStepForRoom(room.code);
         return;
       }
@@ -1345,11 +1509,80 @@ async function startServer() {
         const action = String(msg.action || '');
 
         if (action === 'finish_early' && room.hostId === profile.userId) {
+          clearTurnTimerForRoom(room.code);
           room.gameState = declareEarlyFinishByNetWorth(gs);
           room.updatedAt = Date.now();
           finalizeMultiplayerMatchIfEnded(room);
           persistRooms();
           broadcastRoom(room.code, { type: 'room:state', room });
+          return;
+        }
+
+        // Trade proposals & responses can be initiated by any active participant in the match
+        if (action === 'trade_propose' && msg.trade && typeof msg.trade === 'object') {
+          const payload = msg.trade as {
+            toPlayerId?: string;
+            offerTileIds?: number[];
+            requestTileIds?: number[];
+            offerMoney?: number;
+            requestMoney?: number;
+            offerJailCards?: number;
+            requestJailCards?: number;
+          };
+          room.gameState = proposeTrade(gs, {
+            fromPlayerId: profile.userId,
+            toPlayerId: String(payload.toPlayerId || ''),
+            offerTileIds: Array.isArray(payload.offerTileIds)
+              ? payload.offerTileIds.map(Number)
+              : [],
+            requestTileIds: Array.isArray(payload.requestTileIds)
+              ? payload.requestTileIds.map(Number)
+              : [],
+            offerMoney: Number(payload.offerMoney || 0),
+            requestMoney: Number(payload.requestMoney || 0),
+            offerJailCards: Number(payload.offerJailCards || 0),
+            requestJailCards: Number(payload.requestJailCards || 0),
+          });
+          room.updatedAt = Date.now();
+          persistRooms();
+          broadcastRoom(room.code, { type: 'room:state', room });
+          notifyOfflineTurnOwner(room, 'trade');
+          scheduleBotStepForRoom(room.code);
+          return;
+        }
+
+        if (action === 'trade_accept' || action === 'trade_decline') {
+          room.gameState =
+            action === 'trade_accept'
+              ? acceptTrade(gs, profile.userId)
+              : declineTrade(gs, profile.userId);
+          room.updatedAt = Date.now();
+          finalizeMultiplayerMatchIfEnded(room);
+          scheduleTurnTimerForRoom(room.code);
+          persistRooms();
+          broadcastRoom(room.code, { type: 'room:state', room });
+          scheduleBotStepForRoom(room.code);
+          return;
+        }
+
+        // Debt recovery actions (sell house, mortgage, surrender) allowed for the debtor
+        if (
+          gs.phase === 'awaiting_debt' &&
+          gs.debtorId === profile.userId &&
+          (action === 'sell_house' || action === 'mortgage' || action === 'bankrupt')
+        ) {
+          let next = gs;
+          if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
+          else if (action === 'mortgage') next = toggleMortgage(gs, Number(msg.tileId), profile.userId);
+          else if (action === 'bankrupt') next = declareBankruptcy(gs, profile.userId);
+          room.gameState = next;
+          room.updatedAt = Date.now();
+          finalizeMultiplayerMatchIfEnded(room);
+          scheduleTurnTimerForRoom(room.code);
+          persistRooms();
+          broadcastRoom(room.code, { type: 'room:state', room });
+          notifyOfflineTurnOwner(room);
+          scheduleBotStepForRoom(room.code);
           return;
         }
 
@@ -1368,8 +1601,10 @@ async function startServer() {
               : passAuction(gs, profile.userId);
           room.updatedAt = Date.now();
           finalizeMultiplayerMatchIfEnded(room);
+          scheduleTurnTimerForRoom(room.code);
           persistRooms();
           broadcastRoom(room.code, { type: 'room:state', room });
+          notifyOfflineTurnOwner(room);
           scheduleBotStepForRoom(room.code);
           return;
         }
@@ -1386,14 +1621,18 @@ async function startServer() {
         else if (action === 'jail_bail') next = payJailBail(gs);
         else if (action === 'jail_card') next = useJailFreeCard(gs);
         else if (action === 'build') next = buildHouse(gs, Number(msg.tileId), profile.userId);
+        else if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
         else if (action === 'mortgage') next = toggleMortgage(gs, Number(msg.tileId), profile.userId);
+        else if (action === 'bankrupt') next = declareBankruptcy(gs, profile.userId);
         else if (action === 'end_turn') next = endTurn(gs);
 
         room.gameState = next;
         room.updatedAt = Date.now();
         finalizeMultiplayerMatchIfEnded(room);
+        scheduleTurnTimerForRoom(room.code);
         persistRooms();
         broadcastRoom(room.code, { type: 'room:state', room });
+        notifyOfflineTurnOwner(room);
         scheduleBotStepForRoom(room.code);
         return;
       }

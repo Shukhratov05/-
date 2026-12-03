@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildTelegramInlineKeyboard,
+  buildTurnPushNotification,
   escapeHtml,
   formatCoins,
   handleBotCommand,
@@ -172,3 +173,35 @@ test('buildTelegramInlineKeyboard builds multi-row private WebApp + callback_dat
     'https://t.me/Testmonopolyfortwojokerbot?startapp'
   );
 });
+
+test('buildTurnPushNotification formats turn, auction, and trade alerts with direct room deep-link', () => {
+  const turnPush = buildTurnPushNotification({
+    displayName: 'Илья',
+    kind: 'turn',
+    roomCode: 'AB12CD',
+    roomName: 'Стол друзей',
+    turnNumber: 9,
+    timerSec: 60,
+    miniAppUrl: 'https://1-2j89.onrender.com',
+    botUsername: 'Testmonopolyfortwojokerbot',
+  });
+  assert.ok(turnPush.htmlText.includes('ВАШ ХОД'));
+  assert.ok(turnPush.htmlText.includes('#AB12CD'));
+  assert.ok(turnPush.htmlText.includes('60 сек.'));
+  assert.equal(
+    turnPush.buttons[0].url,
+    'https://1-2j89.onrender.com/?startapp=room_AB12CD'
+  );
+
+  const tradePush = buildTurnPushNotification({
+    displayName: 'Алексей',
+    kind: 'trade',
+    roomCode: 'AB12CD',
+    roomName: 'Стол друзей',
+    turnNumber: 9,
+    miniAppUrl: 'https://1-2j89.onrender.com',
+  });
+  assert.ok(tradePush.htmlText.includes('ПРЕДЛОЖЕНИЕ ОБМЕНА'));
+  assert.ok(tradePush.htmlText.includes('Алексей'));
+});
+

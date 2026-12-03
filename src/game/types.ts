@@ -257,8 +257,22 @@ export type TurnPhase =
   | 'awaiting_roll'
   | 'awaiting_buy'
   | 'awaiting_auction'
+  | 'awaiting_debt'
   | 'awaiting_end_turn'
   | 'game_over';
+
+export interface TradeOffer {
+  id: string;
+  fromPlayerId: string;
+  toPlayerId: string;
+  offerTileIds: number[];
+  requestTileIds: number[];
+  offerMoney: number;
+  requestMoney: number;
+  offerJailCards: number;
+  requestJailCards: number;
+  createdAt: number;
+}
 
 export type GameSoundEffectType =
   | 'property_buy'
@@ -324,6 +338,11 @@ export interface MonopolyGameState {
   consecutiveDoubles: number;
   pendingTileId: number | null;
   auction: AuctionState | null;
+  pendingTrade?: TradeOffer | null;
+  debtorId?: string | null;
+  fastStart?: boolean;
+  turnTimerSec?: number;
+  turnDeadlineAt?: number | null;
   lastCard: EventCard | null;
   lastCombo: RareComboInfo | null;
   lastSoundEvent: GameSoundEvent | null;
@@ -360,6 +379,8 @@ export interface MultiplayerRoom {
   hostId: string;
   name: string;
   editionId: MonopolyEditionId;
+  fastStart?: boolean;
+  turnTimerSec?: number;
   status: 'lobby' | 'playing' | 'finished';
   members: RoomMember[];
   connectedUserIds?: string[];

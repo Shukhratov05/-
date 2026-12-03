@@ -567,6 +567,58 @@ export function buildTelegramInlineKeyboard(
     .map(([, row]) => row);
 }
 
+export interface TurnPushParams {
+  displayName: string;
+  roomCode: string;
+  roomName: string;
+  turnNumber: number;
+  kind: 'turn' | 'auction' | 'trade';
+  timerSec?: number;
+  miniAppUrl: string;
+  botUsername?: string | null;
+}
+
+export function buildTurnPushNotification(params: TurnPushParams): BotCommandReply {
+  const code = sanitizeRoomCode(params.roomCode) || 'ROOM';
+  const safeName = escapeHtml(params.displayName);
+  const safeRoom = escapeHtml(params.roomName || `Комната #${code}`);
+  const roomAppUrl = resolveMiniAppUrl(params.miniAppUrl, code);
+
+  const headline =
+    params.kind === 'auction'
+      ? '🔨 <b>АУКЦИОН · ВАША СТАВКА!</b>'
+      : params.kind === 'trade'
+      ? '🤝 <b>НОВОЕ ПРЕДЛОЖЕНИЕ ОБМЕНА!</b>'
+      : '🎲 <b>ВАШ ХОД В 3D МОНОПОЛИИ!</b>';
+
+  const body =
+    params.kind === 'auction'
+      ? `${safeName}, в комнате <b>${safeRoom}</b> (<code>#${code}</code>) идёт аукцион — пора сделать ставку или спасовать.`
+      : params.kind === 'trade'
+      ? `${safeName}, в комнате <b>${safeRoom}</b> (<code>#${code}</code>) вам поступило предложение обмена улицами.`
+      : `${safeName}, очередь дошла до вас в комнате <b>${safeRoom}</b> (<code>#${code}</code> · Ход ${params.turnNumber}).`;
+
+  const timerLine =
+    params.timerSec && params.timerSec > 0
+      ? `\n⏱ <i>На действие осталось ${params.timerSec} сек., затем сработает авто-ход.</i>`
+      : '';
+
+  return makeReply(
+    [headline, DIVIDER, '', body + timerLine],
+    [
+      {
+        label:
+          params.kind === 'trade'
+            ? `🤝 Посмотреть сделку #${code}`
+            : `🚀 Сделать ход в #${code}`,
+        action: 'open_friends',
+        url: roomAppUrl,
+        row: 0,
+      },
+    ]
+  );
+}
+
 interface TelegramApiUser {
   id: number;
   first_name?: string;
@@ -610,6 +662,10 @@ export interface LiveBotOptions {
 
 export function startTelegramBotRunner(options: LiveBotOptions): {
   getStatus: () => BotRuntimeStatus;
+  sendTurnNotification: (
+    telegramId: string,
+    params: Omit<TurnPushParams, 'miniAppUrl' | 'botUsername'>
+  ) => Promise<boolean>;
   stop: () => void;
 } {
   const miniAppUrl = resolveMiniAppUrl(options.miniAppUrl);
@@ -630,12 +686,14 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
     );
     return {
       getStatus: () => ({ ...status }),
+      sendTurnNotification: async () => false,
       stop: () => {},
     };
   }
 
   let stopped = false;
   let offset = 0;
+  const lastPushSent = new Map<string, number>();
 
   async function tgCall<T>(method: string, payload?: Record<string, unknown>): Promise<T | null> {
     const endpoint = `https://api.telegram.org/bot${encodeURIComponent(token!)}/${method}`;
@@ -804,10 +862,49 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
     }
   }
 
+  async function sendTurnNotification(
+    telegramId: string,
+    params: Omit<TurnPushParams, 'miniAppUrl' | 'botUsername'>
+  ): Promise<boolean> {
+    if (stopped || status.mode !== 'live' || !telegramId) return false;
+    const dedupKey = `${telegramId}:${params.roomCode}:${params.kind}:${params.turnNumber}`;
+    const now = Date.now();
+    const prev = lastPushSent.get(dedupKey) ?? 0;
+    // Avoid duplicate pushes within 20 seconds for the exact same turn/event
+    if (now - prev < 20_000) return false;
+    lastPushSent.set(dedupKey, now);
+    if (lastPushSent.size > 400) {
+      for (const [k, ts] of lastPushSent.entries()) {
+        if (now - ts > 120_000) lastPushSent.delete(k);
+      }
+    }
+
+    const reply = buildTurnPushNotification({
+      ...params,
+      miniAppUrl,
+      botUsername: status.botUsername,
+    });
+    const inlineKeyboard = buildTelegramInlineKeyboard(reply.buttons, {
+      isGroupChat: false,
+      botUsername: status.botUsername,
+    });
+
+    const sent = await tgCall('sendMessage', {
+      chat_id: telegramId,
+      text: reply.htmlText,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      reply_markup:
+        inlineKeyboard.length > 0 ? { inline_keyboard: inlineKeyboard } : undefined,
+    });
+    return Boolean(sent);
+  }
+
   void bootAndPoll();
 
   return {
     getStatus: () => ({ ...status }),
+    sendTurnNotification,
     stop: () => {
       stopped = true;
     },

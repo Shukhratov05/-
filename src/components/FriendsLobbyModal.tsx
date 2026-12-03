@@ -9,9 +9,11 @@ import {
   RotateCcw,
   Send,
   Share2,
+  Timer,
   UserX,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { EDITION_LIST, SHOP_ITEMS, getEdition, getShopItemById } from '../game/catalog';
 import type {
@@ -45,6 +47,7 @@ export function FriendsLobbyModal({
   onJoinRoom,
   onRejoinRoom,
   onSetRoomEdition,
+  onUpdateRoomSettings,
   onAddBot,
   onKickMember,
   onStartRoom,
@@ -62,10 +65,15 @@ export function FriendsLobbyModal({
   wsConnected: boolean;
   selectedEdition: MonopolyEditionId;
   onSelectEdition: (editionId: MonopolyEditionId) => void;
-  onCreateRoom: (roomName: string, editionId: MonopolyEditionId) => void;
+  onCreateRoom: (
+    roomName: string,
+    editionId: MonopolyEditionId,
+    options?: { fastStart?: boolean; turnTimerSec?: number }
+  ) => void;
   onJoinRoom: (code: string) => void;
   onRejoinRoom?: (code: string) => void;
   onSetRoomEdition: (editionId: MonopolyEditionId) => void;
+  onUpdateRoomSettings?: (settings: { fastStart?: boolean; turnTimerSec?: number }) => void;
   onAddBot: () => void;
   onKickMember?: (userId: string) => void;
   onStartRoom: () => void;
@@ -75,9 +83,19 @@ export function FriendsLobbyModal({
 }) {
   const [joinCode, setJoinCode] = useState('');
   const [roomTitle, setRoomTitle] = useState('');
+  const [createFastStart, setCreateFastStart] = useState(false);
+  const [createTimerSec, setCreateTimerSec] = useState<number>(60);
   const [chatText, setChatText] = useState('');
   const [copied, setCopied] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const TIMER_OPTIONS = [
+    { value: 0, label: 'Выкл' },
+    { value: 30, label: '30с' },
+    { value: 45, label: '45с' },
+    { value: 60, label: '60с' },
+    { value: 90, label: '90с' },
+  ];
 
   if (!open || !profile) return null;
 
@@ -236,11 +254,64 @@ export function FriendsLobbyModal({
                       ))}
                     </div>
                   </div>
+
+                  {/* Fast Start + Turn Timer Controls */}
+                  <div className="space-y-2 pt-1 border-t border-white/10">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={createFastStart}
+                      onClick={() => setCreateFastStart((v) => !v)}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs transition-colors ${
+                        createFastStart
+                          ? 'bg-amber-500/15 border-amber-400/55 text-amber-200'
+                          : 'theme-surface-deep border-white/10 theme-muted hover:text-white'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                        <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        Быстрый старт (+2 улицы)
+                      </span>
+                      <span className="font-mono-num text-[11px] font-bold">
+                        {createFastStart ? 'ВКЛ' : 'ВЫКЛ'}
+                      </span>
+                    </button>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] theme-muted">
+                        <span className="inline-flex items-center gap-1">
+                          <Timer className="w-3 h-3 theme-accent-text" />
+                          Таймер хода (защита от AFK)
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1">
+                        {TIMER_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setCreateTimerSec(opt.value)}
+                            className={`py-1.5 rounded-md text-[11px] font-mono-num font-semibold transition-colors ${
+                              createTimerSec === opt.value
+                                ? 'tab-theme-active'
+                                : 'btn-theme-surface theme-muted hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 </div>
                 <button
                   type="button"
                   disabled={!wsConnected}
-                  onClick={() => onCreateRoom(roomTitle, selectedEdition)}
+                  onClick={() =>
+                    onCreateRoom(roomTitle, selectedEdition, {
+                      fastStart: createFastStart,
+                      turnTimerSec: createTimerSec,
+                    })
+                  }
                   className="btn-theme-primary w-full py-3 min-h-[46px] font-display text-sm font-bold"
                 >
                   Создать комнату
@@ -387,6 +458,77 @@ export function FriendsLobbyModal({
                     {getEdition(room.editionId).ruleTwist}
                   </div>
                 )}
+
+                {/* Room Rules: Fast Start & AFK Turn Timer */}
+                <div className="pt-2.5 mt-2.5 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#070B14] border border-slate-800">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-slate-200 font-semibold">
+                      <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      Быстрый старт (+2 улицы)
+                    </span>
+                    {isHost && onUpdateRoomSettings ? (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={Boolean(room.fastStart)}
+                        onClick={() =>
+                          onUpdateRoomSettings({ fastStart: !room.fastStart })
+                        }
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-mono-num font-bold transition-colors ${
+                          room.fastStart
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {room.fastStart ? 'ВКЛ' : 'ВЫКЛ'}
+                      </button>
+                    ) : (
+                      <span
+                        className={`text-[11px] font-mono-num font-bold ${
+                          room.fastStart ? 'text-amber-300' : 'text-slate-500'
+                        }`}
+                      >
+                        {room.fastStart ? 'ВКЛ' : 'ВЫКЛ'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#070B14] border border-slate-800">
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-200 font-semibold shrink-0">
+                      <Timer className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                      Таймер
+                    </span>
+                    {isHost && onUpdateRoomSettings ? (
+                      <div className="flex items-center gap-1">
+                        {TIMER_OPTIONS.map((opt) => {
+                          const currentTimer = room.turnTimerSec ?? 60;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() =>
+                                onUpdateRoomSettings({ turnTimerSec: opt.value })
+                              }
+                              className={`px-1.5 py-1 rounded text-[10px] font-mono-num font-bold transition-colors ${
+                                currentTimer === opt.value
+                                  ? 'bg-cyan-400 text-slate-950'
+                                  : 'bg-slate-800 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-mono-num font-bold text-cyan-300">
+                        {(room.turnTimerSec ?? 60) > 0
+                          ? `${room.turnTimerSec ?? 60}с / ход`
+                          : 'Без лимита'}
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Players in Lobby */}
