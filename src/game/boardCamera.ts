@@ -131,3 +131,55 @@ export function computeFocusTilePan(
     bounds
   );
 }
+
+export interface Camera3DPresetPose {
+  fov: number;
+  position: [number, number, number];
+  target: [number, number, number];
+}
+
+/**
+ * Computes optimal 3D camera FOV, position, and target for overview & top-down views
+ * so the 11x11 board fills ~94% of mobile portrait, mobile landscape, and desktop canvases.
+ */
+export function compute3DCameraPreset(
+  aspect: number,
+  preset: 'overview' | 'top'
+): Camera3DPresetPose {
+  const safeAspect = Math.max(0.45, Math.min(2.6, aspect || 1));
+  const isPortrait = safeAspect < 1;
+  const fov = isPortrait ? 42 : 38;
+  const halfFovRad = (fov * Math.PI) / 360;
+  const tanHalfFov = Math.tan(halfFovRad);
+  const halfBoard = 7.35;
+
+  if (preset === 'top') {
+    const reqByWidth = halfBoard / (tanHalfFov * safeAspect * 0.92);
+    const reqByHeight = halfBoard / (tanHalfFov * 0.92);
+    const dist = Math.max(19.5, Math.min(40, Math.max(reqByWidth, reqByHeight)));
+    return {
+      fov,
+      position: [0, Number(dist.toFixed(2)), 0.9],
+      target: [0, 0, 0],
+    };
+  }
+
+  // Angled tabletop overview: unit direction (0, 0.862, 0.507) -> ~59.5 deg pitch
+  const dirY = 0.862;
+  const dirZ = 0.507;
+  const frontCornerOffset = halfBoard * dirZ;
+  const reqByWidth = halfBoard / (tanHalfFov * safeAspect * 0.92) + frontCornerOffset;
+  const reqByHeight = (halfBoard * 0.94) / (tanHalfFov * 0.92) + frontCornerOffset * 0.4;
+  const dist = Math.max(22.5, Math.min(41, Math.max(reqByWidth, reqByHeight)));
+
+  return {
+    fov,
+    position: [
+      0,
+      Number((dist * dirY).toFixed(2)),
+      Number((dist * dirZ).toFixed(2)),
+    ],
+    target: [0, 0.0, isPortrait ? 0.12 : 0.22],
+  };
+}
+

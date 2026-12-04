@@ -12,6 +12,7 @@ import {
   Home,
   Landmark,
   List,
+  Lock,
   LogOut,
   MessageSquare,
   MinusCircle,
@@ -971,7 +972,10 @@ export function GameArena({
   };
 
   // Contextual Turn Action CTA Block (used cleanly in portrait, desktop sidebar, and landscape center dock)
-  const renderPrimaryTurnControls = (compactLandscape = false) => {
+  const renderPrimaryTurnControls = (
+    compactLandscape = false,
+    boardInlineRoll = false
+  ) => {
     if (gameState.phase === 'awaiting_debt') {
       const debtor = gameState.players.find((p) => p.id === gameState.debtorId);
       if (isDebtRecovery) {
@@ -1122,6 +1126,47 @@ export function GameArena({
     }
 
     if (gameState.phase === 'awaiting_roll') {
+      if (boardInlineRoll) {
+        if (!activePlayer.inJail && secondsLeft === null) {
+          return null;
+        }
+        return (
+          <div
+            className={`flex items-center justify-center gap-1.5 flex-wrap ${
+              compactLandscape
+                ? 'px-2.5 py-1 rounded-xl bg-[#0B1222]/90 border border-white/10'
+                : 'w-full'
+            }`}
+          >
+            {activePlayer.inJail && (
+              <>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-300 px-1.5">
+                  <Lock className="w-3 h-3" />В Тюрьме
+                </span>
+                <button
+                  type="button"
+                  disabled={activePlayer.money < JAIL_BAIL}
+                  onClick={onPayBail}
+                  className="px-2.5 py-1.5 min-h-[36px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
+                >
+                  Залог {JAIL_BAIL}
+                </button>
+                {activePlayer.jailFreeCards > 0 && (
+                  <button
+                    type="button"
+                    onClick={onUseJailCard}
+                    className="px-2.5 py-1.5 min-h-[36px] rounded-xl bg-pink-500/20 border border-pink-500/50 text-pink-200 text-[11px] font-bold whitespace-nowrap"
+                  >
+                    Пропуск
+                  </button>
+                )}
+              </>
+            )}
+            {renderTimerBadge()}
+          </div>
+        );
+      }
+
       return (
         <div className={`flex items-center gap-2 ${compactLandscape ? '' : 'w-full'}`}>
           <button
@@ -1379,22 +1424,6 @@ export function GameArena({
                 );
               })}
             </div>
-
-            {/* Bottom-left equipped dice readout */}
-            <div className="theme-surface p-1.5 flex items-center justify-center gap-1.5 shrink-0">
-              <NeonDiceFace
-                value={gameState.lastDice?.[0] ?? 5}
-                diceSkinId={activeDiceSkin}
-                rolling={rollingAnim}
-                size={36}
-              />
-              <NeonDiceFace
-                value={gameState.lastDice?.[1] ?? 6}
-                diceSkinId={activeDiceSkin}
-                rolling={rollingAnim}
-                size={36}
-              />
-            </div>
           </div>
 
           {/* CENTER STAGE: Full-Height Board + Anchored Primary Turn CTA */}
@@ -1412,26 +1441,41 @@ export function GameArena({
                 onChangeViewMode={setViewMode}
                 onSelectTile={setSelectedTileId}
                 selectedTileId={selectedTileId}
+                canRollDice={isMyTurn && gameState.phase === 'awaiting_roll'}
+                onRoll={onRoll}
+                onOpenChronicle={() => openDrawerToTab('log')}
               />
             </div>
-            {/* Anchored bottom-center turn CTA bar (never covers outer edge tiles on left/right) */}
-            <div className="pt-1 shrink-0 flex items-center justify-center z-20" data-testid="landscape-turn-cta">
-              {renderPrimaryTurnControls(true)}
-            </div>
+            {/* Anchored bottom-center turn CTA bar (collapsed when in-board dice is awaiting roll) */}
+            {(() => {
+              const landscapeCta = renderPrimaryTurnControls(
+                true,
+                viewMode !== 'track'
+              );
+              if (!landscapeCta) return null;
+              return (
+                <div
+                  className="pt-1 shrink-0 flex items-center justify-center z-20"
+                  data-testid="landscape-turn-cta"
+                >
+                  {landscapeCta}
+                </div>
+              );
+            })()}
           </div>
 
-          {/* RIGHT RAIL: Top Utilities (Chronicle/Menu, Phone-Rotate, Pause/Exit) + Stacked Player Cards */}
-          <div className="w-[186px] sm:w-[202px] shrink-0 flex flex-col justify-between gap-1.5 min-h-0">
-            {/* Top-right utility buttons matching Photo 2 */}
-            <div className="flex items-center justify-end gap-1.5 shrink-0">
+          {/* RIGHT RAIL: Top Utilities + Compact Stacked Player Cards */}
+          <div className="w-[162px] sm:w-[178px] shrink-0 flex flex-col justify-between gap-1 min-h-0">
+            {/* Top-right utility buttons */}
+            <div className="flex items-center justify-end gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => openDrawerToTab(dockTab)}
                 aria-label="Открыть хронику, чат и меню партии"
                 title="Хроника и чат"
-                className="w-9 h-8 btn-theme-primary flex items-center justify-center rounded-lg"
+                className="w-8 h-7 btn-theme-primary flex items-center justify-center rounded-lg"
               >
-                <List className="w-4 h-4" />
+                <List className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
@@ -1444,9 +1488,9 @@ export function GameArena({
                 aria-pressed={true}
                 aria-label="Переключить в вертикальный режим"
                 title="Вернуть вертикальный режим"
-                className="w-9 h-8 tab-theme-active rounded-lg flex items-center justify-center"
+                className="w-8 h-7 tab-theme-active rounded-lg flex items-center justify-center"
               >
-                <ScreenRotateIcon className="w-4 h-4" rotated />
+                <ScreenRotateIcon className="w-3.5 h-3.5" rotated />
               </button>
               <button
                 type="button"
@@ -1457,14 +1501,14 @@ export function GameArena({
                 }}
                 aria-label="Пауза и выход"
                 title="Пауза / Выход"
-                className="w-9 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white rounded-lg"
+                className="w-8 h-7 btn-theme-surface flex items-center justify-center theme-muted hover:text-white rounded-lg"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Vertically stacked sleek Player Cards (Photo 2 right column!) with Floating Cash Deltas */}
-            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-center gap-1.5 py-0.5">
+            {/* Compact vertically stacked Player Cards */}
+            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-center gap-1 py-0.5">
               {gameState.players.map((p, idx) => {
                 const isTurn = idx === gameState.currentPlayerIndex;
                 const playerDeltas = cashDeltas.filter((d) => d.playerId === p.id);
@@ -1473,11 +1517,11 @@ export function GameArena({
                     <button
                       type="button"
                       onClick={() => openDrawerToTab('players')}
-                      className={`w-full text-left px-2 py-1.5 rounded-xl border transition-all flex items-center gap-1.5 relative overflow-hidden ${
+                      className={`w-full text-left px-1.5 py-1 rounded-lg border transition-all flex items-center gap-1.5 relative overflow-hidden ${
                         p.bankrupt
                           ? 'opacity-45 bg-slate-950/70 border-slate-800'
                           : isTurn
-                          ? 'border-[var(--t-accent)] shadow-[0_0_16px_rgba(245,196,81,0.28)]'
+                          ? 'border-[var(--t-accent)] shadow-[0_0_12px_rgba(245,196,81,0.28)]'
                           : 'theme-surface-elev border-white/10 hover:border-white/25'
                       }`}
                       style={
@@ -1488,24 +1532,36 @@ export function GameArena({
                           : undefined
                       }
                     >
-                      <AvatarWithFrame
-                        name={p.name}
-                        avatarUrl={p.avatarUrl}
-                        frameId={p.equipped.frame}
-                        tokenId={p.equipped.token}
-                        color={p.color}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-mono-num text-[12px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">
-                          {p.money.toLocaleString('ru-RU')} {cur}
+                      <div className="w-7 h-7 shrink-0 flex items-center justify-center overflow-visible">
+                        <div className="scale-[0.75] origin-center">
+                          <AvatarWithFrame
+                            name={p.name}
+                            avatarUrl={p.avatarUrl}
+                            frameId={p.equipped.frame}
+                            tokenId={p.equipped.token}
+                            color={p.color}
+                            size="sm"
+                          />
                         </div>
-                        <div className="text-[11px] font-semibold text-white truncate mt-0.5">
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-mono-num text-[10.5px] font-extrabold text-amber-300 leading-tight whitespace-nowrap flex items-center gap-1">
+                          <span>
+                            {p.money.toLocaleString('ru-RU')} {cur}
+                          </span>
+                          {p.inJail && (
+                            <Lock
+                              className="w-2.5 h-2.5 text-rose-400 shrink-0"
+                              aria-label="В тюрьме"
+                            />
+                          )}
+                        </div>
+                        <div className="text-[9.5px] font-semibold text-white truncate">
                           {p.name}
                         </div>
                       </div>
-                      <div className="shrink-0 self-end">
-                        <TokenSprite tokenId={p.equipped.token} color={p.color} size={18} />
+                      <div className="shrink-0">
+                        <TokenSprite tokenId={p.equipped.token} color={p.color} size={13} />
                       </div>
                     </button>
                     {playerDeltas.map((d) => (
@@ -1525,50 +1581,33 @@ export function GameArena({
                 );
               })}
             </div>
-
-            {/* Bottom-right clickable Chronicle ticker */}
-            <button
-              type="button"
-              onClick={() => openDrawerToTab('log')}
-              className="w-full text-left px-2.5 py-1.5 rounded-xl theme-surface border border-white/10 hover:border-[var(--t-accent)]/60 shrink-0"
-            >
-              <div className="text-[10px] font-bold theme-accent-text flex items-center justify-between gap-1">
-                <span className="inline-flex items-center gap-1">
-                  <ScrollText className="w-3 h-3" />
-                  Хроника · Ход {gameState.turnNumber}
-                </span>
-              </div>
-              <div className="text-[10px] theme-muted line-clamp-2 leading-snug mt-0.5">
-                {latestLog?.text || 'Нажмите для просмотра хроники партии'}
-              </div>
-            </button>
           </div>
         </div>
       ) : (
         /* =====================================================================
-           PORTRAIT & DESKTOP MODE — Inspired by Reference Photo 1
-           (Top Utility Icons + Horizontal Player Cards | Unobstructed Board | Bottom Action Dock)
+           PORTRAIT & DESKTOP MODE
+           (Compact Top Utilities + Slim Horizontal Player Strip | Larger Board | Bottom Dock)
            ===================================================================== */
         <>
-          {/* TOP BAR: Compact Corner Utilities + Horizontal Player Cards Row (Photo 1 style!) */}
+          {/* TOP BAR: Compact Corner Utilities + Slim Horizontal Player Cards Row */}
           <div
-            className="sticky top-0 z-30 shrink-0 px-2 sm:px-4 pt-2 pb-1.5 space-y-1.5"
+            className="sticky top-0 z-30 shrink-0 px-2 sm:px-4 pt-1.5 pb-1 space-y-1"
             style={{
               backgroundColor: `${uiTheme.surfaceHex}EE`,
               borderBottom: '1px solid var(--t-border)',
             }}
           >
-            {/* Row 1: Compact Utility Bar (Shop/Coins, Room Badge, Phone-Rotate, Leaderboard, Sound, Pause/Exit) */}
+            {/* Row 1: Compact Utility Bar */}
             <div className="flex items-center justify-between gap-2 max-w-[1440px] mx-auto">
               <div className="flex items-center gap-1.5 min-w-0">
                 <button
                   type="button"
                   onClick={() => onOpenHub('shop')}
                   aria-label={`Магазин и кошелёк ${profile.coins} коинов`}
-                  className="h-9 px-2.5 btn-theme-surface inline-flex items-center gap-1.5 text-xs font-mono-num font-bold theme-accent-text whitespace-nowrap shrink-0"
+                  className="h-8 px-2 btn-theme-surface inline-flex items-center gap-1 text-[11px] font-mono-num font-bold theme-accent-text whitespace-nowrap shrink-0"
                 >
-                  <ShoppingBag className="w-3.5 h-3.5 hidden sm:inline" />
-                  <Coins className="w-3.5 h-3.5" />
+                  <ShoppingBag className="w-3 h-3 hidden sm:inline" />
+                  <Coins className="w-3 h-3" />
                   {profile.coins}
                 </button>
                 <div className="text-[11px] theme-muted truncate hidden xs:block">
@@ -1577,20 +1616,20 @@ export function GameArena({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   data-testid="reaction-picker-btn"
                   onClick={() => setReactionPickerOpen((v) => !v)}
                   aria-label="Отправить быструю реакцию-стикер"
                   title="Быстрая реакция поверх доски"
-                  className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${
+                  className={`w-8 h-8 flex items-center justify-center rounded-lg transition-colors ${
                     reactionPickerOpen
                       ? 'tab-theme-active'
                       : 'btn-theme-surface theme-muted hover:text-white'
                   }`}
                 >
-                  <SmilePlus className="w-4 h-4" />
+                  <SmilePlus className="w-3.5 h-3.5" />
                 </button>
 
                 <button
@@ -1604,9 +1643,9 @@ export function GameArena({
                   aria-pressed={false}
                   aria-label="Переключить в альбомный режим"
                   title="Повернуть экран (альбомный режим)"
-                  className="h-9 px-2 sm:px-2.5 btn-theme-surface inline-flex items-center justify-center gap-1.5 text-xs font-semibold theme-muted hover:text-white whitespace-nowrap"
+                  className="h-8 px-2 btn-theme-surface inline-flex items-center justify-center gap-1 text-xs font-semibold theme-muted hover:text-white whitespace-nowrap"
                 >
-                  <ScreenRotateIcon className="w-4 h-4" />
+                  <ScreenRotateIcon className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Повернуть</span>
                 </button>
 
@@ -1618,9 +1657,9 @@ export function GameArena({
                     onOpenHub('leaderboard');
                   }}
                   aria-label="Таблица лидеров"
-                  className="w-9 h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                  className="w-8 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
                 >
-                  <Trophy className="w-4 h-4" />
+                  <Trophy className="w-3.5 h-3.5" />
                 </button>
 
                 <button
@@ -1631,9 +1670,9 @@ export function GameArena({
                     onToggleMute();
                   }}
                   aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-                  className="w-9 h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                  className="w-8 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
                 >
-                  {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                  {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                 </button>
 
                 <button
@@ -1644,16 +1683,16 @@ export function GameArena({
                     onOpenPause();
                   }}
                   aria-label="Пауза и меню выхода"
-                  className="w-9 h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                  className="w-8 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <LogOut className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            {/* Row 2: Photo-1 Horizontal Player Cards Strip (2-4 players side-by-side at top!) */}
+            {/* Row 2: Ultra-Compact Horizontal Player Strip (saves vertical space for board!) */}
             <div
-              className="max-w-[1440px] mx-auto grid gap-1.5"
+              className="max-w-[1440px] mx-auto grid gap-1"
               style={{
                 gridTemplateColumns: `repeat(${Math.max(2, gameState.players.length)}, minmax(0, 1fr))`,
               }}
@@ -1667,25 +1706,22 @@ export function GameArena({
                     <button
                       type="button"
                       onClick={() => openDrawerToTab('players')}
-                      className={`w-full rounded-xl px-2 py-1.5 border transition-all flex flex-col items-center text-center relative overflow-hidden ${
+                      className={`w-full rounded-lg px-1 sm:px-2 py-1 border transition-all flex flex-col sm:flex-row items-center sm:text-left text-center gap-0.5 sm:gap-2 relative overflow-hidden ${
                         p.bankrupt
                           ? 'opacity-45 bg-slate-950/60 border-slate-800'
                           : isTurn
-                          ? 'border-[var(--t-accent)] shadow-[0_0_16px_rgba(245,196,81,0.28)]'
+                          ? 'border-[var(--t-accent)] shadow-[0_0_12px_rgba(245,196,81,0.28)]'
                           : 'bg-[#080C17]/85 border-white/10 hover:border-white/25'
                       }`}
                       style={
                         isTurn && !p.bankrupt
                           ? {
-                              background: `linear-gradient(180deg, ${uiTheme.accentHex}38 0%, ${uiTheme.surfaceHex}EE 100%)`,
+                              background: `linear-gradient(135deg, ${uiTheme.accentHex}34 0%, ${uiTheme.surfaceHex}EE 100%)`,
                             }
                           : undefined
                       }
                     >
-                      <div className="text-[10px] sm:text-xs font-bold text-white truncate w-full leading-tight">
-                        {p.name}
-                      </div>
-                      <div className="relative my-1 flex items-center justify-center">
+                      <div className="relative shrink-0 hidden sm:flex items-center justify-center">
                         <AvatarWithFrame
                           name={p.name}
                           avatarUrl={p.avatarUrl}
@@ -1694,19 +1730,33 @@ export function GameArena({
                           color={p.color}
                           size="sm"
                         />
-                        <span className="absolute -bottom-1 -right-2 bg-[#070B14]/90 rounded-full p-0.5 border border-white/15">
-                          <TokenSprite tokenId={p.equipped.token} color={p.color} size={14} />
+                        <span className="absolute -bottom-1 -right-1 bg-[#070B14]/95 rounded-full p-0.5 border border-white/20">
+                          <TokenSprite tokenId={p.equipped.token} color={p.color} size={12} />
                         </span>
                       </div>
-                      <div className="font-mono-num text-[11px] sm:text-xs font-extrabold text-amber-300 leading-tight whitespace-nowrap">
-                        {p.money.toLocaleString('ru-RU')} {cur}
+                      <div className="min-w-0 w-full flex-1">
+                        <div className="text-[9.5px] sm:text-[11px] font-bold text-white leading-tight flex items-center justify-center sm:justify-start gap-1">
+                          <span className="sm:hidden shrink-0 inline-flex items-center">
+                            <TokenSprite tokenId={p.equipped.token} color={p.color} size={12} />
+                          </span>
+                          <span className="truncate">{p.name}</span>
+                          {p.inJail && (
+                            <Lock
+                              className="w-2.5 h-2.5 text-rose-400 shrink-0"
+                              aria-label="В тюрьме"
+                            />
+                          )}
+                        </div>
+                        <div className="font-mono-num text-[10px] sm:text-xs font-extrabold text-amber-300 leading-tight whitespace-nowrap mt-0.5 sm:mt-0">
+                          {p.money.toLocaleString('ru-RU')} {cur}
+                        </div>
                       </div>
                     </button>
                     {playerDeltas.map((d) => (
                       <div
                         key={d.id}
                         data-testid="floating-cash-delta"
-                        className={`pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 z-40 font-mono-num text-[11px] font-black px-1.5 py-0.5 rounded-md shadow-xl whitespace-nowrap animate-cash-float ${
+                        className={`pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 z-40 font-mono-num text-[10px] font-black px-1.5 py-0.5 rounded-md shadow-xl whitespace-nowrap animate-cash-float ${
                           d.amount > 0
                             ? 'bg-emerald-500/95 text-slate-950'
                             : 'bg-rose-500/95 text-white'
@@ -1722,9 +1772,9 @@ export function GameArena({
           </div>
 
           {/* MAIN PLAYFIELD */}
-          <div className="flex-1 w-full max-w-[1440px] mx-auto px-2.5 sm:px-5 py-2.5 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start pb-20 lg:pb-6">
+          <div className="flex-1 w-full max-w-[1440px] mx-auto px-1.5 sm:px-5 py-1.5 sm:py-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-start pb-16 lg:pb-6">
             {/* PRIMARY BOARD */}
-            <div className="lg:col-span-8 flex flex-col gap-2.5">
+            <div className="lg:col-span-8 flex flex-col gap-2">
               <MonopolyBoard
                 gameState={gameState}
                 boardSkinId={profile.equipped.board}
@@ -1737,43 +1787,24 @@ export function GameArena({
                 onChangeViewMode={setViewMode}
                 onSelectTile={setSelectedTileId}
                 selectedTileId={selectedTileId}
+                canRollDice={isMyTurn && gameState.phase === 'awaiting_roll'}
+                onRoll={onRoll}
+                onOpenChronicle={() => openDrawerToTab('log')}
               />
 
-              {/* Mobile Portrait Compact Turn + Equipped Dice Bar (right below board!) */}
-              <div className="lg:hidden theme-surface p-2.5 space-y-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex items-center gap-1 shrink-0">
-                    <NeonDiceFace
-                      value={gameState.lastDice?.[0] ?? 5}
-                      diceSkinId={activeDiceSkin}
-                      rolling={rollingAnim}
-                      size={40}
-                    />
-                    <NeonDiceFace
-                      value={gameState.lastDice?.[1] ?? 6}
-                      diceSkinId={activeDiceSkin}
-                      rolling={rollingAnim}
-                      size={40}
-                    />
+              {/* Mobile Portrait Contextual Turn Action Bar (only shown when non-board actions/status exist; no duplicate dice or bottom chronicle) */}
+              {(() => {
+                const mobileTurnControls = renderPrimaryTurnControls(
+                  false,
+                  viewMode !== 'track'
+                );
+                if (!mobileTurnControls) return null;
+                return (
+                  <div className="lg:hidden theme-surface p-2">
+                    {mobileTurnControls}
                   </div>
-                  <div className="flex-1 min-w-0">{renderPrimaryTurnControls(false)}</div>
-                </div>
-
-                {/* Clickable 1-Line Live Chronicle Ticker on mobile (opens Chronicle drawer!) */}
-                <button
-                  type="button"
-                  onClick={() => openDrawerToTab('log')}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg theme-surface-deep border border-white/10 flex items-center justify-between gap-2 text-[11px]"
-                >
-                  <span className="inline-flex items-center gap-1.5 min-w-0">
-                    <ScrollText className="w-3.5 h-3.5 theme-accent-text shrink-0" />
-                    <span className="truncate text-slate-200">
-                      {latestLog?.text || `Хроника партии · Ход ${gameState.turnNumber}`}
-                    </span>
-                  </span>
-                  <span className="theme-accent-text font-semibold shrink-0">Хроника</span>
-                </button>
-              </div>
+                );
+              })()}
             </div>
 
             {/* DESKTOP RIGHT SIDEBAR: Dice/Turn Tray + Quick Property Actions + 4-Tab Dock (Chronicle default) */}
@@ -2507,7 +2538,7 @@ export function GameArena({
                   {inspectedTile.kind === 'corner_parking' &&
                     `Бонус-Зона накапливает штрафы и налоги. Сейчас в банке: ${gameState.parkingPool} ${cur}.`}
                   {inspectedTile.kind === 'corner_jail' &&
-                    `Выход из Тюрьмы: выбросить дубль, оплатить залог ${JAIL_BAIL} ${cur} или использовать карту пропуска.`}
+                    `Попадание на клетку «Тюрьма» отправляет игрока под стражу. Выход: выбросить дубль, оплатить залог ${JAIL_BAIL} ${cur} или использовать карту пропуска.`}
                   {inspectedTile.kind === 'corner_goto_jail' &&
                     'Отправляет фишку игрока прямиком в Тюрьму без выплаты зарплаты круга.'}
                   {inspectedTile.kind === 'chance' &&

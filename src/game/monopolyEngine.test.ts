@@ -434,4 +434,34 @@ test('applyAfkTimeoutAction advances stalled turn and getPlayerActionHints compu
   assert.equal(afterTimeout.phase, 'awaiting_roll');
 });
 
+test('landing on Jail tile (corner_jail) and Arrest tile (corner_goto_jail) both imprison the player', () => {
+  // 1. Direct landing on tile 10 (Тюрьма)
+  let stateDirect = makeTwoPlayerGame('bots');
+  stateDirect.players[0].position = 6;
+  stateDirect = rollDiceAndMove(stateDirect, [1, 3]); // 6 + 4 = 10
+  assert.equal(stateDirect.players[0].position, JAIL_TILE_ID);
+  assert.equal(stateDirect.players[0].inJail, true);
+  assert.equal(stateDirect.players[0].jailTurns, 0);
+  assert.equal(stateDirect.lastSoundEvent?.type, 'jail_enter');
+
+  // 2. Landing on tile 30 (Арест) sends player to tile 10 and imprisons them
+  let stateArrest = makeTwoPlayerGame('bots');
+  stateArrest.players[0].position = 26;
+  stateArrest = rollDiceAndMove(stateArrest, [1, 3]); // 26 + 4 = 30
+  assert.equal(stateArrest.players[0].position, JAIL_TILE_ID);
+  assert.equal(stateArrest.players[0].inJail, true);
+  assert.equal(stateArrest.players[0].jailTurns, 0);
+  assert.equal(stateArrest.lastSoundEvent?.type, 'jail_enter');
+});
+
+test('compute3DCameraPreset keeps mobile portrait 3D board tight and readable', async () => {
+  const { compute3DCameraPreset } = await import('./boardCamera');
+  const portrait = compute3DCameraPreset(0.82, 'overview');
+  const desktop = compute3DCameraPreset(1.45, 'overview');
+  assert.equal(portrait.fov, 42);
+  assert.equal(desktop.fov, 38);
+  const portraitDist = Math.hypot(portrait.position[1], portrait.position[2]);
+  assert.ok(portraitDist < 32, `Portrait distance ${portraitDist} should stay tight under 32 units`);
+  assert.ok(portraitDist >= 22.5);
+});
 

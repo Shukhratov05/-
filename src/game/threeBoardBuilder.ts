@@ -1576,7 +1576,7 @@ export function buildThemedBoardAssembly(
   const slabTex = createSlabTexture(theme.sculpture, theme.slabHex);
   const slabMat = new THREE.MeshPhysicalMaterial({
     color: slabTex ? '#FFFFFF' : theme.slabHex,
-    map: slabTex ?? undefined,
+    ...(slabTex ? { map: slabTex } : {}),
     roughness: theme.sculpture === 'volcano' ? 0.8 : theme.sculpture === 'compass' ? 0.22 : 0.42,
     metalness: theme.sculpture === 'pyramid' || theme.sculpture === 'tower' ? 0.45 : 0.18,
     clearcoat: theme.sculpture === 'compass' || theme.sculpture === 'bank_dome' ? 0.68 : 0.25,
@@ -2325,6 +2325,190 @@ export function buildBoardCenterSculpture(
  * warm golden sandstone for Solar Desert, or rich dark themes for Obsidian/Cyber/Gold/Arctic/Neon)
  * while keeping real city photography vivid and Cyrillic text super crisp.
  */
+export function createOwnerCrestTexture(
+  tokenId: string,
+  ownerColor: string,
+  ownerName: string,
+  maxAnisotropy = 8
+): THREE.CanvasTexture {
+  const size = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2 - 4;
+  const r = 68;
+
+  // Soft outer shadow disc
+  const shadow = ctx.createRadialGradient(cx, cy + 6, r * 0.55, cx, cy + 6, r + 18);
+  shadow.addColorStop(0, 'rgba(0,0,0,0.75)');
+  shadow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = shadow;
+  ctx.beginPath();
+  ctx.arc(cx, cy + 6, r + 18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Core circular medallion
+  ctx.fillStyle = '#070D1C';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle player-tinted inner wash
+  ctx.fillStyle = `${ownerColor}30`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Vivid player color ring
+  ctx.strokeStyle = ownerColor;
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 4, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Inner crisp highlight ring
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 12, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Crisp vector token silhouette inside the medallion
+  ctx.save();
+  ctx.translate(cx, cy - 4);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.fillStyle = ownerColor;
+  ctx.lineWidth = 5;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (tokenId === 'token_crown') {
+    ctx.beginPath();
+    ctx.moveTo(-30, 18);
+    ctx.lineTo(-24, -14);
+    ctx.lineTo(-8, 2);
+    ctx.lineTo(0, -24);
+    ctx.lineTo(8, 2);
+    ctx.lineTo(24, -14);
+    ctx.lineTo(30, 18);
+    ctx.closePath();
+    ctx.fillStyle = '#FACC15';
+    ctx.fill();
+    ctx.stroke();
+  } else if (tokenId === 'token_tophat') {
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(-18, -22, 36, 30);
+    ctx.strokeRect(-18, -22, 36, 30);
+    ctx.fillStyle = '#E11D48';
+    ctx.fillRect(-18, 0, 36, 8);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(-30, 8, 60, 8);
+    ctx.strokeRect(-30, 8, 60, 8);
+  } else if (tokenId === 'token_rocket') {
+    ctx.beginPath();
+    ctx.moveTo(0, -28);
+    ctx.quadraticCurveTo(18, -8, 12, 16);
+    ctx.lineTo(-12, 16);
+    ctx.quadraticCurveTo(-18, -8, 0, -28);
+    ctx.closePath();
+    ctx.fillStyle = '#F97316';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -4, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fill();
+  } else if (tokenId === 'token_chess_knight') {
+    ctx.beginPath();
+    ctx.moveTo(-18, 20);
+    ctx.lineTo(-14, -4);
+    ctx.lineTo(-22, -10);
+    ctx.lineTo(-6, -24);
+    ctx.lineTo(14, -18);
+    ctx.lineTo(20, 4);
+    ctx.lineTo(14, 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (tokenId === 'token_classic_car') {
+    ctx.beginPath();
+    ctx.roundRect(-26, -6, 52, 18, 6);
+    ctx.fillStyle = '#FB7185';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-15, 16, 7, 0, Math.PI * 2);
+    ctx.arc(15, 16, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#FACC15';
+    ctx.fill();
+  } else if (tokenId === 'token_yacht') {
+    ctx.beginPath();
+    ctx.moveTo(-26, 6);
+    ctx.lineTo(26, 6);
+    ctx.lineTo(16, 20);
+    ctx.lineTo(-20, 20);
+    ctx.closePath();
+    ctx.fillStyle = '#38BDF8';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-4, 4);
+    ctx.lineTo(-4, -24);
+    ctx.lineTo(18, 4);
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+  } else if (tokenId === 'token_dragon' || tokenId === 'token_phoenix' || tokenId === 'token_wolf') {
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(24, -4);
+    ctx.lineTo(16, 20);
+    ctx.lineTo(0, 10);
+    ctx.lineTo(-16, 20);
+    ctx.lineTo(-24, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Crystal / Drone / Katana signature diamond
+    ctx.beginPath();
+    ctx.moveTo(0, -26);
+    ctx.lineTo(22, 0);
+    ctx.lineTo(0, 26);
+    ctx.lineTo(-22, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Player short tag pill at bottom edge of badge
+  const initial = (ownerName || 'ИГ').trim().slice(0, 2).toUpperCase();
+  ctx.fillStyle = ownerColor;
+  ctx.beginPath();
+  ctx.roundRect(cx - 28, size - 44, 56, 30, 12);
+  ctx.fill();
+  ctx.strokeStyle = '#070D1C';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#050914';
+  ctx.font = '900 18px "Space Grotesk", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(initial, cx, size - 29);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createTileFaceTexture(
   tile: BoardTile,
   theme: Board3DTheme,
@@ -2333,7 +2517,8 @@ export function createTileFaceTexture(
   mortgaged: boolean,
   atlasImages: Map<string, HTMLImageElement>,
   currencySymbol: string,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  ownerInitial?: string
 ): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
@@ -2504,7 +2689,7 @@ export function createTileFaceTexture(
   ctx.fillRect(pad, footerY, size - pad * 2, footerH - pad);
 
   ctx.fillStyle = ownerColor || districtHex;
-  ctx.fillRect(pad, footerY, size - pad * 2, 6);
+  ctx.fillRect(pad, footerY, size - pad * 2, 8);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -2531,9 +2716,25 @@ export function createTileFaceTexture(
   }
 
   // 5. Crisp tile frame + owner highlight border
-  ctx.lineWidth = ownerColor ? 18 : 8;
+  ctx.lineWidth = ownerColor ? 20 : 8;
   ctx.strokeStyle = ownerColor || (isLightBoard ? '#64748B88' : `${theme.trimHex}AA`);
   ctx.strokeRect(7, 7, size - 14, size - 14);
+
+  // 5b. Owner corner stamp on tile face when owned
+  if (ownerColor) {
+    ctx.fillStyle = ownerColor;
+    ctx.beginPath();
+    ctx.arc(54, pad + headerH + 40, 32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#070D1C';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.fillStyle = '#050914';
+    ctx.font = '900 24px "Space Grotesk", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText((ownerInitial || '★').slice(0, 2).toUpperCase(), 54, pad + headerH + 41);
+  }
 
   // 6. Houses / Hotel badge if built
   if (houses > 0) {

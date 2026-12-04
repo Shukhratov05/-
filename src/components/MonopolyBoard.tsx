@@ -11,6 +11,7 @@ import {
   Plus,
   RotateCcw,
   Rows3,
+  ScrollText,
   Sparkles,
   Train,
   Zap,
@@ -30,10 +31,34 @@ import {
 } from '../game/catalog';
 import { calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
 import { getUiTheme } from '../game/themes';
-import type { BoardTile, MonopolyGameState } from '../game/types';
+import type { BoardTile, GamePlayer, MonopolyGameState } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
-import { TokenSprite } from './IconsAndSprites';
+import { NeonDiceFace, TokenSprite } from './IconsAndSprites';
 import { MonopolyBoard3D } from './MonopolyBoard3D';
+
+function OwnerCrestBadge({ owner }: { owner: GamePlayer }) {
+  const [imgErr, setImgErr] = useState(false);
+  return (
+    <div
+      data-testid="tile-owner-badge"
+      title={`Владелец: ${owner.name}`}
+      className="pointer-events-none absolute top-[8px] left-[2px] z-20 w-[19px] h-[19px] sm:w-[22px] sm:h-[22px] rounded-full bg-[#060A14] flex items-center justify-center overflow-hidden shadow-[0_2px_7px_rgba(0,0,0,0.95)]"
+      style={{ border: `2px solid ${owner.color}` }}
+    >
+      {owner.avatarUrl && !imgErr ? (
+        <img
+          src={owner.avatarUrl}
+          alt={owner.name}
+          referrerPolicy="no-referrer"
+          onError={() => setImgErr(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <TokenSprite tokenId={owner.equipped.token} color={owner.color} size={13} />
+      )}
+    </div>
+  );
+}
 
 export type BoardViewMode = '3d' | 'map' | 'track';
 
@@ -75,6 +100,9 @@ export function MonopolyBoard({
   onChangeViewMode,
   onSelectTile,
   selectedTileId,
+  canRollDice = false,
+  onRoll,
+  onOpenChronicle,
 }: {
   gameState: MonopolyGameState;
   boardSkinId: string;
@@ -87,6 +115,9 @@ export function MonopolyBoard({
   onChangeViewMode: (m: BoardViewMode) => void;
   onSelectTile: (tileId: number) => void;
   selectedTileId: number | null;
+  canRollDice?: boolean;
+  onRoll?: () => void;
+  onOpenChronicle?: () => void;
 }) {
   const skinItem = getShopItemById(boardSkinId);
   const uiTheme = getUiTheme(uiThemeId);
@@ -94,6 +125,7 @@ export function MonopolyBoard({
   const tiles = getBoardTiles(gameState.editionId);
   const cur = gameState.currencySymbol || edition.currencySymbol;
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
+  const activeDiceSkin = activePlayer?.equipped.dice || 'dice_plasma';
 
   const theme = {
     border: `${skinItem?.accentHex || '#00F0FF'}66`,
@@ -515,7 +547,7 @@ export function MonopolyBoard({
           className={
             landscapeMode
               ? 'w-full flex-1 min-h-0'
-              : 'w-full h-[47vh] min-h-[320px] sm:h-[64vh] lg:h-[75vh] max-h-[760px]'
+              : 'w-full h-[calc(100dvh-194px)] min-h-[380px] sm:h-[68vh] lg:h-[75vh] max-h-[820px]'
           }
           data-testid="monopoly-board-3d"
         >
@@ -528,6 +560,9 @@ export function MonopolyBoard({
             landscapeRotated={landscapeRotated}
             selectedTileId={selectedTileId}
             onSelectTile={onSelectTile}
+            canRollDice={canRollDice}
+            onRoll={onRoll}
+            onOpenChronicle={onOpenChronicle}
           />
         </div>
       )}
@@ -545,7 +580,7 @@ export function MonopolyBoard({
           } ${
             landscapeMode
               ? 'flex-1 min-h-0'
-              : 'h-[47vh] min-h-[320px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
+              : 'h-[56vh] min-h-[350px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
           }`}
           style={{
             borderColor: theme.border,
@@ -612,45 +647,113 @@ export function MonopolyBoard({
                   />
                 )}
 
-                <div className="relative z-10 flex flex-col items-center gap-1.5 max-w-[88%]">
+                <div className="relative z-10 flex flex-col items-center gap-2 max-w-[90%]">
                   <div className="text-[10px] sm:text-xs font-medium tracking-wider text-cyan-300/90">
-                    {edition.name} · {theme.title} · Ход {gameState.turnNumber}
+                    {edition.name} · Ход {gameState.turnNumber} ·{' '}
+                    <span className="font-mono-num text-lime-300">
+                      {gameState.parkingPool} {cur}
+                    </span>
                   </div>
-                  <div className="font-display text-sm sm:text-xl font-bold text-white tracking-tight leading-tight">
+                  <div className="font-display text-sm sm:text-lg font-bold text-white tracking-tight leading-tight">
                     {uiTheme.logoOverline} {uiTheme.logoTitle}
                   </div>
 
-                  <div className="flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2.5 text-[11px] sm:text-xs text-slate-300">
-                    <span className="whitespace-nowrap">
-                      Бонус-зона:{' '}
-                      <strong className="font-mono-num text-lime-300">
-                        {gameState.parkingPool} {cur}
-                      </strong>
-                    </span>
-                    <span aria-hidden="true" className="hidden sm:inline">·</span>
-                    <span className="whitespace-nowrap text-slate-400">
-                      {gameState.mode === 'friends' ? 'Рейтинг друзей' : 'Матч с ботами'}
-                    </span>
-                  </div>
-
-                  {gameState.lastCard ? (
-                    <div className="mt-1 px-3 py-2 rounded-xl bg-[#0D1426]/95 border border-pink-500/45 max-w-xs">
-                      <div className="text-[11px] font-semibold text-pink-300">
-                        {gameState.lastCard.deck === 'chance' ? 'Шанс' : 'Казна'} ·{' '}
-                        {gameState.lastCard.title}
-                      </div>
-                      <div className="text-[11px] text-slate-200 mt-0.5 leading-snug">
-                        {gameState.lastCard.description}
-                      </div>
+                  {/* Interactive In-Board 2D Dice Tray (tap directly on dice to roll + rolling animation inside board!) */}
+                  <button
+                    type="button"
+                    data-testid="board-2d-dice-btn"
+                    disabled={!canRollDice || Boolean(rollingAnim)}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => {
+                      if (Date.now() < suppressClickUntilRef.current) return;
+                      if (canRollDice && !rollingAnim && onRoll) {
+                        onRoll();
+                      }
+                    }}
+                    aria-label={
+                      canRollDice
+                        ? 'Бросить кубики на 2D-доске'
+                        : 'Кубики последнего броска'
+                    }
+                    className={`px-3.5 py-2 rounded-2xl border flex flex-col items-center gap-1 transition-all ${
+                      canRollDice
+                        ? 'bg-[#0C1730]/95 border-[var(--t-accent)] shadow-[0_0_24px_rgba(0,240,255,0.28)] cursor-pointer hover:scale-[1.03] active:scale-95'
+                        : 'bg-[#0A1122]/85 border-white/10 cursor-default'
+                    }`}
+                  >
+                    <div
+                      className={`flex items-center gap-2.5 ${
+                        rollingAnim ? 'animate-dice-tumble' : ''
+                      }`}
+                    >
+                      <NeonDiceFace
+                        value={gameState.lastDice?.[0] ?? 5}
+                        diceSkinId={activeDiceSkin}
+                        rolling={rollingAnim}
+                        size={landscapeMode ? 36 : 44}
+                      />
+                      <NeonDiceFace
+                        value={gameState.lastDice?.[1] ?? 6}
+                        diceSkinId={activeDiceSkin}
+                        rolling={rollingAnim}
+                        size={landscapeMode ? 36 : 44}
+                      />
                     </div>
-                  ) : gameState.logs[0] ? (
-                    <div className="mt-1 px-3 py-1.5 rounded-lg bg-[#0D1426]/85 border border-slate-700/70 max-w-xs text-[11px] sm:text-xs text-slate-200 leading-snug line-clamp-2">
-                      {gameState.logs[0].text}
-                    </div>
-                  ) : null}
+                    <span
+                      className={`text-[10px] sm:text-[11px] font-display font-bold leading-none ${
+                        canRollDice ? 'theme-accent-text' : 'text-slate-400'
+                      }`}
+                    >
+                      {rollingAnim
+                        ? 'Бросаем...'
+                        : canRollDice
+                        ? 'Нажмите на кубики'
+                        : `${activePlayer?.name ?? ''}: ${
+                            (gameState.lastDice?.[0] ?? 5) + (gameState.lastDice?.[1] ?? 6)
+                          }`}
+                    </span>
+                  </button>
 
-                  <div className="mt-1 text-[10px] text-slate-300/85">
-                    Нажмите на любой город, чтобы открыть карточку собственности
+                  {/* Clickable In-Board Chronicle Card (opens Chronicle drawer/tab!) */}
+                  <button
+                    type="button"
+                    data-testid="board-2d-chronicle-btn"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => {
+                      if (Date.now() < suppressClickUntilRef.current) return;
+                      onOpenChronicle?.();
+                    }}
+                    aria-label="Открыть хронику партии"
+                    className={`w-full max-w-xs px-3 py-2 rounded-xl border text-left transition-colors active:scale-[0.98] ${
+                      gameState.lastCard
+                        ? 'bg-[#0D1426]/95 border-pink-500/50 hover:border-pink-400'
+                        : 'bg-[#0D1426]/90 border-slate-700/80 hover:border-[var(--t-accent)]/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold">
+                      <span
+                        className={`inline-flex items-center gap-1 truncate ${
+                          gameState.lastCard ? 'text-pink-300' : 'theme-accent-text'
+                        }`}
+                      >
+                        <ScrollText className="w-3 h-3 shrink-0" />
+                        {gameState.lastCard
+                          ? `${gameState.lastCard.deck === 'chance' ? 'Шанс' : 'Казна'} · ${
+                              gameState.lastCard.title
+                            }`
+                          : `Хроника · Ход ${gameState.turnNumber}`}
+                      </span>
+                      <span className="text-[9.5px] text-slate-400 shrink-0">Открыть ›</span>
+                    </div>
+                    <div className="text-[11px] text-slate-200 mt-0.5 leading-snug line-clamp-2">
+                      {gameState.lastCard
+                        ? gameState.lastCard.description
+                        : gameState.logs[0]?.text || 'Нажмите для просмотра хроники партии'}
+                    </div>
+                  </button>
+
+                  <div className="text-[10px] text-slate-300/80">
+                    Клик по городу — карточка собственности
                   </div>
                 </div>
               </div>
@@ -730,6 +833,16 @@ export function MonopolyBoard({
                       >
                         <div className="absolute inset-0 bg-gradient-to-b from-[#070B14]/25 via-[#070B14]/35 to-[#060912]/95" />
                       </CityPhotoTile>
+                    )}
+
+                    {/* Owner Crest Badge directly over bought property */}
+                    {owner && <OwnerCrestBadge owner={owner} />}
+
+                    {/* Jail Lock Indicator when someone is imprisoned on Tile 10 */}
+                    {tile.kind === 'corner_jail' && occupants.some((o) => o.inJail) && (
+                      <div className="pointer-events-none absolute top-[8px] right-[2px] z-20 px-1 py-0.5 rounded bg-rose-600/90 text-white">
+                        <Lock className="w-2.5 h-2.5" />
+                      </div>
                     )}
 
                     {/* Top District Color Bar + Houses/Hotel/Monopoly Indicator */}
