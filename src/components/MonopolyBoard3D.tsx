@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Compass, Dices, Eye, LocateFixed, ScrollText } from 'lucide-react';
+import { Compass, Eye, LocateFixed, ScrollText } from 'lucide-react';
 import { compute3DCameraPreset, computeRaycasterNDC } from '../game/boardCamera';
 import { getBoardTiles, getEdition, getShopItemById } from '../game/catalog';
 import { getUiTheme } from '../game/themes';
@@ -86,6 +86,25 @@ function getSlotOffset(indexInTile: number, totalInTile: number): [number, numbe
   return [Math.cos(angle) * radius, Math.sin(angle) * radius];
 }
 
+function createDiceGlowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.28, 'rgba(195, 248, 255, 0.85)');
+  grad.addColorStop(0.62, 'rgba(0, 240, 255, 0.36)');
+  grad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   gameState,
   boardSkinId,
@@ -100,7 +119,6 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   onOpenChronicle,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const diceOverlayRef = useRef<HTMLDivElement | null>(null);
   const chronicleOverlayRef = useRef<HTMLDivElement | null>(null);
 
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
@@ -181,6 +199,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     diceGroup: THREE.Group;
     dicePadRing: THREE.Mesh;
     diceHitProxy: THREE.Mesh;
+    diceGlowLight: THREE.PointLight;
+    d1Aura: THREE.Sprite;
+    d2Aura: THREE.Sprite;
     boardDice: {
       d1: THREE.Mesh;
       d2: THREE.Mesh;
@@ -333,7 +354,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     // Glowing interactive pad beneath the 3D dice on the inner court
     const dicePadRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.42, 1.66, 36),
+      new THREE.RingGeometry(1.42, 1.7, 36),
       new THREE.MeshBasicMaterial({
         color: '#00F0FF',
         side: THREE.DoubleSide,
@@ -342,20 +363,61 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       })
     );
     dicePadRing.rotation.x = -Math.PI / 2;
-    dicePadRing.scale.set(1.35, 0.78, 1);
+    dicePadRing.scale.set(1.38, 0.82, 1);
     dicePadRing.position.set(0, 0.175, 2.24);
     scene.add(dicePadRing);
 
+    // Additive glowing halos & local spotlight on 3D dice when it's player's turn to roll
+    const diceGlowTex = createDiceGlowTexture();
+    diceGlowTex.userData.sharedTexture = true;
+    const d1Aura = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: diceGlowTex,
+        color: '#00F0FF',
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        toneMapped: false,
+      })
+    );
+    d1Aura.position.set(-0.96, 0.56, 2.24);
+    d1Aura.scale.set(2.2, 2.2, 1);
+    d1Aura.renderOrder = 3;
+    d1Aura.visible = false;
+    scene.add(d1Aura);
+
+    const d2Aura = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: diceGlowTex,
+        color: '#00F0FF',
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        toneMapped: false,
+      })
+    );
+    d2Aura.position.set(0.96, 0.56, 2.24);
+    d2Aura.scale.set(2.2, 2.2, 1);
+    d2Aura.renderOrder = 3;
+    d2Aura.visible = false;
+    scene.add(d2Aura);
+
+    const diceGlowLight = new THREE.PointLight('#00F0FF', 0, 6.2, 1.4);
+    diceGlowLight.position.set(0, 1.72, 2.24);
+    scene.add(diceGlowLight);
+
     // Generous invisible raycast proxy wrapping both 3D dice for reliable tap-to-roll
     const diceHitProxy = new THREE.Mesh(
-      new THREE.BoxGeometry(3.6, 1.45, 1.85),
+      new THREE.BoxGeometry(3.8, 1.65, 2.05),
       new THREE.MeshBasicMaterial({
         transparent: true,
         opacity: 0,
         depthWrite: false,
       })
     );
-    diceHitProxy.position.set(0, 0.65, 2.24);
+    diceHitProxy.position.set(0, 0.68, 2.24);
     diceHitProxy.userData = { isDiceHit: true };
     scene.add(diceHitProxy);
 
@@ -390,7 +452,6 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     let lastClock = performance.now();
     let elapsed = 0;
     const particleDummy = new THREE.Object3D();
-    const scratchDiceProj = new THREE.Vector3();
     const scratchLogProj = new THREE.Vector3();
 
     const afterDraw = (done: () => void) => {
@@ -451,6 +512,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       diceGroup,
       dicePadRing,
       diceHitProxy,
+      diceGlowLight,
+      d1Aura,
+      d2Aura,
       boardDice: null as {
         d1: THREE.Mesh;
         d2: THREE.Mesh;
@@ -473,35 +537,16 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       const { w, h } = ctxObj.viewportSize;
       if (w <= 0 || h <= 0) return;
 
-      // 1. Project interactive dice prompt cleanly under the 3D dice tray (0, 0.22, 2.68)
-      const diceBtn = diceOverlayRef.current;
-      let resolvedDiceBottomY = h * 0.54;
-      if (diceBtn) {
-        scratchDiceProj.set(0, 0.22, 2.68).project(camera);
-        if (scratchDiceProj.z >= -1 && scratchDiceProj.z <= 1) {
-          const rawX = (scratchDiceProj.x * 0.5 + 0.5) * w;
-          const rawY = (-scratchDiceProj.y * 0.5 + 0.5) * h;
-          const cx = Math.max(70, Math.min(w - 70, rawX));
-          const cy = Math.max(44, Math.min(h - 98, rawY));
-          diceBtn.style.left = `${cx}px`;
-          diceBtn.style.top = `${cy}px`;
-          diceBtn.style.opacity = '1';
-          resolvedDiceBottomY = cy + (diceBtn.offsetHeight || 28) * 0.5;
-        } else {
-          diceBtn.style.opacity = '0';
-        }
-      }
-
-      // 2. Project clickable Chronicle plaque below the dice CTA inside the lower inner court
+      // Project clickable Chronicle plaque inside the lower inner court below the 3D dice
       const chronBtn = chronicleOverlayRef.current;
       if (chronBtn) {
-        scratchLogProj.set(0, 0.22, 3.65).project(camera);
+        scratchLogProj.set(0, 0.22, 3.72).project(camera);
         if (scratchLogProj.z >= -1 && scratchLogProj.z <= 1) {
           const rawX = (scratchLogProj.x * 0.5 + 0.5) * w;
           const rawY = (-scratchLogProj.y * 0.5 + 0.5) * h;
           const cx = Math.max(w * 0.28, Math.min(w * 0.72, rawX));
-          const minTop = diceBtn ? resolvedDiceBottomY + 8 : h * 0.56;
-          const maxTop = Math.max(minTop, h - 102);
+          const minTop = h * 0.56;
+          const maxTop = Math.max(minTop, h - 98);
           const topY = Math.max(minTop, Math.min(maxTop, rawY));
           chronBtn.style.left = `${cx}px`;
           chronBtn.style.top = `${topY}px`;
@@ -572,14 +617,54 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         }
       }
 
-      // Pulse dice pad ring subtly when awaiting player roll
+      // Make 3D dice unmistakably glow & pulse when it is the player's turn to roll
       const padMat = ctxObj.dicePadRing.material as THREE.MeshBasicMaterial;
+      const a1Mat = ctxObj.d1Aura.material as THREE.SpriteMaterial;
+      const a2Mat = ctxObj.d2Aura.material as THREE.SpriteMaterial;
+      if (ctxObj.boardDice) {
+        ctxObj.d1Aura.position.copy(ctxObj.boardDice.d1.position);
+        ctxObj.d2Aura.position.copy(ctxObj.boardDice.d2.position);
+      }
+
       if (canRollRef.current && !rollingRef.current) {
-        padMat.opacity = 0.42 + Math.sin(elapsed * 4.2) * 0.24;
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2);
+        padMat.opacity = 0.56 + pulse * 0.4;
+        ctxObj.diceGlowLight.intensity = 2.6 + pulse * 2.2;
+        const auraScale = 2.15 + pulse * 0.42;
+        const auraOpacity = 0.58 + pulse * 0.34;
+        ctxObj.d1Aura.visible = true;
+        ctxObj.d2Aura.visible = true;
+        ctxObj.d1Aura.scale.set(auraScale, auraScale, 1);
+        ctxObj.d2Aura.scale.set(auraScale, auraScale, 1);
+        a1Mat.opacity = auraOpacity;
+        a2Mat.opacity = auraOpacity;
+        if (ctxObj.boardDice) {
+          const s = 1 + 0.055 * pulse;
+          ctxObj.boardDice.d1.scale.setScalar(s);
+          ctxObj.boardDice.d2.scale.setScalar(s);
+        }
       } else if (rollingRef.current) {
-        padMat.opacity = 0.9;
+        padMat.opacity = 0.92;
+        ctxObj.diceGlowLight.intensity = 3.2;
+        ctxObj.d1Aura.visible = true;
+        ctxObj.d2Aura.visible = true;
+        ctxObj.d1Aura.scale.set(2.1, 2.1, 1);
+        ctxObj.d2Aura.scale.set(2.1, 2.1, 1);
+        a1Mat.opacity = 0.65;
+        a2Mat.opacity = 0.65;
+        if (ctxObj.boardDice) {
+          ctxObj.boardDice.d1.scale.setScalar(1);
+          ctxObj.boardDice.d2.scale.setScalar(1);
+        }
       } else {
-        padMat.opacity = 0.22;
+        padMat.opacity = 0.18;
+        ctxObj.diceGlowLight.intensity = 0;
+        ctxObj.d1Aura.visible = false;
+        ctxObj.d2Aura.visible = false;
+        if (ctxObj.boardDice) {
+          ctxObj.boardDice.d1.scale.setScalar(1);
+          ctxObj.boardDice.d2.scale.setScalar(1);
+        }
       }
 
       // 3. Smooth camera preset transitions
@@ -712,7 +797,39 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       }
     };
 
+    const handlePointerMove = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = computeRaycasterNDC(
+        e.clientX,
+        e.clientY,
+        rect,
+        landscapeRotatedRef.current
+      );
+      pointer.x = ndc.x;
+      pointer.y = ndc.y;
+      raycaster.setFromCamera(pointer, camera);
+
+      if (canRollRef.current && !rollingRef.current) {
+        const diceTargets: THREE.Object3D[] = [ctxObj.diceHitProxy];
+        if (ctxObj.boardDice) {
+          diceTargets.push(ctxObj.boardDice.d1, ctxObj.boardDice.d2);
+        }
+        if (raycaster.intersectObjects(diceTargets, false).length > 0) {
+          renderer.domElement.style.cursor = 'pointer';
+          return;
+        }
+      }
+
+      const meshes = Array.from(ctxObj.tileMeshes.values());
+      if (raycaster.intersectObjects(meshes, false).length > 0) {
+        renderer.domElement.style.cursor = 'pointer';
+        return;
+      }
+      renderer.domElement.style.cursor = 'grab';
+    };
+
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointermove', handlePointerMove);
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
 
     const ro = new ResizeObserver((entries) => {
@@ -749,11 +866,13 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       controls.removeEventListener('change', onControlChange);
       controls.removeEventListener('start', onControlStart);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       controls.dispose();
       envTarget.dispose();
+      diceGlowTex.dispose();
       for (const tex of ownerCrestTexturesRef.current) {
         tex.dispose();
       }
@@ -797,6 +916,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     ctx.centerLight.color.set(accentHex);
     (ctx.dicePadRing.material as THREE.MeshBasicMaterial).color.set(accentHex);
+    ctx.diceGlowLight.color.set(accentHex);
+    (ctx.d1Aura.material as THREE.SpriteMaterial).color.set(accentHex);
+    (ctx.d2Aura.material as THREE.SpriteMaterial).color.set(accentHex);
 
     // Cleanly dispose previous board meshes, owner crest sprites & textures
     disposeObject3D(ctx.boardGroup);
@@ -865,8 +987,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         own?.mortgaged ?? false,
         atlasCacheRef.current,
         gameState.currencySymbol,
-        ctx.maxAnisotropy,
-        owner ? owner.name.slice(0, 2) : undefined
+        ctx.maxAnisotropy
       );
 
       const topMat = new THREE.MeshStandardMaterial({
@@ -897,7 +1018,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       ctx.boardGroup.add(mesh);
       ctx.tileMeshes.set(tile.id, mesh);
 
-      // Floating camera-facing Owner Crest Sprite perched cleanly above the outer corner of each bought property
+      // Floating camera-facing Owner Crest Sprite placed on the inner board-facing rim of each bought property
       if (owner) {
         const crestTex = ownerTexByPlayerId.get(owner.id);
         if (crestTex) {
@@ -911,20 +1032,16 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           let ox = center.x;
           let oz = center.z;
           if (tile.side === 'bottom') {
-            ox -= 0.42;
-            oz += 0.58;
+            oz = center.z - 0.96;
           } else if (tile.side === 'top') {
-            ox -= 0.42;
-            oz -= 0.58;
+            oz = center.z + 0.96;
           } else if (tile.side === 'left') {
-            ox -= 0.58;
-            oz -= 0.42;
+            ox = center.x + 0.96;
           } else if (tile.side === 'right') {
-            ox += 0.58;
-            oz -= 0.42;
+            ox = center.x - 0.96;
           }
-          sprite.position.set(ox, BOARD_TOP_Y + 0.68, oz);
-          sprite.scale.set(0.90, 0.90, 1);
+          sprite.position.set(ox, BOARD_TOP_Y + 0.44, oz);
+          sprite.scale.set(0.86, 0.86, 1);
           sprite.renderOrder = 4;
           ctx.ownerBadgesGroup.add(sprite);
         }
@@ -1149,7 +1266,11 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   };
 
   return (
-    <div className="relative w-full h-full min-h-0 theme-surface overflow-hidden shadow-2xl">
+    <div
+      data-testid="board-3d-stage"
+      data-can-roll={canRollDice ? 'true' : 'false'}
+      className="relative w-full h-full min-h-0 theme-surface overflow-hidden shadow-2xl"
+    >
       <div ref={mountRef} className="relative z-0 w-full h-full" />
 
       {contextLost && (
@@ -1203,27 +1324,6 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           </button>
         </div>
 
-        {/* Interactive in-board 3D Dice roll prompt anchored cleanly in front of 3D dice */}
-        {canRollDice && onRoll && (
-          <div
-            ref={diceOverlayRef}
-            style={{ left: '50%', top: '54%', opacity: 1 }}
-            className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
-          >
-            <button
-              type="button"
-              disabled={rollingAnim}
-              onClick={() => onRoll()}
-              data-testid="board-3d-roll-btn"
-              aria-label="Бросить кубики на 3D-доске"
-              className="px-3 py-1 rounded-full btn-theme-primary shadow-xl border border-white/25 inline-flex items-center gap-1.5 text-[11px] font-display font-bold whitespace-nowrap active:scale-95 disabled:opacity-70"
-            >
-              <Dices className="w-3.5 h-3.5 shrink-0" />
-              {rollingAnim ? 'Бросаем...' : 'Бросить'}
-            </button>
-          </div>
-        )}
-
         {/* Clickable Chronicle text inside 3D board center (opens Chronicle drawer/tab!) */}
         {onOpenChronicle && (
           <div
@@ -1261,7 +1361,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
         {/* Subtle top-left interaction hint on desktop */}
         <div className="pointer-events-none hidden md:block absolute top-2 left-2 theme-surface px-2.5 py-1 text-[10px] font-medium theme-muted">
-          Тап по кубикам — бросок · Клик по городу — карточка
+          Нажмите на светящиеся кубики — бросок · Клик по городу — карточка
         </div>
       </div>
     </div>

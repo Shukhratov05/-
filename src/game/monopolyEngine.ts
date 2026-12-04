@@ -588,11 +588,7 @@ function resolveLanding(
   }
 
   if (tile.kind === 'corner_jail') {
-    player.inJail = true;
-    player.jailTurns = 0;
-    state.consecutiveDoubles = 0;
-    emitSound(state, 'jail_enter', { actorId: player.id });
-    pushLog(state, `${player.name} попал в Тюрьму!`, 'alert');
+    pushLog(state, `${player.name} заглянул в ${tile.name} (в гостях).`, 'info');
     state.phase = 'awaiting_end_turn';
     return;
   }

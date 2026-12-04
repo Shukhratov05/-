@@ -434,15 +434,14 @@ test('applyAfkTimeoutAction advances stalled turn and getPlayerActionHints compu
   assert.equal(afterTimeout.phase, 'awaiting_roll');
 });
 
-test('landing on Jail tile (corner_jail) and Arrest tile (corner_goto_jail) both imprison the player', () => {
-  // 1. Direct landing on tile 10 (Тюрьма)
+test('landing on Jail tile (corner_jail) is a safe visit while Arrest tile (corner_goto_jail) imprisons the player', () => {
+  // 1. Direct landing on tile 10 (Тюрьма) is "в гостях" — does NOT imprison
   let stateDirect = makeTwoPlayerGame('bots');
   stateDirect.players[0].position = 6;
   stateDirect = rollDiceAndMove(stateDirect, [1, 3]); // 6 + 4 = 10
   assert.equal(stateDirect.players[0].position, JAIL_TILE_ID);
-  assert.equal(stateDirect.players[0].inJail, true);
-  assert.equal(stateDirect.players[0].jailTurns, 0);
-  assert.equal(stateDirect.lastSoundEvent?.type, 'jail_enter');
+  assert.equal(stateDirect.players[0].inJail, false);
+  assert.equal(stateDirect.phase, 'awaiting_end_turn');
 
   // 2. Landing on tile 30 (Арест) sends player to tile 10 and imprisons them
   let stateArrest = makeTwoPlayerGame('bots');

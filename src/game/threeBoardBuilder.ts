@@ -2517,8 +2517,7 @@ export function createTileFaceTexture(
   mortgaged: boolean,
   atlasImages: Map<string, HTMLImageElement>,
   currencySymbol: string,
-  maxAnisotropy: number,
-  ownerInitial?: string
+  maxAnisotropy: number
 ): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
@@ -2719,22 +2718,6 @@ export function createTileFaceTexture(
   ctx.lineWidth = ownerColor ? 20 : 8;
   ctx.strokeStyle = ownerColor || (isLightBoard ? '#64748B88' : `${theme.trimHex}AA`);
   ctx.strokeRect(7, 7, size - 14, size - 14);
-
-  // 5b. Owner corner stamp on tile face when owned
-  if (ownerColor) {
-    ctx.fillStyle = ownerColor;
-    ctx.beginPath();
-    ctx.arc(54, pad + headerH + 40, 32, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#070D1C';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    ctx.fillStyle = '#050914';
-    ctx.font = '900 24px "Space Grotesk", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText((ownerInitial || '★').slice(0, 2).toUpperCase(), 54, pad + headerH + 41);
-  }
 
   // 6. Houses / Hotel badge if built
   if (houses > 0) {

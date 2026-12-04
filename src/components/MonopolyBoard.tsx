@@ -36,13 +36,29 @@ import { CityPhotoTile } from './CityPhotoTile';
 import { NeonDiceFace, TokenSprite } from './IconsAndSprites';
 import { MonopolyBoard3D } from './MonopolyBoard3D';
 
-function OwnerCrestBadge({ owner }: { owner: GamePlayer }) {
+function OwnerCrestBadge({
+  owner,
+  side,
+}: {
+  owner: GamePlayer;
+  side: BoardTile['side'];
+}) {
   const [imgErr, setImgErr] = useState(false);
+  const sidePosClass =
+    side === 'bottom'
+      ? '-top-[14px] left-1/2 -translate-x-1/2'
+      : side === 'top'
+      ? '-bottom-[14px] left-1/2 -translate-x-1/2'
+      : side === 'left'
+      ? 'top-1/2 -right-[14px] -translate-y-1/2'
+      : 'top-1/2 -left-[14px] -translate-y-1/2';
+
   return (
     <div
       data-testid="tile-owner-badge"
+      data-board-side={side}
       title={`Владелец: ${owner.name}`}
-      className="pointer-events-none absolute top-[8px] left-[2px] z-20 w-[19px] h-[19px] sm:w-[22px] sm:h-[22px] rounded-full bg-[#060A14] flex items-center justify-center overflow-hidden shadow-[0_2px_7px_rgba(0,0,0,0.95)]"
+      className={`pointer-events-none absolute ${sidePosClass} z-20 w-[19px] h-[19px] sm:w-[22px] sm:h-[22px] rounded-full bg-[#060A14] flex items-center justify-center overflow-hidden shadow-[0_2px_7px_rgba(0,0,0,0.95)]`}
       style={{ border: `2px solid ${owner.color}` }}
     >
       {owner.avatarUrl && !imgErr ? (
@@ -618,7 +634,7 @@ export function MonopolyBoard({
           >
               {/* Center Medallion spanning rows 2..10, cols 2..10 */}
               <div
-                className="relative rounded-xl overflow-hidden flex flex-col items-center justify-center p-3 text-center border border-slate-800/80"
+                className="relative z-0 rounded-xl overflow-hidden flex flex-col items-center justify-center p-5 sm:p-6 text-center border border-slate-800/80"
                 style={{
                   gridColumn: '2 / 11',
                   gridRow: '2 / 11',
@@ -821,29 +837,30 @@ export function MonopolyBoard({
                         ? `inset 0 0 10px ${owner.color}44`
                         : undefined,
                     }}
-                    className={`relative flex flex-col justify-between p-[2px] rounded-md border text-left overflow-hidden transition-transform duration-150 hover:z-20 hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+                    className={`relative z-10 hover:z-30 rounded-md border text-left transition-transform duration-150 hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-cyan-400 ${
                       own?.mortgaged ? 'opacity-65' : ''
                     }`}
                   >
-                    {/* City Landmark Photo Background */}
-                    {tile.photo && (
-                      <CityPhotoTile
-                        photo={tile.photo}
-                        className="absolute inset-0 pointer-events-none"
-                      >
-                        <div className="absolute inset-0 bg-gradient-to-b from-[#070B14]/25 via-[#070B14]/35 to-[#060912]/95" />
-                      </CityPhotoTile>
-                    )}
+                    {/* Owner Crest Badge anchored on the inner board-facing rim outside the city card */}
+                    {owner && <OwnerCrestBadge owner={owner} side={tile.side} />}
 
-                    {/* Owner Crest Badge directly over bought property */}
-                    {owner && <OwnerCrestBadge owner={owner} />}
+                    <div className="relative w-full h-full flex flex-col justify-between p-[2px] rounded-md overflow-hidden">
+                      {/* City Landmark Photo Background */}
+                      {tile.photo && (
+                        <CityPhotoTile
+                          photo={tile.photo}
+                          className="absolute inset-0 pointer-events-none"
+                        >
+                          <div className="absolute inset-0 bg-gradient-to-b from-[#070B14]/25 via-[#070B14]/35 to-[#060912]/95" />
+                        </CityPhotoTile>
+                      )}
 
-                    {/* Jail Lock Indicator when someone is imprisoned on Tile 10 */}
-                    {tile.kind === 'corner_jail' && occupants.some((o) => o.inJail) && (
-                      <div className="pointer-events-none absolute top-[8px] right-[2px] z-20 px-1 py-0.5 rounded bg-rose-600/90 text-white">
-                        <Lock className="w-2.5 h-2.5" />
-                      </div>
-                    )}
+                      {/* Jail Lock Indicator when someone is imprisoned on Tile 10 */}
+                      {tile.kind === 'corner_jail' && occupants.some((o) => o.inJail) && (
+                        <div className="pointer-events-none absolute top-[8px] right-[2px] z-20 px-1 py-0.5 rounded bg-rose-600/90 text-white">
+                          <Lock className="w-2.5 h-2.5" />
+                        </div>
+                      )}
 
                     {/* Top District Color Bar + Houses/Hotel/Monopoly Indicator */}
                     <div
@@ -911,13 +928,14 @@ export function MonopolyBoard({
                       )}
                     </div>
 
-                    {/* Owner Strip at Bottom Edge */}
-                    {owner && (
-                      <div
-                        className="relative z-10 h-[3px] w-full rounded-full mt-[1px] shrink-0"
-                        style={{ backgroundColor: owner.color }}
-                      />
-                    )}
+                      {/* Owner Strip at Bottom Edge */}
+                      {owner && (
+                        <div
+                          className="relative z-10 h-[3px] w-full rounded-full mt-[1px] shrink-0"
+                          style={{ backgroundColor: owner.color }}
+                        />
+                      )}
+                    </div>
                   </button>
                 );
               })}
