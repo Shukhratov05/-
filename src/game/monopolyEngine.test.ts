@@ -58,7 +58,7 @@ test('rolling dice moves token, buys property, and detects rare combos', () => {
   assert.equal(state.phase, 'awaiting_end_turn');
 });
 
-test('double 6-6 awards jackpot bonus cash and extra roll on endTurn', () => {
+test('double 6-6 awards jackpot bonus cash and grants extra roll automatically without endTurn', () => {
   let state = makeTwoPlayerGame('bots');
   const startMoney = state.players[0].money;
   // Roll 6-6 -> sum 12 -> lands on tile 12 (Вокзал Орбита)
@@ -67,9 +67,15 @@ test('double 6-6 awards jackpot bonus cash and extra roll on endTurn', () => {
   assert.equal(state.players[0].money, startMoney + 600);
   assert.equal(state.consecutiveDoubles, 1);
 
+  // Buying property automatically re-enables awaiting_roll for player 0's extra roll
   state = buyCurrentProperty(state);
-  state = endTurn(state);
-  // Still player 0's turn due to double!
+  assert.equal(state.currentPlayerIndex, 0);
+  assert.equal(state.phase, 'awaiting_roll');
+
+  // Landing on a non-buyable tile with a 2nd double (5-5 -> tile 22 Chance/etc -> or position 6 + 4+4=14 -> tile 20 Parking) also enters awaiting_roll immediately
+  state.players[0].position = 12;
+  state = rollDiceAndMove(state, [4, 4]); // 12 + 8 = 20 (Parking)
+  assert.equal(state.consecutiveDoubles, 2);
   assert.equal(state.currentPlayerIndex, 0);
   assert.equal(state.phase, 'awaiting_roll');
 });

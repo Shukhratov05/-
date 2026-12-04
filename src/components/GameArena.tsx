@@ -1254,27 +1254,14 @@ export function GameArena({
         <button
           type="button"
           onClick={onEndTurn}
-          className={`inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg rounded-xl transition-transform active:scale-95 ${
-            gameState.consecutiveDoubles > 0 && !activePlayer.inJail
-              ? 'btn-theme-primary'
-              : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-300/60'
-          } ${
+          className={`inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg rounded-xl transition-transform active:scale-95 bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-300/60 ${
             compactLandscape
               ? 'px-6 py-2 min-h-[40px] text-sm whitespace-nowrap'
               : 'flex-1 py-3 min-h-[48px] text-sm sm:text-base'
           }`}
         >
-          {gameState.consecutiveDoubles > 0 && !activePlayer.inJail ? (
-            <>
-              <Dices className="w-4 h-4" />
-              Ещё бросок (Дубль!)
-            </>
-          ) : (
-            <>
-              <Check className="w-4 h-4 stroke-[2.8]" />
-              Готово
-            </>
-          )}
+          <Check className="w-4 h-4 stroke-[2.8]" />
+          Готово
         </button>
         {renderTimerBadge()}
       </div>
@@ -1821,6 +1808,8 @@ export function GameArena({
                         : gameState.phase === 'awaiting_roll'
                         ? activePlayer.inJail
                           ? 'В Тюрьме'
+                          : gameState.consecutiveDoubles > 0
+                          ? 'Дубль · Бросайте ещё раз!'
                           : 'Бросок кубиков'
                         : gameState.phase === 'awaiting_buy' && pendingTile
                         ? `Сделка: ${pendingTile.name}`

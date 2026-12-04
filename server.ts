@@ -1395,7 +1395,15 @@ async function startServer() {
               );
               if (gs.auction.activeBidderIds.length <= 1) {
                 gs.auction = null;
-                gs.phase = 'awaiting_end_turn';
+                const currP = gs.players[gs.currentPlayerIndex];
+                gs.phase =
+                  gs.consecutiveDoubles > 0 &&
+                  gs.consecutiveDoubles < 3 &&
+                  currP &&
+                  !currP.inJail &&
+                  !currP.bankrupt
+                    ? 'awaiting_roll'
+                    : 'awaiting_end_turn';
               } else {
                 gs.auction.turnBidderIndex %= gs.auction.activeBidderIds.length;
               }
