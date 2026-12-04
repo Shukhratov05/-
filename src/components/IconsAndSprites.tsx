@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Dice3DView } from './ShopToken3DPreview';
+import { TelegramDiceCube } from './TelegramDiceCube';
 
 export function ThemedMonopolyLogo({
   themeId = 'theme_dynasty',
@@ -564,12 +565,33 @@ export function NeonDiceFace({
   diceSkinId = 'dice_plasma',
   rolling = false,
   size = 54,
+  telegram3D = false,
+  rollSeq = 0,
+  dieIndex = 0,
+  canRoll = false,
 }: {
   value: number;
   diceSkinId?: string;
   rolling?: boolean;
   size?: number;
+  telegram3D?: boolean;
+  rollSeq?: number;
+  dieIndex?: 0 | 1;
+  canRoll?: boolean;
 }) {
+  if (telegram3D) {
+    return (
+      <TelegramDiceCube
+        value={value}
+        diceSkinId={diceSkinId}
+        rolling={rolling}
+        rollSeq={rollSeq}
+        size={size}
+        dieIndex={dieIndex}
+        canRoll={canRoll}
+      />
+    );
+  }
   return <Dice3DView value={value} diceSkinId={diceSkinId} rolling={rolling} size={size} />;
 }
 

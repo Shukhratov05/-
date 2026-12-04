@@ -1816,17 +1816,25 @@ export function GameArena({
                         : 'Завершение хода'}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     <NeonDiceFace
                       value={gameState.lastDice?.[0] ?? 5}
                       diceSkinId={activeDiceSkin}
                       rolling={rollingAnim}
+                      rollSeq={gameState.lastDiceRollSeq ?? 0}
+                      dieIndex={0}
+                      canRoll={isMyTurn && gameState.phase === 'awaiting_roll'}
+                      telegram3D
                       size={50}
                     />
                     <NeonDiceFace
                       value={gameState.lastDice?.[1] ?? 6}
                       diceSkinId={activeDiceSkin}
                       rolling={rollingAnim}
+                      rollSeq={gameState.lastDiceRollSeq ?? 0}
+                      dieIndex={1}
+                      canRoll={isMyTurn && gameState.phase === 'awaiting_roll'}
+                      telegram3D
                       size={50}
                     />
                   </div>

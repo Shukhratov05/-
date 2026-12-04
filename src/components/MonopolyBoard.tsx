@@ -674,7 +674,7 @@ export function MonopolyBoard({
                     {uiTheme.logoOverline} {uiTheme.logoTitle}
                   </div>
 
-                  {/* Interactive In-Board 2D Dice Tray (tap directly on dice to roll + rolling animation inside board!) */}
+                  {/* Interactive In-Board 2D Dice Tray (Telegram-style 3D throw + bounce inside 2D board!) */}
                   <button
                     type="button"
                     data-testid="board-2d-dice-btn"
@@ -691,28 +691,32 @@ export function MonopolyBoard({
                         ? 'Бросить кубики на 2D-доске'
                         : 'Кубики последнего броска'
                     }
-                    className={`px-3.5 py-2 rounded-2xl border flex flex-col items-center gap-1 transition-all ${
+                    className={`mt-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl border flex flex-col items-center gap-1.5 transition-all ${
                       canRollDice
-                        ? 'bg-[#0C1730]/95 border-[var(--t-accent)] shadow-[0_0_24px_rgba(0,240,255,0.28)] cursor-pointer hover:scale-[1.03] active:scale-95'
+                        ? 'bg-[#0C1730]/95 border-[var(--t-accent)] shadow-[0_0_26px_rgba(0,240,255,0.34)] cursor-pointer hover:scale-[1.03] active:scale-95'
                         : 'bg-[#0A1122]/85 border-white/10 cursor-default'
                     }`}
                   >
-                    <div
-                      className={`flex items-center gap-2.5 ${
-                        rollingAnim ? 'animate-dice-tumble' : ''
-                      }`}
-                    >
+                    <div className="flex items-center gap-3 pt-1">
                       <NeonDiceFace
                         value={gameState.lastDice?.[0] ?? 5}
                         diceSkinId={activeDiceSkin}
                         rolling={rollingAnim}
-                        size={landscapeMode ? 36 : 44}
+                        rollSeq={gameState.lastDiceRollSeq ?? 0}
+                        dieIndex={0}
+                        canRoll={canRollDice}
+                        telegram3D
+                        size={landscapeMode ? 40 : 48}
                       />
                       <NeonDiceFace
                         value={gameState.lastDice?.[1] ?? 6}
                         diceSkinId={activeDiceSkin}
                         rolling={rollingAnim}
-                        size={landscapeMode ? 36 : 44}
+                        rollSeq={gameState.lastDiceRollSeq ?? 0}
+                        dieIndex={1}
+                        canRoll={canRollDice}
+                        telegram3D
+                        size={landscapeMode ? 40 : 48}
                       />
                     </div>
                     <span

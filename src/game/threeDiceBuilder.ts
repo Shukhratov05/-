@@ -827,3 +827,82 @@ export function build3DDie(
   mesh.userData.sharedMaterial = true;
   return mesh;
 }
+
+const faceDataUrlCache = new Map<string, string>();
+
+/**
+ * Renders and caches a crisp 160x160 PNG data URL for a single die face (1..6)
+ * using the exact engraved skin style spec, for use on CSS 3D animated 2D-board dice.
+ */
+export function getDieFaceDataUrl(diceSkinId: string, value: number): string | null {
+  if (typeof document === 'undefined') return null;
+  const spec = getDiceStyleSpec(diceSkinId);
+  const safeVal = Math.max(1, Math.min(6, Math.round(value || 1)));
+  const cacheKey = `${spec.id}_${safeVal}`;
+  const cached = faceDataUrlCache.get(cacheKey);
+  if (cached) return cached;
+
+  const size = 160;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const bgGrad = ctx.createRadialGradient(
+    size * 0.38,
+    size * 0.34,
+    8,
+    size * 0.5,
+    size * 0.5,
+    size * 0.78
+  );
+  bgGrad.addColorStop(0, spec.edgeHex);
+  bgGrad.addColorStop(0.58, spec.baseHex);
+  bgGrad.addColorStop(1, spec.lightBody ? spec.edgeHex : '#050811');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle surface patina matching 3D die material
+  if (spec.motif === 'star') {
+    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    for (let i = 0; i < 18; i++) {
+      const sx = ((i * 53 + safeVal * 19) % 130) + 15;
+      const sy = ((i * 89 + safeVal * 29) % 130) + 15;
+      ctx.fillRect(sx, sy, i % 3 === 0 ? 2 : 1.3, i % 3 === 0 ? 2 : 1.3);
+    }
+  } else if (spec.motif === 'diamond' || spec.motif === 'gear') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < size; y += 4) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(size, y);
+      ctx.stroke();
+    }
+  }
+
+  // Scale 256-space drawing helpers cleanly onto 160px canvas
+  ctx.save();
+  ctx.scale(size / 256, size / 256);
+  drawEngravedBorder(ctx, spec, 256, 'albedo');
+  const coords = PIP_LAYOUTS[safeVal] || PIP_LAYOUTS[1];
+  const pipRadius = safeVal === 1 ? 35 : safeVal <= 3 ? 24 : 21;
+  for (const [nx, ny] of coords) {
+    drawEngravedPip(ctx, spec, nx * 256, ny * 256, pipRadius, 'albedo');
+  }
+  ctx.restore();
+
+  // Soft glossy top-left bevel sheen
+  const sheen = ctx.createLinearGradient(0, 0, size, size);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
+  sheen.addColorStop(0.35, 'rgba(255,255,255,0.02)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.18)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, size, size);
+
+  const url = canvas.toDataURL('image/png');
+  faceDataUrlCache.set(cacheKey, url);
+  return url;
+}
+

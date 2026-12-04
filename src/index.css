@@ -357,6 +357,59 @@
   100% { transform: rotate(0deg) scale(1); }
 }
 
+@keyframes tg-dice-launch {
+  0% { transform: translate3d(0, 0, 0) scale(1) rotateZ(0deg); }
+  30% { transform: translate3d(-4px, -24px, 0) scale(1.22) rotateZ(-11deg); }
+  68% { transform: translate3d(3px, -30px, 0) scale(1.26) rotateZ(9deg); }
+  100% { transform: translate3d(0, -21px, 0) scale(1.18) rotateZ(-4deg); }
+}
+
+@keyframes tg-dice-land {
+  0% { transform: translate3d(0, -21px, 0) scale(1.18); }
+  32% { transform: translate3d(0, 3px, 0) scaleX(1.11) scaleY(0.87); }
+  56% { transform: translate3d(0, -10px, 0) scaleX(0.95) scaleY(1.06); }
+  74% { transform: translate3d(0, 1.5px, 0) scaleX(1.04) scaleY(0.95); }
+  88% { transform: translate3d(0, -3px, 0) scale(1.01); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes tg-dice-full-throw {
+  0% { transform: translate3d(0, 0, 0) scale(1) rotateZ(0deg); }
+  22% { transform: translate3d(-4px, -28px, 0) scale(1.24) rotateZ(-10deg); }
+  45% { transform: translate3d(3px, -18px, 0) scale(1.16) rotateZ(6deg); }
+  64% { transform: translate3d(0, 3px, 0) scaleX(1.1) scaleY(0.88); }
+  80% { transform: translate3d(0, -8px, 0) scaleX(0.96) scaleY(1.05); }
+  91% { transform: translate3d(0, 1px, 0) scaleX(1.02) scaleY(0.98); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotateZ(0deg); }
+}
+
+@keyframes tg-dice-shadow-air {
+  0% { transform: scaleX(1) scaleY(1); opacity: 0.48; }
+  45% { transform: scaleX(0.48) scaleY(0.44); opacity: 0.2; }
+  100% { transform: scaleX(0.56) scaleY(0.5); opacity: 0.24; }
+}
+
+@keyframes tg-dice-shadow-land {
+  0% { transform: scaleX(0.56) scaleY(0.5); opacity: 0.24; }
+  32% { transform: scaleX(1.2) scaleY(1.14); opacity: 0.7; }
+  58% { transform: scaleX(0.78) scaleY(0.74); opacity: 0.34; }
+  76% { transform: scaleX(1.08) scaleY(1.04); opacity: 0.56; }
+  100% { transform: scaleX(1) scaleY(1); opacity: 0.48; }
+}
+
+@keyframes tg-dice-shadow-full {
+  0% { transform: scaleX(1) scaleY(1); opacity: 0.45; }
+  30% { transform: scaleX(0.55) scaleY(0.5); opacity: 0.22; }
+  68% { transform: scaleX(1.15) scaleY(1.08); opacity: 0.65; }
+  84% { transform: scaleX(0.84) scaleY(0.8); opacity: 0.38; }
+  100% { transform: scaleX(1) scaleY(1); opacity: 0.48; }
+}
+
+@keyframes tg-dice-ready-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -2.5px, 0); }
+}
+
 @keyframes token-hop {
   0%, 100% { transform: translateY(0) scale(1); }
   45% { transform: translateY(-9px) scale(1.15); }
@@ -395,6 +448,34 @@
 
 .animate-dice-tumble {
   animation: dice-tumble 380ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-tg-dice-launch {
+  animation: tg-dice-launch 540ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.animate-tg-dice-land {
+  animation: tg-dice-land 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-tg-dice-full {
+  animation: tg-dice-full-throw 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-tg-shadow-air {
+  animation: tg-dice-shadow-air 540ms ease-out forwards;
+}
+
+.animate-tg-shadow-land {
+  animation: tg-dice-shadow-land 480ms ease-out forwards;
+}
+
+.animate-tg-shadow-full {
+  animation: tg-dice-shadow-full 720ms ease-out forwards;
+}
+
+.animate-tg-dice-ready {
+  animation: tg-dice-ready-float 1.8s ease-in-out infinite;
 }
 
 .animate-token-hop {
@@ -439,6 +520,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-dice-tumble,
+  .animate-tg-dice-launch,
+  .animate-tg-dice-land,
+  .animate-tg-dice-full,
+  .animate-tg-shadow-air,
+  .animate-tg-shadow-land,
+  .animate-tg-shadow-full,
+  .animate-tg-dice-ready,
   .animate-token-hop,
   .animate-shockwave,
   .animate-float-drift,

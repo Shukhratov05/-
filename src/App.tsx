@@ -758,7 +758,7 @@ export default function App() {
       dispatchAction('roll');
       soundFX.tokenHop(1);
       setRollingAnim(false);
-    }, 360);
+    }, 540);
   };
 
   const handleSendChat = (text?: string, emojiId?: string) => {
