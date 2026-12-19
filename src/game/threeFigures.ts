@@ -556,3 +556,219 @@ export function buildPhoenixFigure(root: THREE.Group): void {
     addMesh(root, new THREE.SphereGeometry(0.022, 14, 10), gold, [dx * 4, y0 + 0.16, -0.06 - len], undefined, [1, 0.5, 1.4]);
   }
 }
+
+// ============================================================================
+// CLASSIC TOKENS
+// ============================================================================
+
+/** Outline in the XZ plane (shape y = -z), extruded upward by `height`. */
+function slabFromOutline(shape: THREE.Shape, height: number, bevel = 0.012): THREE.ExtrudeGeometry {
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 3,
+    curveSegments: 18,
+  });
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+/** Boat-like outline: pointed bow at +Z, rounded stern at -Z. */
+function boatOutline(halfWidth: number, stern: number, bow: number): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(0, -bow);
+  s.bezierCurveTo(halfWidth * 0.9, -bow * 0.55, halfWidth, -bow * 0.1, halfWidth, stern * 0.4);
+  s.bezierCurveTo(halfWidth, stern * 0.85, halfWidth * 0.75, stern, 0, stern);
+  s.bezierCurveTo(-halfWidth * 0.75, stern, -halfWidth, stern * 0.85, -halfWidth, stern * 0.4);
+  s.bezierCurveTo(-halfWidth, -bow * 0.1, -halfWidth * 0.9, -bow * 0.55, 0, -bow);
+  return s;
+}
+
+/**
+ * Staunton chess knight: turned marble base with gold collar, horse head
+ * with carved mane, ears, eyes and nostrils. Faces +Z.
+ */
+export function buildKnightFigure(root: THREE.Group): void {
+  const marble = physical({
+    color: '#F1F5F9',
+    roughness: 0.2,
+    metalness: 0.08,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
+    sheen: 0.4,
+    sheenColor: new THREE.Color('#CBD5E1'),
+  });
+  const gold = goldMaterial();
+  const dark = physical({ color: '#0F172A', roughness: 0.1, metalness: 0.3, clearcoat: 1 });
+  const y0 = PEDESTAL_TOP;
+
+  // Turned base: wide foot, bead, waist and collar
+  const basePts = [
+    [0, 0],
+    [0.2, 0],
+    [0.205, 0.02],
+    [0.185, 0.04],
+    [0.15, 0.05],
+    [0.135, 0.07],
+    [0.15, 0.085],
+    [0.14, 0.1],
+    [0, 0.1],
+  ].map(([x, y]) => new THREE.Vector2(x, y + y0));
+  addMesh(root, new THREE.LatheGeometry(basePts, 40), marble);
+  addMesh(root, new THREE.TorusGeometry(0.15, 0.014, 12, 40), gold, [0, y0 + 0.05, 0], [Math.PI / 2, 0, 0]);
+  addMesh(root, new THREE.TorusGeometry(0.142, 0.012, 12, 40), gold, [0, y0 + 0.1, 0], [Math.PI / 2, 0, 0]);
+
+  // Horse head profile (x = forward, y = up)
+  const h = new THREE.Shape();
+  h.moveTo(-0.115, 0);
+  h.lineTo(0.12, 0);
+  h.bezierCurveTo(0.135, 0.06, 0.095, 0.11, 0.08, 0.15);
+  h.bezierCurveTo(0.1, 0.19, 0.17, 0.215, 0.205, 0.235);
+  h.bezierCurveTo(0.245, 0.255, 0.25, 0.305, 0.215, 0.325);
+  h.bezierCurveTo(0.17, 0.35, 0.12, 0.37, 0.085, 0.405);
+  h.lineTo(0.06, 0.465);
+  h.quadraticCurveTo(0.04, 0.505, 0.02, 0.5);
+  h.lineTo(-0.015, 0.44);
+  h.bezierCurveTo(-0.09, 0.405, -0.14, 0.3, -0.15, 0.18);
+  h.bezierCurveTo(-0.155, 0.1, -0.135, 0.04, -0.115, 0);
+  const headGeo = new THREE.ExtrudeGeometry(h, {
+    depth: 0.1,
+    bevelEnabled: true,
+    bevelThickness: 0.035,
+    bevelSize: 0.025,
+    bevelSegments: 6,
+    curveSegments: 24,
+  });
+  headGeo.translate(0, 0, -0.05);
+
+  const head = new THREE.Group();
+  head.rotation.y = -Math.PI / 2; // local +X (forward) -> world +Z
+  head.position.y = y0 + 0.1;
+  root.add(head);
+  addMesh(head, headGeo, marble);
+
+  // Gold mane ridge along the back of the neck
+  const maneCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.03, 0.455, 0),
+    new THREE.Vector3(-0.105, 0.415, 0),
+    new THREE.Vector3(-0.165, 0.32, 0),
+    new THREE.Vector3(-0.185, 0.2, 0),
+    new THREE.Vector3(-0.175, 0.07, 0),
+  ]);
+  addMesh(
+    head,
+    createTaperedTube(maneCurve, 40, 10, (t) => 0.034 * Math.sin(Math.PI * (0.1 + t * 0.82))),
+    gold
+  );
+  for (let i = 0; i < 5; i++) {
+    const p = maneCurve.getPointAt(0.12 + i * 0.17);
+    addMesh(head, new THREE.SphereGeometry(0.026, 12, 10), gold, [p.x - 0.014, p.y + 0.006, 0]);
+  }
+
+  // Eyes, nostrils, mouth line, ears
+  for (const side of [-1, 1]) {
+    addMesh(head, new THREE.SphereGeometry(0.019, 14, 12), dark, [0.1, 0.355, side * 0.083], undefined, [1, 1, 0.6]);
+    addMesh(head, new THREE.SphereGeometry(0.009, 10, 8), glowMaterial('#E0F2FE', 0.6), [0.106, 0.362, side * 0.093]);
+    addMesh(head, new THREE.SphereGeometry(0.011, 10, 8), dark, [0.235, 0.29, side * 0.045], undefined, [1, 1, 0.6]);
+  }
+}
+
+/**
+ * Superyacht: two-tone hull with a stripe in the player's colour, teak deck,
+ * three tiers of white superstructure with tinted window bands, radar arch,
+ * mast and bow railing. Bow faces +Z.
+ */
+export function buildYachtFigure(root: THREE.Group, accentHex: string): void {
+  const white = physical({ color: '#F8FAFC', roughness: 0.14, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const navy = physical({ color: '#0F1B3D', roughness: 0.2, metalness: 0.4, clearcoat: 1 });
+  const accent = physical({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 0.35,
+    roughness: 0.2,
+    metalness: 0.4,
+    clearcoat: 1,
+  });
+  const teak = new THREE.MeshStandardMaterial({ color: '#B7793C', roughness: 0.6, metalness: 0.05 });
+  const glass = physical({
+    color: '#0B1220',
+    emissive: '#38BDF8',
+    emissiveIntensity: 0.25,
+    roughness: 0.05,
+    metalness: 0.6,
+    clearcoat: 1,
+  });
+  const chrome = physical({ color: '#E2E8F0', roughness: 0.12, metalness: 0.95, clearcoat: 0.6 });
+  const y0 = PEDESTAL_TOP + 0.01;
+
+  // Hull: taper the bottom and lift the bow for a sheer line
+  const hullGeo = slabFromOutline(boatOutline(0.13, 0.27, 0.36), 0.12, 0.018);
+  const pos = hullGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const t = THREE.MathUtils.clamp(y / 0.12, 0, 1);
+    pos.setX(i, pos.getX(i) * (0.55 + 0.45 * t));
+    if (z > 0.05) pos.setY(i, y + t * (z - 0.05) * 0.22);
+  }
+  hullGeo.computeVertexNormals();
+  const hullLower = addMesh(root, hullGeo, white, [0, y0, 0]);
+  hullLower.receiveShadow = true;
+
+  // Navy boot top + colour stripe (slightly larger copies, thin)
+  const boot = slabFromOutline(boatOutline(0.112, 0.255, 0.33), 0.035, 0.01);
+  addMesh(root, boot, navy, [0, y0 - 0.004, 0], undefined, [1.02, 1, 1.02]);
+  const stripe = slabFromOutline(boatOutline(0.137, 0.28, 0.375), 0.014, 0.004);
+  addMesh(root, stripe, accent, [0, y0 + 0.07, 0], undefined, [1, 1, 1]);
+
+  // Teak deck
+  const deckTop = y0 + 0.12;
+  addMesh(root, slabFromOutline(boatOutline(0.115, 0.25, 0.32), 0.008, 0.004), teak, [0, deckTop, 0]);
+
+  // Superstructure tiers
+  const tiers = [
+    { hw: 0.095, stern: 0.2, bow: 0.13, h: 0.065 },
+    { hw: 0.075, stern: 0.16, bow: 0.06, h: 0.055 },
+    { hw: 0.055, stern: 0.1, bow: 0.0, h: 0.045 },
+  ];
+  let y = deckTop + 0.008;
+  tiers.forEach((tr, i) => {
+    const outline = boatOutline(tr.hw, tr.stern, Math.max(0.04, tr.bow + 0.04));
+    addMesh(root, slabFromOutline(outline, tr.h, 0.004), white, [0, y, -0.03 - i * 0.012]);
+    // Tinted window band
+    const band = slabFromOutline(outline, tr.h * 0.42, 0.004);
+    addMesh(root, band, glass, [0, y + tr.h * 0.38, -0.03 - i * 0.012], undefined, [1.14, 1, 1.06]);
+    y += tr.h + 0.006;
+  });
+
+  // Radar arch, mast and dome
+  const arch = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.06, y - 0.05, -0.1),
+    new THREE.Vector3(-0.045, y + 0.06, -0.13),
+    new THREE.Vector3(0.045, y + 0.06, -0.13),
+    new THREE.Vector3(0.06, y - 0.05, -0.1),
+  ]);
+  addMesh(root, new THREE.TubeGeometry(arch, 24, 0.012, 10, false), chrome);
+  addMesh(root, new THREE.CylinderGeometry(0.005, 0.007, 0.12, 8), chrome, [0, y + 0.11, -0.125]);
+  addMesh(root, new THREE.SphereGeometry(0.022, 16, 12), white, [0, y + 0.075, -0.13], undefined, [1, 0.8, 1]);
+  addMesh(root, new THREE.SphereGeometry(0.011, 10, 8), glowMaterial(accentHex, 2), [0, y + 0.175, -0.125]);
+
+  // Bow railing
+  const rail = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.1, deckTop + 0.035, 0.08),
+    new THREE.Vector3(-0.07, deckTop + 0.045, 0.22),
+    new THREE.Vector3(0, deckTop + 0.07, 0.34),
+    new THREE.Vector3(0.07, deckTop + 0.045, 0.22),
+    new THREE.Vector3(0.1, deckTop + 0.035, 0.08),
+  ]);
+  addMesh(root, new THREE.TubeGeometry(rail, 40, 0.006, 6, false), chrome);
+  for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    const p = rail.getPointAt(t);
+    addMesh(root, new THREE.CylinderGeometry(0.004, 0.004, 0.05, 6), chrome, [p.x, p.y - 0.022, p.z]);
+  }
+  // Navigation lights
+  addMesh(root, new THREE.SphereGeometry(0.011, 10, 8), glowMaterial('#22C55E', 2), [0.1, deckTop + 0.04, 0.02]);
+  addMesh(root, new THREE.SphereGeometry(0.011, 10, 8), glowMaterial('#EF4444', 2), [-0.1, deckTop + 0.04, 0.02]);
+}

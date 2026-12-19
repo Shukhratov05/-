@@ -5,6 +5,8 @@ import {
   buildHouse,
   buildPhoenixFigure,
   buildWolfFigure,
+  buildKnightFigure,
+  buildYachtFigure,
 } from './threeFigures';
 import { DISTRICT_COLORS } from './catalog';
 import type { Board3DTheme, BoardTile } from './types';
@@ -274,10 +276,34 @@ export function build3DToken(tokenId: string, playerColorHex: string): THREE.Gro
     cockpit.position.set(0, 0.27, -0.04);
     root.add(cockpit);
 
-    // Sleek racing rollbar / roof trim
-    const rollbar = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.014, 12, 24, Math.PI), chromeMat);
-    rollbar.position.set(0, 0.285, -0.12);
-    root.add(rollbar);
+    // Rear spoiler in the player's colour + racing stripe
+    const accentMat = new THREE.MeshPhysicalMaterial({
+      color: playerColorHex,
+      emissive: playerColorHex,
+      emissiveIntensity: 0.3,
+      roughness: 0.2,
+      metalness: 0.5,
+      clearcoat: 1,
+    });
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.014, 0.06), accentMat);
+    wing.position.set(0, 0.33, -0.25);
+    wing.rotation.x = -0.12;
+    root.add(wing);
+    for (const sx of [-0.1, 0.1]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.06, 0.03), chromeMat);
+      strut.position.set(sx, 0.3, -0.24);
+      root.add(strut);
+    }
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.01, 0.2), accentMat);
+    stripe.position.set(0, 0.292, 0.17);
+    stripe.rotation.x = 0.28;
+    root.add(stripe);
+    const tailMat = new THREE.MeshStandardMaterial({ color: '#F87171', emissive: '#EF4444', emissiveIntensity: 1.4 });
+    for (const sx of [-0.1, 0.1]) {
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.022, 0.012), tailMat);
+      tl.position.set(sx, 0.22, -0.3);
+      root.add(tl);
+    }
 
     // Curved front & rear chrome bumpers
     const frontBumper = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.24, 8, 16), chromeMat);
@@ -319,58 +345,7 @@ export function build3DToken(tokenId: string, playerColorHex: string): THREE.Gro
 
   // 3. CHESS KNIGHT (Королевский шахматный конь)
   if (tokenId === 'token_chess_knight') {
-    const marbleMat = new THREE.MeshPhysicalMaterial({
-      color: '#F1F5F9',
-      roughness: 0.22,
-      metalness: 0.12,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.1,
-    });
-
-    // Turned classical column waist
-    const colPts = [
-      new THREE.Vector2(0.0, 0.09),
-      new THREE.Vector2(0.21, 0.09),
-      new THREE.Vector2(0.18, 0.13),
-      new THREE.Vector2(0.13, 0.17),
-      new THREE.Vector2(0.16, 0.21),
-      new THREE.Vector2(0.0, 0.21),
-    ];
-    const col = new THREE.Mesh(new THREE.LatheGeometry(colPts, 32), goldMat);
-    col.castShadow = true;
-    root.add(col);
-
-    // Graceful curved knight silhouette
-    const kShape = new THREE.Shape();
-    kShape.moveTo(-0.11, 0.0);
-    kShape.lineTo(0.11, 0.0);
-    kShape.bezierCurveTo(0.12, 0.09, 0.08, 0.16, 0.13, 0.22);
-    kShape.bezierCurveTo(0.19, 0.23, 0.22, 0.26, 0.18, 0.3);
-    kShape.bezierCurveTo(0.12, 0.34, 0.07, 0.37, 0.04, 0.43);
-    kShape.bezierCurveTo(0.01, 0.44, -0.02, 0.41, -0.03, 0.39);
-    kShape.bezierCurveTo(-0.13, 0.36, -0.18, 0.25, -0.15, 0.12);
-    kShape.bezierCurveTo(-0.14, 0.06, -0.12, 0.02, -0.11, 0.0);
-
-    const knightGeo = new THREE.ExtrudeGeometry(kShape, {
-      depth: 0.11,
-      bevelEnabled: true,
-      bevelThickness: 0.035,
-      bevelSize: 0.026,
-      bevelSegments: 5,
-      curveSegments: 22,
-    });
-    knightGeo.center();
-    const knight = new THREE.Mesh(knightGeo, marbleMat);
-    knight.rotation.y = Math.PI / 6;
-    knight.position.set(0, 0.38, 0.01);
-    knight.castShadow = true;
-    root.add(knight);
-
-    // Golden royal collar ring
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.018, 12, 32), goldMat);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.y = 0.205;
-    root.add(collar);
+    buildKnightFigure(root);
     return root;
   }
 
@@ -453,82 +428,7 @@ export function build3DToken(tokenId: string, playerColorHex: string): THREE.Gro
 
   // 6. LUXURY SUPERYACHT (Люкс Яхта)
   if (tokenId === 'token_yacht') {
-    const hullMat = new THREE.MeshPhysicalMaterial({
-      color: '#F8FAFC',
-      roughness: 0.15,
-      metalness: 0.15,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-    });
-    const deckMat = new THREE.MeshStandardMaterial({
-      color: '#B45309',
-      roughness: 0.55,
-      metalness: 0.08,
-    });
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#0284C7',
-      emissive: '#0369A1',
-      emissiveIntensity: 0.3,
-      roughness: 0.08,
-      metalness: 0.35,
-      clearcoat: 1.0,
-    });
-
-    // Sleek pointed superyacht hull (top-down ExtrudeGeometry)
-    const hullShape = new THREE.Shape();
-    hullShape.moveTo(0, 0.32);
-    hullShape.bezierCurveTo(0.14, 0.16, 0.15, -0.1, 0.125, -0.28);
-    hullShape.lineTo(-0.125, -0.28);
-    hullShape.bezierCurveTo(-0.15, -0.1, -0.14, 0.16, 0, 0.32);
-
-    const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
-      depth: 0.095,
-      bevelEnabled: true,
-      bevelThickness: 0.025,
-      bevelSize: 0.02,
-      bevelSegments: 4,
-      curveSegments: 20,
-    });
-    hullGeo.rotateX(Math.PI / 2);
-    const hull = new THREE.Mesh(hullGeo, hullMat);
-    hull.position.set(0, 0.22, 0);
-    hull.castShadow = true;
-    root.add(hull);
-
-    // Teak deck inlay
-    const teak = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.02, 20), deckMat);
-    teak.scale.set(1.0, 1, 2.2);
-    teak.position.set(0, 0.24, -0.02);
-    root.add(teak);
-
-    // Stepped glass bridge cabins
-    const cabin1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.18, 10, 20), glassMat);
-    cabin1.rotation.x = Math.PI / 2;
-    cabin1.scale.set(1.15, 1.0, 0.65);
-    cabin1.position.set(0, 0.285, -0.03);
-    root.add(cabin1);
-
-    const deck2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.16, 10, 20), hullMat);
-    deck2.rotation.x = Math.PI / 2;
-    deck2.scale.set(1.1, 1.0, 0.32);
-    deck2.position.set(0, 0.335, -0.04);
-    root.add(deck2);
-
-    const bridge = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.1, 10, 18), glassMat);
-    bridge.rotation.x = Math.PI / 2;
-    bridge.scale.set(1.1, 1.0, 0.58);
-    bridge.position.set(0, 0.375, -0.02);
-    root.add(bridge);
-
-    // Sweeping radar arch
-    const archCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.08, 0.35, -0.09),
-      new THREE.Vector3(-0.055, 0.48, -0.14),
-      new THREE.Vector3(0.055, 0.48, -0.14),
-      new THREE.Vector3(0.08, 0.35, -0.09),
-    ]);
-    const arch = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 20, 0.014, 10, false), chromeMat);
-    root.add(arch);
+    buildYachtFigure(root, playerColorHex);
     return root;
   }
 
@@ -611,6 +511,23 @@ export function build3DToken(tokenId: string, playerColorHex: string): THREE.Gro
       fin.castShadow = true;
       root.add(fin);
     }
+
+    // Player-colour belly band + chrome rivet ring
+    const bandMat = new THREE.MeshPhysicalMaterial({
+      color: playerColorHex,
+      emissive: playerColorHex,
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+      metalness: 0.5,
+      clearcoat: 1,
+    });
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.1425, 0.1405, 0.05, 40, 1, true), bandMat);
+    band.position.y = 0.33;
+    root.add(band);
+    const rivets = new THREE.Mesh(new THREE.TorusGeometry(0.127, 0.008, 8, 40), chromeMat);
+    rivets.rotation.x = Math.PI / 2;
+    rivets.position.y = 0.56;
+    root.add(rivets);
 
     // Glowing plasma exhaust dome
     const plume = new THREE.Mesh(new THREE.SphereGeometry(0.064, 16, 12), plasmaMat);
