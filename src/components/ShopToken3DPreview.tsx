@@ -1,7 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { build3DToken, disposeObject3D } from '../game/threeBoardBuilder';
+import {
+  BOARD_TOP_Y,
+  TILE_SIZE,
+  build3DBuilding,
+  build3DToken,
+  buildThemedBoardAssembly,
+  disposeObject3D,
+  getTileWorldCenter,
+} from '../game/threeBoardBuilder';
+import { apply3DBackground } from '../game/threeBackgroundBuilder';
+import { DISTRICT_COLORS, getBoardTiles, getShopItemById } from '../game/catalog';
+import type { Board3DTheme } from '../game/types';
 import {
   build3DDie,
   getDiceStyleSpec,
@@ -23,12 +34,113 @@ type SnapshotJob =
       resolve: (url: string | null) => void;
     }
   | {
+      kind: 'scene';
+      key: string;
+      boardSkinId: string;
+      backgroundId: string;
+      resolve: (url: string | null) => void;
+    }
+  | {
       kind: 'dice_single';
       key: string;
       diceSkinId: string;
       value: number;
       resolve: (url: string | null) => void;
     };
+
+
+const FALLBACK_BOARD_THEME: Board3DTheme = {
+  slabHex: '#0B1325',
+  innerHex: '#0D1930',
+  tileBgHex: '#101B33',
+  trimHex: '#00F0FF',
+  sculpture: 'tower',
+};
+
+/**
+ * Renders a real 3D shot of a board skin on a background skin: the same
+ * builders the game uses, with simple coloured tiles and a few houses.
+ */
+function renderBoardScene(
+  renderer: THREE.WebGLRenderer,
+  envTexture: THREE.Texture,
+  maxAniso: number,
+  boardSkinId: string,
+  backgroundId: string
+): string {
+  const w = 360;
+  const h = 220;
+  renderer.setSize(w * 2, h * 2, false);
+  const scene = new THREE.Scene();
+  scene.environment = envTexture;
+  scene.add(new THREE.HemisphereLight('#E6F0FF', '#1E293B', 0.96));
+  const key = new THREE.DirectionalLight('#FFF8EC', 1.5);
+  key.position.set(14, 24, -9);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight('#60A5FA', 0.78);
+  fill.position.set(-14, 14, 14);
+  scene.add(fill);
+  const rim = new THREE.DirectionalLight('#00F0FF', 0.78);
+  rim.position.set(0, 14, -18);
+  scene.add(rim);
+
+  const tableMat = new THREE.MeshStandardMaterial({ color: '#0D1528', roughness: 0.65, metalness: 0.16 });
+  const table = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 0.35, 48), tableMat);
+  table.position.y = -0.44;
+  scene.add(table);
+  const bgGroup = new THREE.Group();
+  scene.add(bgGroup);
+  apply3DBackground(scene, bgGroup, tableMat, rim, fill, backgroundId, maxAniso, disposeObject3D);
+
+  const item = getShopItemById(boardSkinId);
+  const theme = item?.board3D ?? FALLBACK_BOARD_THEME;
+  const accent = item?.accentHex ?? '#00F0FF';
+  const secondary = item?.secondaryHex ?? '#FF2A85';
+  const board = new THREE.Group();
+  board.add(buildThemedBoardAssembly(theme, accent, secondary, maxAniso));
+
+  const tileGeo = new THREE.BoxGeometry(TILE_SIZE, 0.16, TILE_SIZE);
+  const stripeGeo = new THREE.BoxGeometry(TILE_SIZE * 0.92, 0.02, TILE_SIZE * 0.26);
+  const baseMat = new THREE.MeshStandardMaterial({ color: theme.tileBgHex, roughness: 0.6, metalness: 0.2 });
+  const stripeMats = new Map<string, THREE.MeshStandardMaterial>();
+  for (const tile of getBoardTiles('world')) {
+    const c = getTileWorldCenter(tile);
+    const mesh = new THREE.Mesh(tileGeo, baseMat);
+    mesh.position.set(c.x, BOARD_TOP_Y - 0.08, c.z);
+    board.add(mesh);
+    if (tile.group) {
+      const hex = DISTRICT_COLORS[tile.group].hex;
+      let m = stripeMats.get(hex);
+      if (!m) {
+        m = new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.5 });
+        stripeMats.set(hex, m);
+      }
+      const stripe = new THREE.Mesh(stripeGeo, m);
+      const inward = TILE_SIZE * 0.33;
+      const off =
+        tile.side === 'bottom' ? [0, -inward] : tile.side === 'top' ? [0, inward] : tile.side === 'left' ? [inward, 0] : [-inward, 0];
+      stripe.position.set(c.x + off[0], BOARD_TOP_Y + 0.01, c.z + off[1]);
+      if (tile.side === 'left' || tile.side === 'right') stripe.rotation.y = Math.PI / 2;
+      board.add(stripe);
+      if (tile.id % 3 === 1) {
+        const house = build3DBuilding(tile.id % 9 === 1, hex);
+        house.position.set(c.x - off[0] * 0.2, BOARD_TOP_Y, c.z - off[1] * 0.2);
+        board.add(house);
+      }
+    }
+  }
+  scene.add(board);
+
+  const camera = new THREE.PerspectiveCamera(38, w / h, 0.5, 400);
+  camera.position.set(0, 9.2, 15.2);
+  camera.lookAt(0, -0.4, -1.6);
+  camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/jpeg', 0.86);
+
+  disposeObject3D(scene);
+  return url;
+}
 
 const snapshotCache = new Map<string, string>();
 let pendingQueue: SnapshotJob[] = [];
@@ -97,18 +209,33 @@ function flushSnapshots() {
       if (job.kind === 'token') {
         const w = 360;
         const h = 220;
-        renderer.setSize(w, h, false);
-        camera.aspect = w / h;
-        camera.fov = 33;
-        camera.position.set(0.92, 0.78, 1.18);
-        camera.lookAt(0, 0.31, 0);
-        camera.updateProjectionMatrix();
+        renderer.setSize(w * 2, h * 2, false);
         stage.visible = true;
         stage.scale.set(0.92, 1, 0.92);
 
         const tokenGroup = build3DToken(job.tokenId, job.accentHex);
         tokenGroup.rotation.y = 0.45;
         scene.add(tokenGroup);
+
+        // Frame the whole figure: fit its bounding sphere into the view
+        // (the flat contact shadow is left out of the bounds, it would shrink the figure)
+        const box = new THREE.Box3();
+        tokenGroup.updateMatrixWorld(true);
+        tokenGroup.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || !m.geometry) return;
+          const mat = m.material as THREE.Material;
+          if (mat && mat.transparent && !m.castShadow) return;
+          box.expandByObject(m, false);
+        });
+        const sphere = box.getBoundingSphere(new THREE.Sphere());
+        camera.aspect = w / h;
+        camera.fov = 30;
+        const dist = (sphere.radius * 0.74) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
+        const dir = new THREE.Vector3(0.62, 0.42, 0.66).normalize();
+        camera.position.copy(sphere.center).addScaledVector(dir, dist);
+        camera.lookAt(sphere.center.x, sphere.center.y - sphere.radius * 0.04, sphere.center.z);
+        camera.updateProjectionMatrix();
 
         renderer.render(scene, camera);
         const dataUrl = renderer.domElement.toDataURL('image/png');
@@ -120,7 +247,7 @@ function flushSnapshots() {
       } else if (job.kind === 'dice_pair') {
         const w = 360;
         const h = 220;
-        renderer.setSize(w, h, false);
+        renderer.setSize(w * 2, h * 2, false);
         camera.aspect = w / h;
         camera.fov = 30;
         camera.position.set(0.0, 1.65, 2.45);
@@ -146,6 +273,10 @@ function flushSnapshots() {
         snapshotCache.set(job.key, dataUrl);
 
         scene.remove(pairGroup);
+        job.resolve(dataUrl);
+      } else if (job.kind === 'scene') {
+        const dataUrl = renderBoardScene(renderer, envTarget.texture, maxAniso, job.boardSkinId, job.backgroundId);
+        snapshotCache.set(job.key, dataUrl);
         job.resolve(dataUrl);
       } else {
         // dice_single: crisp isometric-top 3D die showing rolled value clearly on top + 2 beveled side faces
@@ -231,7 +362,7 @@ export const ShopToken3DPreview: React.FC<{
 
   return (
     <div
-      className="w-full h-28 rounded-xl border border-slate-800 relative overflow-hidden flex items-center justify-center"
+      className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
       style={{
         background: `radial-gradient(circle at 50% 42%, ${accentHex}34 0%, ${secondaryHex}1a 48%, #070C18 90%)`,
       }}
@@ -250,6 +381,45 @@ export const ShopToken3DPreview: React.FC<{
       )}
       <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-cyan-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
         3D Фигурка
+      </span>
+    </div>
+  );
+};
+
+export const ShopScene3DPreview: React.FC<{
+  boardSkinId: string;
+  backgroundId: string;
+  name: string;
+  badge: string;
+}> = ({ boardSkinId, backgroundId, name, badge }) => {
+  const cacheKey = `scene_${boardSkinId}_${backgroundId}`;
+  const [src, setSrc] = useState<string | null>(() => snapshotCache.get(cacheKey) ?? null);
+
+  useEffect(() => {
+    let active = true;
+    if (snapshotCache.has(cacheKey)) {
+      setSrc(snapshotCache.get(cacheKey)!);
+      return;
+    }
+    enqueueSnapshot({ kind: 'scene', key: cacheKey, boardSkinId, backgroundId, resolve: () => {} }).then(
+      (url) => {
+        if (active && url) setSrc(url);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, boardSkinId, backgroundId]);
+
+  return (
+    <div className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden bg-[#070C18] flex items-center justify-center">
+      {src ? (
+        <img src={src} alt={name} className="w-full h-full object-cover select-none pointer-events-none" />
+      ) : (
+        <div className="w-10 h-10 rounded-lg border-2 border-white/20 animate-pulse" />
+      )}
+      <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-cyan-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
+        {badge}
       </span>
     </div>
   );
@@ -285,7 +455,7 @@ export const ShopDice3DPreview: React.FC<{
 
   return (
     <div
-      className="w-full h-28 rounded-xl border border-slate-800 relative overflow-hidden flex items-center justify-center"
+      className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
       style={{
         background: `radial-gradient(circle at 50% 40%, ${accentHex}30 0%, ${secondaryHex}1c 50%, #070C18 92%)`,
       }}

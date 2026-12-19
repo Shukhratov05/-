@@ -777,6 +777,16 @@ export default function App() {
           return;
         }
         if (shellState === 'playing') {
+          // Esc closes the topmost in-game window first, then pauses
+          if (e.key === 'Escape') {
+            const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
+            const top = dialogs[dialogs.length - 1];
+            const closeBtn = top?.querySelector<HTMLButtonElement>('button[aria-label^="Закрыть"]');
+            if (closeBtn) {
+              closeBtn.click();
+              return;
+            }
+          }
           setShellState('paused');
         } else if (shellState === 'paused') {
           setShellState('playing');

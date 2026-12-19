@@ -50,7 +50,7 @@ import {
   ChatEmojiSticker,
   getArenaBackgroundClass,
 } from './IconsAndSprites';
-import { ShopDice3DPreview, ShopToken3DPreview } from './ShopToken3DPreview';
+import { ShopDice3DPreview, ShopScene3DPreview, ShopToken3DPreview } from './ShopToken3DPreview';
 
 export type HubTab = 'shop' | 'leaderboard' | 'quests' | 'season' | 'bot';
 
@@ -64,21 +64,25 @@ const SHOP_CATEGORIES: Array<{ id: ShopCategory; label: string }> = [
   { id: 'emoji', label: 'Смайлы' },
 ];
 
-const RARITY_LABELS: Record<ShopItem['rarity'], { label: string; color: string }> = {
-  standard: { label: 'Базовый', color: 'theme-muted' },
-  rare: { label: 'Редкий', color: 'text-sky-300' },
-  epic: { label: 'Эпический', color: 'text-amber-300' },
-  seasonal: { label: 'Сезонный лимит', color: 'text-cyan-300' },
+const RARITY_LABELS: Record<ShopItem['rarity'], { label: string; color: string; hex: string }> = {
+  standard: { label: 'Базовый', color: 'text-slate-300', hex: '#94A3B8' },
+  rare: { label: 'Редкий', color: 'text-sky-300', hex: '#38BDF8' },
+  epic: { label: 'Эпический', color: 'text-amber-300', hex: '#F59E0B' },
+  seasonal: { label: 'Сезонный', color: 'text-cyan-300', hex: '#22D3EE' },
 };
 
 function ShopItemPreview({
   item,
   userName,
   avatarUrl,
+  equippedBoard,
+  equippedBackground,
 }: {
   item: ShopItem;
   userName: string;
   avatarUrl?: string;
+  equippedBoard: string;
+  equippedBackground: string;
 }) {
   const [imgErr, setImgErr] = useState(false);
 
@@ -89,7 +93,7 @@ function ShopItemPreview({
   if (item.category === 'theme') {
     return (
       <div
-        className="w-full h-32 rounded-xl overflow-hidden border border-white/15 relative flex items-center justify-center"
+        className="w-full aspect-[36/22] rounded-xl overflow-hidden border border-white/10 relative flex items-center justify-center"
         style={{ background: '#0B0B0F' }}
       >
         {item.previewImage && !imgErr ? (
@@ -133,39 +137,13 @@ function ShopItemPreview({
   }
 
   if (item.category === 'board') {
-    const b3d = item.board3D;
     return (
-      <div
-        className="w-full h-32 rounded-xl overflow-hidden border border-white/15 relative flex items-center justify-center"
-        style={{ background: b3d?.slabHex || '#080C17' }}
-      >
-        {item.previewImage && !imgErr ? (
-          <>
-            <img
-              src={item.previewImage}
-              alt={item.name}
-              referrerPolicy="no-referrer"
-              onError={() => setImgErr(true)}
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-            <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-white bg-black/70 border border-white/10 px-1.5 py-0.5 rounded">
-              3D + 2D
-            </span>
-          </>
-        ) : (
-          <div
-            className="w-full h-full flex items-center justify-center relative"
-            style={{
-              background: `radial-gradient(circle at 50% 45%, ${item.accentHex}38, ${
-                b3d?.slabHex || '#07090F'
-              } 78%)`,
-            }}
-          >
-            <span className="text-xs font-semibold text-slate-200">{item.name}</span>
-          </div>
-        )}
-      </div>
+      <ShopScene3DPreview
+        boardSkinId={item.id}
+        backgroundId={equippedBackground}
+        name={item.name}
+        badge="3D доска"
+      />
     );
   }
 
@@ -194,7 +172,7 @@ function ShopItemPreview({
   if (item.category === 'frame') {
     return (
       <div
-        className="w-full h-28 rounded-xl border border-slate-800 relative overflow-hidden flex items-center justify-center"
+        className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
         style={{
           background: `radial-gradient(circle at 50% 48%, ${item.accentHex}2A 0%, ${item.secondaryHex}14 48%, #070B14 90%)`,
         }}
@@ -216,29 +194,18 @@ function ShopItemPreview({
 
   if (item.category === 'background') {
     return (
-      <div
-        className="w-full h-28 rounded-xl border border-white/15 relative overflow-hidden flex items-end justify-between p-2.5"
-        style={getArenaBackgroundClass(item.id)}
-      >
-        <div
-          className="absolute inset-x-0 bottom-0 h-10 pointer-events-none"
-          style={{
-            background: 'linear-gradient(to top, rgba(4,6,14,0.82), transparent)',
-          }}
-        />
-        <span className="relative z-10 text-xs font-semibold text-white drop-shadow">
-          {item.name}
-        </span>
-        <span className="relative z-10 text-[10px] font-bold text-cyan-200 bg-black/70 border border-white/15 px-1.5 py-0.5 rounded">
-          3D Сцена + Арена
-        </span>
-      </div>
+      <ShopScene3DPreview
+        boardSkinId={equippedBoard}
+        backgroundId={item.id}
+        name={item.name}
+        badge="3D сцена"
+      />
     );
   }
 
   return (
     <div
-      className="w-full h-28 rounded-xl border border-slate-800 relative overflow-hidden flex items-center justify-center"
+      className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
       style={{
         background: `radial-gradient(circle at 50% 45%, ${item.accentHex}26 0%, #070B14 82%)`,
       }}
@@ -565,13 +532,13 @@ export function HubOverlay({
                   <h2 className="font-display text-xl sm:text-2xl font-bold">
                     Магазин стилей и косметики
                   </h2>
-                  <p className="text-xs sm:text-sm theme-muted mt-0.5">
+                  <p className="hidden sm:block text-sm theme-muted mt-0.5">
                     Темы оформления всего меню и кнопок, 3D-доски, объёмные фигурки, кубики, рамки и стикеры за общие коины бота.
                   </p>
                 </div>
 
                 {/* Category Filter Buttons */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 w-full sm:w-auto sm:flex-wrap">
                   {SHOP_CATEGORIES.map((c) => (
                     <button
                       key={c.id}
@@ -589,77 +556,89 @@ export function HubOverlay({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
                 {filteredShop.map((item) => {
                   const owned = profile.ownedItems.includes(item.id);
                   const equipped = isEquipped(item);
                   const rarity = RARITY_LABELS[item.rarity];
+                  const canAfford = profile.coins >= item.price;
 
                   return (
                     <div
                       key={item.id}
                       data-item-id={item.id}
-                      className="theme-surface-elev p-4 flex flex-col justify-between gap-3.5 transition-colors"
+                      className="relative rounded-2xl p-2 sm:p-3 flex flex-col gap-2 border transition-all"
                       style={{
-                        borderColor: equipped ? 'var(--t-accent)' : undefined,
+                        background: `linear-gradient(180deg, ${rarity.hex}14 0%, rgba(8,12,23,0.92) 46%)`,
+                        borderColor: equipped ? 'var(--t-accent)' : `${rarity.hex}44`,
+                        boxShadow: equipped
+                          ? '0 0 0 1px var(--t-accent), 0 8px 28px rgba(0,0,0,0.45)'
+                          : '0 6px 22px rgba(0,0,0,0.35)',
                       }}
                     >
-                      <div className="space-y-3">
+                      <div className="relative">
                         <ShopItemPreview
                           item={item}
                           userName={profile.displayName}
                           avatarUrl={profile.avatarUrl}
+                          equippedBoard={profile.equipped.board}
+                          equippedBackground={profile.equipped.background}
                         />
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <h3 className="font-display text-base font-bold">
-                              {item.name}
-                            </h3>
-                            <span className={`text-xs font-medium ${rarity.color}`}>
-                              {rarity.label}
-                            </span>
-                          </div>
-                          <p className="text-xs theme-muted mt-1 leading-relaxed">
-                            {item.description}
-                          </p>
-                          {item.effectLabel && (
-                            <div className="text-xs theme-accent-text mt-1.5">
-                              Эффект редкого броска: {item.effectLabel}
-                            </div>
-                          )}
-                        </div>
+                        <span
+                          className="absolute top-1.5 left-1.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-black/70 border"
+                          style={{ color: rarity.hex, borderColor: `${rarity.hex}66` }}
+                        >
+                          {rarity.label}
+                        </span>
+                        {equipped && (
+                          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-md btn-theme-primary">
+                            <Check className="w-3 h-3" /> Надето
+                          </span>
+                        )}
                       </div>
 
-                      <div
-                        className="pt-2.5 flex items-center justify-between gap-2"
-                        style={{ borderTop: '1px solid var(--t-border)' }}
-                      >
+                      <div className="min-w-0 flex-1 px-0.5">
+                        <h3 className="font-display text-[13px] sm:text-base font-bold leading-tight truncate">
+                          {item.name}
+                        </h3>
+                        <p className="text-[10.5px] sm:text-xs theme-muted mt-0.5 leading-snug line-clamp-2">
+                          {item.description}
+                        </p>
+                        {item.effectLabel && (
+                          <div className="text-[10.5px] sm:text-xs theme-accent-text mt-1 truncate">
+                            ✨ {item.effectLabel}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
                         {owned ? (
                           item.category === 'emoji' ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-lime-300">
-                              <Check className="w-4 h-4" /> Доступен в чате
-                            </span>
+                            <div className="w-full py-2 min-h-[38px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-lime-300 rounded-lg bg-lime-400/10 border border-lime-400/30">
+                              <Check className="w-4 h-4" /> В чате
+                            </div>
                           ) : equipped ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold theme-accent-text">
+                            <div className="w-full py-2 min-h-[38px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold theme-accent-text rounded-lg border border-[var(--t-accent)]/40 bg-black/30">
                               <Check className="w-4 h-4" /> Активно
-                            </span>
+                            </div>
                           ) : (
                             <button
                               type="button"
                               disabled={busyId === item.id}
                               onClick={() => handleEquip(item)}
-                              className="w-full py-2.5 min-h-[42px] btn-theme-secondary text-xs font-semibold whitespace-nowrap"
+                              className="w-full py-2 min-h-[38px] btn-theme-secondary text-xs font-bold whitespace-nowrap"
                             >
                               Применить
                             </button>
                           )
                         ) : (
-                          <div className="w-full flex items-center gap-2">
+                          <div className="w-full flex items-center gap-1.5">
                             <button
                               type="button"
-                              disabled={busyId === item.id || profile.coins < item.price}
+                              disabled={busyId === item.id || !canAfford}
                               onClick={() => handleBuy(item, 'coins')}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 min-h-[42px] btn-theme-primary text-xs font-bold whitespace-nowrap"
+                              title={canAfford ? 'Купить' : 'Не хватает коинов'}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2 min-h-[38px] btn-theme-primary text-xs font-bold whitespace-nowrap disabled:opacity-45"
                             >
                               <Coins className="w-3.5 h-3.5" />
                               <span className="font-mono-num">{item.price}</span>
@@ -672,7 +651,7 @@ export function HubOverlay({
                                   profile.seasonalPoints < item.seasonalCost
                                 }
                                 onClick={() => handleBuy(item, 'seasonal')}
-                                className="inline-flex items-center justify-center gap-1 py-2.5 px-3 min-h-[42px] rounded-md bg-sky-400/20 border border-sky-400/50 hover:bg-sky-400/30 disabled:opacity-40 text-sky-200 text-xs font-bold transition-colors whitespace-nowrap"
+                                className="inline-flex items-center justify-center gap-1 py-2 px-2 min-h-[38px] rounded-md bg-sky-400/20 border border-sky-400/50 hover:bg-sky-400/30 disabled:opacity-40 text-sky-200 text-xs font-bold transition-colors whitespace-nowrap"
                               >
                                 <Snowflake className="w-3.5 h-3.5" />
                                 <span className="font-mono-num">{item.seasonalCost}</span>
@@ -983,7 +962,12 @@ export function HubOverlay({
                         className="rounded-2xl bg-[#11182A] border border-sky-500/30 p-4 flex flex-col justify-between gap-3"
                       >
                         <div className="space-y-2.5">
-                          <ShopItemPreview item={item} userName={profile.displayName} />
+                          <ShopItemPreview
+                            item={item}
+                            userName={profile.displayName}
+                            equippedBoard={profile.equipped.board}
+                            equippedBackground={profile.equipped.background}
+                          />
                           <div className="font-display text-sm font-bold text-white">
                             {item.name}
                           </div>

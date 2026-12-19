@@ -165,11 +165,13 @@ export function compute3DCameraPreset(
   }
 
   // Angled tabletop overview: unit direction (0, 0.862, 0.507) -> ~59.5 deg pitch
-  const dirY = 0.862;
-  const dirZ = 0.507;
+  // Portrait screens get a steeper (~68 deg) pitch: less foreshortening, bigger tiles.
+  const dirY = isPortrait ? 0.93 : 0.862;
+  const dirZ = isPortrait ? 0.367 : 0.507;
   const frontCornerOffset = halfBoard * dirZ;
-  const reqByWidth = halfBoard / (tanHalfFov * safeAspect * 0.92) + frontCornerOffset;
-  const reqByHeight = (halfBoard * 0.94) / (tanHalfFov * 0.92) + frontCornerOffset * 0.4;
+  const fill = isPortrait ? 0.97 : 0.92;
+  const reqByWidth = halfBoard / (tanHalfFov * safeAspect * fill) + frontCornerOffset;
+  const reqByHeight = (halfBoard * 1.04) / (tanHalfFov * 0.92) + frontCornerOffset * 0.5;
   const dist = Math.max(22.5, Math.min(41, Math.max(reqByWidth, reqByHeight)));
 
   return {
