@@ -72,8 +72,8 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const INIT_DATA_MAX_AGE_SEC = 24 * 60 * 60;
 // Server-issued guest ids only: tg_/bot_/seed_ ids and prototype keys can never match
 const GUEST_ID_RE = /^g_[A-Za-z0-9_-]{12,32}$/;
-const SOLO_MATCH_MIN_MS = 3 * 60 * 1000;
 const SOLO_REWARDS_PER_DAY = 10;
+const PLAYING_ROOM_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 const WS_MAX_PAYLOAD_BYTES = 16 * 1024;
 const WS_MAX_SOCKETS_PER_USER = 5;
 
@@ -81,10 +81,6 @@ const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
-
-interface SoloMatchTicket {
-  startedAt: number;
-}
 
 interface SoloRewardDay {
   day: string;
@@ -97,7 +93,6 @@ interface PersistedStore {
   rooms: Record<string, MultiplayerRoom>;
   /** sha256(guestSecret) per guest userId; never sent to clients */
   guestSecrets: Record<string, string>;
-  soloMatches: Record<string, SoloMatchTicket>;
   soloRewardDays: Record<string, SoloRewardDay>;
 }
 
@@ -212,7 +207,8 @@ function loadStore(): PersistedStore {
       for (const [code, room] of Object.entries(rawRooms)) {
         if (!room || !room.code || room.status === 'finished') continue;
         const lastActive = room.updatedAt ?? room.createdAt ?? 0;
-        if (now - lastActive <= ROOM_TTL_MS) {
+        const ttl = room.status === 'playing' ? PLAYING_ROOM_TTL_MS : ROOM_TTL_MS;
+        if (now - lastActive <= ttl) {
           restoredRooms[code] = {
             ...room,
             connectedUserIds: undefined,
@@ -226,7 +222,6 @@ function loadStore(): PersistedStore {
           : DEFAULT_SEED_LEADERBOARD,
         rooms: restoredRooms,
         guestSecrets: nullProtoRecord<string>(parsed.guestSecrets),
-        soloMatches: nullProtoRecord<SoloMatchTicket>(parsed.soloMatches),
         soloRewardDays: nullProtoRecord<SoloRewardDay>(parsed.soloRewardDays),
       };
     }
@@ -248,7 +243,6 @@ function loadStore(): PersistedStore {
     seedLeaderboard: DEFAULT_SEED_LEADERBOARD,
     rooms: {},
     guestSecrets: nullProtoRecord<string>({}),
-    soloMatches: nullProtoRecord<SoloMatchTicket>({}),
     soloRewardDays: nullProtoRecord<SoloRewardDay>({}),
   };
 }
@@ -494,8 +488,9 @@ function persistRooms() {
   const nextRooms: Record<string, MultiplayerRoom> = {};
   for (const [code, room] of rooms.entries()) {
     const lastActive = room.updatedAt ?? room.createdAt ?? now;
-    if (now - lastActive > ROOM_TTL_MS && room.status !== 'playing') {
-      rooms.delete(code);
+    const ttl = room.status === 'playing' ? PLAYING_ROOM_TTL_MS : ROOM_TTL_MS;
+    if (now - lastActive > ttl) {
+      dropRoom(code);
       continue;
     }
     if (room.status !== 'finished') {
@@ -505,6 +500,19 @@ function persistRooms() {
   }
   store.rooms = nextRooms;
   saveStore();
+}
+
+/** Removes a room and everything the server tracks for it */
+function dropRoom(code: string) {
+  rooms.delete(code);
+  roomSockets.delete(code);
+  roomKickedUserIds.delete(code);
+  const botTimer = roomBotTimers.get(code);
+  if (botTimer) clearTimeout(botTimer);
+  roomBotTimers.delete(code);
+  const turnTimer = roomTurnTimers.get(code);
+  if (turnTimer) clearTimeout(turnTimer);
+  roomTurnTimers.delete(code);
 }
 
 function getConnectedUserIdsForRoom(code: string): string[] {
@@ -585,10 +593,93 @@ function createRoomForHost(
   return room;
 }
 
+/** The user's unfinished private match against bots, if any */
+function createSoloRoomForUser(
+  profile: PlayerProfile,
+  rawEditionId?: unknown,
+  rawFastStart?: unknown
+): MultiplayerRoom {
+  // One private bot match per player: starting a new one abandons the previous
+  const previous = findUserSoloRoom(profile.userId);
+  if (previous) dropRoom(previous.code);
+
+  const code = generateRoomCode();
+  const edition = getEdition(typeof rawEditionId === 'string' ? rawEditionId : 'world');
+  const fastStart = Boolean(rawFastStart);
+  const now = Date.now();
+  const members: MultiplayerRoom['members'] = [
+    {
+      userId: profile.userId,
+      displayName: profile.displayName,
+      avatarUrl: profile.avatarUrl,
+      isBot: false,
+      ready: true,
+      equipped: { ...profile.equipped },
+    },
+    ...DEFAULT_BOT_PROFILES.map((preset, i) => ({
+      userId: `bot_${code}_${i + 1}`,
+      displayName: preset.name,
+      isBot: true,
+      ready: true,
+      equipped: { ...preset.equipped },
+    })),
+  ];
+  const firstBot = DEFAULT_BOT_PROFILES[0];
+  const room: MultiplayerRoom = {
+    code,
+    hostId: profile.userId,
+    name: 'Партия с ботами',
+    editionId: edition.id,
+    fastStart,
+    turnTimerSec: 0,
+    status: 'playing',
+    solo: true,
+    members,
+    gameState: createInitialGameState(
+      members.map((m) => ({
+        id: m.userId,
+        name: m.displayName,
+        avatarUrl: m.avatarUrl,
+        isBot: m.isBot,
+        equipped: m.equipped,
+      })),
+      'bots',
+      `solo_${code}`,
+      edition.id,
+      { fastStart, turnTimerSec: 0 }
+    ),
+    chat: [
+      {
+        id: `welcome_${now}`,
+        roomId: code,
+        senderId: members[1].userId,
+        senderName: firstBot.name,
+        frameId: firstBot.equipped.frame,
+        text: fastStart
+          ? '⚡ Быстрый старт! У каждого уже по 2 города — можно сразу торговаться!'
+          : 'Удачной 3D-партии! Скупай столицы мира и собирай монополию!',
+        timestamp: now,
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+  };
+  rooms.set(code, room);
+  return room;
+}
+
+function findUserSoloRoom(userId: string): MultiplayerRoom | null {
+  for (const room of rooms.values()) {
+    if (room.solo && room.status === 'playing' && room.hostId === userId) return room;
+  }
+  return null;
+}
+
+/** The user's current room with friends (solo matches are tracked separately) */
 function findUserActiveRoom(userId: string): MultiplayerRoom | null {
   let best: MultiplayerRoom | null = null;
   for (const room of rooms.values()) {
-    if (room.status === 'finished') continue;
+    if (room.status === 'finished' || room.solo) continue;
     if (!room.members.some((m) => m.userId === userId)) continue;
     if (!best) {
       best = room;
@@ -625,6 +716,7 @@ function buildActiveRoomSummary(
     playersCount: room.members.length,
     turnNumber: gs?.turnNumber ?? 0,
     isMyTurn: Boolean(isMyAuction || (gs?.phase !== 'awaiting_auction' && activePlayer?.id === userId)),
+    solo: room.solo || undefined,
   };
 }
 
@@ -661,6 +753,16 @@ function broadcastRoom(code: string, payload: unknown) {
 }
 
 function finalizeMultiplayerMatchIfEnded(room: MultiplayerRoom) {
+  // Once every human is bankrupt only bots are left: end the match by net worth
+  // instead of letting bots play against each other forever on the server.
+  if (
+    room.gameState &&
+    room.gameState.phase !== 'game_over' &&
+    room.status === 'playing' &&
+    room.gameState.players.every((p) => p.isBot || p.bankrupt)
+  ) {
+    room.gameState = declareEarlyFinishByNetWorth(room.gameState);
+  }
   if (!room.gameState || room.gameState.phase !== 'game_over' || room.status === 'finished') {
     return;
   }
@@ -671,6 +773,13 @@ function finalizeMultiplayerMatchIfEnded(room: MultiplayerRoom) {
     const profile = store.profiles[player.id];
     if (!profile) continue;
     const reward = computeMatchRewards(gs, player.id);
+    if (gs.mode === 'bots' && reward.coinsEarned > 0) {
+      const today = todayDateKey();
+      const rewardDay = store.soloRewardDays[player.id];
+      const rewardedToday = rewardDay?.day === today ? rewardDay.count : 0;
+      if (rewardedToday >= SOLO_REWARDS_PER_DAY) continue;
+      store.soloRewardDays[player.id] = { day: today, count: rewardedToday + 1 };
+    }
     const applied = applySharedBotMatchReward(profile, 'monopoly', reward.won, gs.mode, {
       coinsOverride: reward.coinsEarned,
       seasonalPointsOverride: reward.seasonalPointsEarned,
@@ -685,7 +794,7 @@ function finalizeMultiplayerMatchIfEnded(room: MultiplayerRoom) {
 }
 
 function notifyOfflineTurnOwner(room: MultiplayerRoom, kindOverride?: 'trade') {
-  if (!sendTelegramTurnPush || !room.gameState || room.status !== 'playing') return;
+  if (!sendTelegramTurnPush || !room.gameState || room.status !== 'playing' || room.solo) return;
   const gs = room.gameState;
   if (gs.phase === 'game_over') return;
 
@@ -1052,68 +1161,8 @@ async function startServer() {
     res.json({ profile: result.profile, coinsAwarded: result.coinsAwarded });
   });
 
-  // 4. Solo vs Bots matches run in the browser, so the server can't verify the result.
-  // To bound abuse: a match must be started on the server first, last a minimum time,
-  // be reported once, and only a limited number of matches per day are rewarded.
-  app.post('/api/match/start', requireAuth, (req, res) => {
-    const userId = (req as express.Request & { userId: string }).userId;
-    store.soloMatches[userId] = { startedAt: Date.now() };
-    saveStore();
-    res.json({ ok: true });
-  });
-
-  app.post('/api/match/complete', requireAuth, (req, res) => {
-    const userId = (req as express.Request & { userId: string }).userId;
-    const ticket = store.soloMatches[userId];
-    if (!ticket) {
-      res.status(400).json({ error: 'Нет активного матча с ботами для начисления награды' });
-      return;
-    }
-    if (Date.now() - ticket.startedAt < SOLO_MATCH_MIN_MS) {
-      res.status(400).json({ error: 'Матч слишком короткий для начисления награды' });
-      return;
-    }
-    delete store.soloMatches[userId];
-    const today = todayDateKey();
-    const rewardDay = store.soloRewardDays[userId];
-    const rewardedToday = rewardDay?.day === today ? rewardDay.count : 0;
-    if (rewardedToday >= SOLO_REWARDS_PER_DAY) {
-      saveStore();
-      res.status(429).json({ error: 'Лимит наград за матчи с ботами на сегодня исчерпан' });
-      return;
-    }
-    store.soloRewardDays[userId] = { day: today, count: rewardedToday + 1 };
-    const { won, propertiesBought, doublesRolled, housesBuilt } = req.body ?? {};
-    const safeProps = Math.max(0, Math.min(40, Number(propertiesBought) || 0));
-    const safeDoubles = Math.max(0, Math.min(40, Number(doublesRolled) || 0));
-    const safeHouses = Math.max(0, Math.min(40, Number(housesBuilt) || 0));
-    const isWin = Boolean(won);
-
-    const coinsEarned = (isWin ? 220 : 75) + safeProps * 15 + safeDoubles * 20;
-    const seasonalPoints = (isWin ? 55 : 20) + safeProps * 5;
-
-    const applied = applySharedBotMatchReward(
-      store.profiles[userId],
-      'monopoly',
-      isWin,
-      'bots',
-      {
-        coinsOverride: coinsEarned,
-        seasonalPointsOverride: seasonalPoints,
-        rankedPointsOverride: 0,
-        propertiesBought: safeProps,
-        doublesRolled: safeDoubles,
-        housesBuilt: safeHouses,
-      }
-    );
-    store.profiles[userId] = applied.profile;
-    saveStore();
-    res.json({
-      profile: applied.profile,
-      coinsAdded: applied.coinsAdded,
-      rankedAdded: 0,
-    });
-  });
+  // 4. Solo vs Bots matches are played on the server (WebSocket 'solo:start') and
+  // rewarded in finalizeMultiplayerMatchIfEnded, like matches with friends.
 
   // 5. Shared Bot Hub Sync (Mafia / Crocodile / Durak coins integration)
   // The client can't be trusted to report its own wins: in production results only
@@ -1330,8 +1379,10 @@ async function startServer() {
   app.get('/api/rooms/my-active', requireAuth, (req, res) => {
     const userId = (req as express.Request & { userId: string }).userId;
     const active = findUserActiveRoom(userId);
+    const solo = findUserSoloRoom(userId);
     res.json({
       activeRoom: active ? buildActiveRoomSummary(active, userId) : null,
+      soloRoom: solo ? buildActiveRoomSummary(solo, userId) : null,
     });
   });
 
@@ -1380,11 +1431,13 @@ async function startServer() {
 
     // Immediately inform connecting client if they have a resumable active room/match
     const existingActive = findUserActiveRoom(userId);
-    if (existingActive) {
+    const existingSolo = findUserSoloRoom(userId);
+    if (existingActive || existingSolo) {
       ws.send(
         JSON.stringify({
           type: 'room:active_summary',
-          activeRoom: buildActiveRoomSummary(existingActive, userId),
+          activeRoom: existingActive ? buildActiveRoomSummary(existingActive, userId) : null,
+          soloRoom: existingSolo ? buildActiveRoomSummary(existingSolo, userId) : null,
         })
       );
     }
@@ -1445,8 +1498,7 @@ async function startServer() {
           oldRoom.members = oldRoom.members.filter((m) => m.userId !== meta.userId);
           oldRoom.updatedAt = Date.now();
           if (oldRoom.members.filter((m) => !m.isBot).length === 0) {
-            rooms.delete(oldCode);
-            roomSockets.delete(oldCode);
+            dropRoom(oldCode);
           } else {
             if (oldRoom.hostId === meta.userId) {
               const nextHost = oldRoom.members.find((m) => !m.isBot);
@@ -1460,6 +1512,17 @@ async function startServer() {
           broadcastRoom(oldCode, { type: 'room:state', room: oldRoom });
         }
       };
+
+      if (msg.type === 'solo:start') {
+        leaveCurrentRoom(true);
+        const room = createSoloRoomForUser(profile, msg.editionId, msg.fastStart);
+        roomSockets.set(room.code, new Set([ws]));
+        meta.roomCode = room.code;
+        persistRooms();
+        ws.send(JSON.stringify({ type: 'room:state', room: serializeRoom(room) }));
+        scheduleBotStepForRoom(room.code);
+        return;
+      }
 
       if (msg.type === 'room:create') {
         leaveCurrentRoom(true);
@@ -1578,13 +1641,15 @@ async function startServer() {
         const prevRoom = meta.roomCode ? rooms.get(meta.roomCode) : null;
         const explicitLobbyLeave = prevRoom?.status === 'lobby';
         leaveCurrentRoom(explicitLobbyLeave);
+        const prevSummary =
+          prevRoom && prevRoom.status === 'playing'
+            ? buildActiveRoomSummary(prevRoom, profile.userId)
+            : null;
         ws.send(
           JSON.stringify({
             type: 'room:left',
-            activeRoom:
-              prevRoom && prevRoom.status === 'playing'
-                ? buildActiveRoomSummary(prevRoom, profile.userId)
-                : null,
+            activeRoom: prevRoom?.solo ? null : prevSummary,
+            soloRoom: prevRoom?.solo ? prevSummary : undefined,
           })
         );
         return;
@@ -1629,14 +1694,17 @@ async function startServer() {
         // During a match the host may only remove players who have dropped out
         // (otherwise kicking becomes a way to "win" against connected opponents).
         if (
-          room.status === 'playing' &&
-          !targetMember.isBot &&
-          getConnectedUserIdsForRoom(room.code).includes(targetUserId)
+          room.solo ||
+          (room.status === 'playing' &&
+            (targetMember.isBot ||
+              getConnectedUserIdsForRoom(room.code).includes(targetUserId)))
         ) {
           ws.send(
             JSON.stringify({
               type: 'room:error',
-              error: 'Во время партии можно исключить только отключившегося игрока',
+              error: room.solo
+                ? 'В партии с ботами нельзя исключать участников'
+                : 'Во время партии можно исключить только отключившегося игрока',
             })
           );
           return;

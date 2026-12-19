@@ -1812,6 +1812,8 @@ export function declareEarlyFinishByNetWorth(prevState: MonopolyGameState): Mono
 
 /** Minimum completed rounds before a friends match counts for the ranked leaderboard */
 export const MIN_RANKED_TURNS = 8;
+/** Minimum rounds before a match pays any coins (stops start-and-surrender farming) */
+export const MIN_REWARD_TURNS = 5;
 
 export interface MatchRewardResult {
   coinsEarned: number;
@@ -1829,8 +1831,9 @@ export function computeMatchRewards(
   const props = player?.matchStats.propertiesBought ?? 0;
   const doubles = player?.matchStats.doublesRolled ?? 0;
 
-  const coinsEarned = (won ? 220 : 75) + props * 15 + doubles * 20;
-  const seasonalPointsEarned = (won ? 55 : 20) + props * 5;
+  const rewardEligible = (state.turnNumber ?? 0) >= MIN_REWARD_TURNS;
+  const coinsEarned = rewardEligible ? (won ? 220 : 75) + props * 15 + doubles * 20 : 0;
+  const seasonalPointsEarned = rewardEligible ? (won ? 55 : 20) + props * 5 : 0;
   // Ranked points need a real match: not a host-declared early finish / kick-out,
   // and at least a few full rounds (stops instant forfeits between alt accounts)
   const rankedEligible =

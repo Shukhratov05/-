@@ -160,24 +160,6 @@ export async function claimSeasonalMilestoneApi(milestoneId: string): Promise<{
   });
 }
 
-/** Registers the start of a solo match on the server (required for its reward). */
-export async function startBotMatchApi(): Promise<void> {
-  if (!sessionToken) return;
-  await apiFetch('/api/match/start', { method: 'POST' });
-}
-
-export async function completeBotMatchApi(payload: {
-  won: boolean;
-  propertiesBought: number;
-  doublesRolled: number;
-  housesBuilt: number;
-}): Promise<{ profile: PlayerProfile; coinsAdded: number; rankedAdded: number }> {
-  return apiFetch('/api/match/complete', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-}
-
 export async function syncSharedBotGameApi(
   game: Exclude<SharedBotGameId, 'monopoly'>,
   won: boolean,
@@ -231,9 +213,15 @@ export async function sendLocalBotCommandApi(command: string): Promise<{
   });
 }
 
-export async function fetchMyActiveRoomApi(): Promise<ActiveRoomSummary | null> {
-  const res = await apiFetch<{ activeRoom: ActiveRoomSummary | null }>('/api/rooms/my-active');
-  return res.activeRoom ?? null;
+export async function fetchMyActiveRoomApi(): Promise<{
+  activeRoom: ActiveRoomSummary | null;
+  soloRoom: ActiveRoomSummary | null;
+}> {
+  const res = await apiFetch<{
+    activeRoom?: ActiveRoomSummary | null;
+    soloRoom?: ActiveRoomSummary | null;
+  }>('/api/rooms/my-active');
+  return { activeRoom: res.activeRoom ?? null, soloRoom: res.soloRoom ?? null };
 }
 
 export function buildWsUrl(): string {

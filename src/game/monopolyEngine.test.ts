@@ -19,6 +19,7 @@ import {
   getPlayerActionHints,
   hasFullMonopoly,
   MIN_RANKED_TURNS,
+  MIN_REWARD_TURNS,
   passAuction,
   payJailBail,
   placeAuctionBid,
@@ -136,6 +137,7 @@ test('passing Start pays GO_SALARY', () => {
 test('ranked leaderboard points are awarded ONLY in friends mode, never in bots mode', () => {
   const botState = makeTwoPlayerGame('bots');
   botState.winnerId = 'p1';
+  botState.turnNumber = MIN_RANKED_TURNS;
   const botReward = computeMatchRewards(botState, 'p1');
   assert.equal(botReward.won, true);
   assert.ok(botReward.coinsEarned > 0);
@@ -533,7 +535,9 @@ test('a third party cannot overwrite a fresh pending trade', () => {
 });
 
 test('early finish by net worth grants no ranked points', () => {
-  const state = declareEarlyFinishByNetWorth(makeTwoPlayerGame('friends'));
+  const started = makeTwoPlayerGame('friends');
+  started.turnNumber = MIN_RANKED_TURNS;
+  const state = declareEarlyFinishByNetWorth(started);
   assert.equal(state.phase, 'game_over');
   const winner = state.winnerId!;
   assert.equal(computeMatchRewards(state, winner).rankedPointsEarned, 0);
@@ -545,4 +549,15 @@ test('friends match shorter than the minimum rounds grants no ranked points', ()
   state.winnerId = 'p1';
   state.turnNumber = MIN_RANKED_TURNS - 1;
   assert.equal(computeMatchRewards(state, 'p1').rankedPointsEarned, 0);
+});
+
+test('a match shorter than the minimum rounds pays no coins (no surrender farming)', () => {
+  const state = makeTwoPlayerGame('bots');
+  state.winnerId = 'p2';
+  state.turnNumber = MIN_REWARD_TURNS - 1;
+  const reward = computeMatchRewards(state, 'p1');
+  assert.equal(reward.coinsEarned, 0);
+  assert.equal(reward.seasonalPointsEarned, 0);
+  state.turnNumber = MIN_REWARD_TURNS;
+  assert.ok(computeMatchRewards(state, 'p1').coinsEarned > 0);
 });
