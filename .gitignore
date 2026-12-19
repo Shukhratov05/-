@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Runtime player data (profiles, guest secrets, rooms) must never be committed
+data/store.json
+data/store.json.*

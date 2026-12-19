@@ -350,6 +350,8 @@ export interface MonopolyGameState {
   chanceDeckOrder?: number[];
   treasuryDeckOrder?: number[];
   winnerId: string | null;
+  /** Set when the host finished the match early by net worth (no ranked points) */
+  endedEarly?: boolean;
   parkingPool: number;
   logs: GameLogEntry[];
 }
@@ -382,6 +384,8 @@ export interface MultiplayerRoom {
   fastStart?: boolean;
   turnTimerSec?: number;
   status: 'lobby' | 'playing' | 'finished';
+  /** Private server-side match against bots (not joinable, not listed) */
+  solo?: boolean;
   members: RoomMember[];
   connectedUserIds?: string[];
   gameState: MonopolyGameState | null;
@@ -398,4 +402,6 @@ export interface ActiveRoomSummary {
   playersCount: number;
   turnNumber: number;
   isMyTurn: boolean;
+  /** Private match against bots */
+  solo?: boolean;
 }

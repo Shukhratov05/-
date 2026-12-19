@@ -41,7 +41,6 @@ import { getUiTheme } from './game/themes';
 import {
   bootstrapSession,
   buildWsUrl,
-  completeBotMatchApi,
   equipShopItemApi,
   fetchBotStatusApi,
   fetchMyActiveRoomApi,
@@ -126,7 +125,11 @@ export default function App() {
   const [fastStart, setFastStart] = useState(false);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [soloGame, setSoloGame] = useState<MonopolyGameState | null>(null);
+  // Offline-only fallback save (when the server is unreachable)
   const [savedSoloGame, setSavedSoloGame] = useState<MonopolyGameState | null>(null);
+  // Unfinished server-side match against bots, resumable from any device
+  const [soloRoomSummary, setSoloRoomSummary] = useState<ActiveRoomSummary | null>(null);
+  const serverSessionRef = useRef(false);
   const [soloChat, setSoloChat] = useState<ChatMessage[]>([]);
   const [rollingAnim, setRollingAnim] = useState(false);
   const [activeCombo, setActiveCombo] = useState<RareComboInfo | null>(null);
@@ -156,6 +159,10 @@ export default function App() {
   const pingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectAttemptsRef = useRef<number>(0);
   const unmountedRef = useRef<boolean>(false);
+  const pendingSoloStartRef = useRef<{ editionId: MonopolyEditionId; fastStart: boolean } | null>(
+    null
+  );
+  const soloStartFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const reportedMatchIds = useRef<Set<string>>(new Set());
   const lastComboTimestampRef = useRef<number>(0);
@@ -244,32 +251,30 @@ export default function App() {
 
     if (
       profile &&
-      activeGameState.mode === 'bots' &&
       !activeRoom &&
       !reportedMatchIds.current.has(activeGameState.id)
     ) {
+      // Offline fallback match: nothing to report (rewards come only from server matches)
       reportedMatchIds.current.add(activeGameState.id);
       persistSavedSoloGame(profile.userId, null);
       setSavedSoloGame(null);
-      const localP = activeGameState.players.find((p) => p.id === profile.userId);
-      completeBotMatchApi({
-        won: activeGameState.winnerId === profile.userId,
-        propertiesBought: localP?.matchStats.propertiesBought ?? 0,
-        doublesRolled: localP?.matchStats.doublesRolled ?? 0,
-        housesBuilt: localP?.matchStats.housesBuilt ?? 0,
-      })
-        .then((res) => setProfile(res.profile))
-        .catch(() => {});
-    } else if (activeRoom && activeRoom.status === 'finished') {
-      setRejoinableRoom(null);
-      // Refresh server-persisted profile after multiplayer match finishes
+    } else if (
+      activeRoom &&
+      activeRoom.status === 'finished' &&
+      !reportedMatchIds.current.has(activeRoom.code)
+    ) {
+      reportedMatchIds.current.add(activeRoom.code);
+      if (activeRoom.solo) setSoloRoomSummary(null);
+      else setRejoinableRoom(null);
+      // Refresh server-persisted profile (coins, stats) after a server match finishes
       fetchProfile()
         .then(setProfile)
         .catch(() => {});
     }
   }, [activeGameState, activeRoom, profile, shellState]);
 
-  const startSoloBotMatch = useCallback(
+  /** Local in-browser match: used only when the server can't be reached (no rewards). */
+  const startOfflineSoloMatch = useCallback(
     (profOverride?: PlayerProfile | null, editionOverride?: MonopolyEditionId) => {
       const p = profOverride || profile;
       if (!p) return;
@@ -311,9 +316,7 @@ export default function App() {
           senderId: 'bot_1',
           senderName: DEFAULT_BOT_PROFILES[0].name,
           frameId: DEFAULT_BOT_PROFILES[0].equipped.frame,
-          text: fastStart
-            ? '⚡ Быстрый старт! У каждого уже по 2 города — можно сразу торговаться!'
-            : 'Удачной 3D-партии! Скупай столицы мира и собирай монополию!',
+          text: '📴 Нет связи с сервером: партия идёт офлайн, без награды коинами.',
           timestamp: Date.now(),
         },
       ]);
@@ -324,6 +327,14 @@ export default function App() {
     },
     [profile, selectedEdition, fastStart, clearRollTimer]
   );
+
+  const clearSoloStartFallback = useCallback(() => {
+    pendingSoloStartRef.current = null;
+    if (soloStartFallbackTimerRef.current) {
+      clearTimeout(soloStartFallbackTimerRef.current);
+      soloStartFallbackTimerRef.current = null;
+    }
+  }, []);
 
   const resumeSavedSoloMatch = useCallback(() => {
     if (!savedSoloGame) return;
@@ -407,7 +418,16 @@ export default function App() {
           return;
         }
 
-        // Priority 2: Reattach silently after a mobile network drop
+        // Priority 2: a match against bots was requested before the socket opened
+        if (pendingSoloStartRef.current) {
+          const req = pendingSoloStartRef.current;
+          pendingSoloStartRef.current = null;
+          explicitlyExitedRoomRef.current = false;
+          ws.send(JSON.stringify({ type: 'solo:start', ...req }));
+          return;
+        }
+
+        // Priority 3: Reattach silently after a mobile network drop
         if (activeRoomCodeRef.current) {
           ws.send(
             JSON.stringify({ type: 'room:join', code: activeRoomCodeRef.current })
@@ -442,6 +462,9 @@ export default function App() {
           if (msg.type === 'room:active_summary') {
             const summary = (msg.activeRoom ?? null) as ActiveRoomSummary | null;
             setRejoinableRoom(summary);
+            if ('soloRoom' in msg) {
+              setSoloRoomSummary((msg.soloRoom ?? null) as ActiveRoomSummary | null);
+            }
             // If user reopened Telegram while in an active live match (and wasn't invited elsewhere & didn't explicitly exit to Title),
             // seamlessly put them right back onto the live board!
             if (
@@ -462,7 +485,21 @@ export default function App() {
             setActiveRoom(nextRoom);
             setJoiningInviteCode(null);
             setRoomError(null);
-            if (nextRoom.status === 'finished') {
+            if (nextRoom.solo) {
+              // The server-side bot match is live: cancel the offline fallback
+              pendingSoloStartRef.current = null;
+              if (soloStartFallbackTimerRef.current) {
+                clearTimeout(soloStartFallbackTimerRef.current);
+                soloStartFallbackTimerRef.current = null;
+              }
+              setSoloGame(null);
+              setSoloRoomSummary(null);
+              if (nextRoom.status === 'playing') {
+                setHubOpen(false);
+                setFriendsOpen(false);
+                setShellState('playing');
+              }
+            } else if (nextRoom.status === 'finished') {
               setRejoinableRoom(null);
             } else if (nextRoom.status === 'playing') {
               setRejoinableRoom(null);
@@ -482,6 +519,7 @@ export default function App() {
             setActiveRoom(null);
             setJoiningInviteCode(null);
             setRejoinableRoom((msg.activeRoom ?? null) as ActiveRoomSummary | null);
+            if (msg.soloRoom) setSoloRoomSummary(msg.soloRoom as ActiveRoomSummary);
           } else if (msg.type === 'room:kicked') {
             activeRoomCodeRef.current = null;
             explicitlyExitedRoomRef.current = true;
@@ -503,6 +541,66 @@ export default function App() {
       setWsConnected(false);
     }
   }, []);
+
+  /** Starts a match against bots on the server; falls back to an offline match if unreachable */
+  const startSoloBotMatch = useCallback(
+    (profOverride?: PlayerProfile | null, editionOverride?: MonopolyEditionId) => {
+      const p = profOverride || profile;
+      if (!p) return;
+      if (!serverSessionRef.current) {
+        startOfflineSoloMatch(p, editionOverride);
+        return;
+      }
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      clearRollTimer();
+      clearSoloStartFallback();
+      soundFX.click();
+      const request = { editionId: editionOverride || selectedEdition, fastStart };
+      explicitlyExitedRoomRef.current = false;
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'solo:start', ...request }));
+      } else {
+        pendingSoloStartRef.current = request;
+        connectWebSocket();
+      }
+      // If the server doesn't answer, don't leave the player stuck on the title screen
+      soloStartFallbackTimerRef.current = setTimeout(() => {
+        soloStartFallbackTimerRef.current = null;
+        pendingSoloStartRef.current = null;
+        if (shellStateRef.current === 'title') {
+          startOfflineSoloMatch(p, editionOverride);
+        }
+      }, 6000);
+    },
+    [
+      profile,
+      selectedEdition,
+      fastStart,
+      clearRollTimer,
+      clearSoloStartFallback,
+      connectWebSocket,
+      startOfflineSoloMatch,
+    ]
+  );
+
+  const resumeSoloMatch = useCallback(() => {
+    if (soloRoomSummary) {
+      explicitlyExitedRoomRef.current = false;
+      soundFX.click();
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'room:join', code: soloRoomSummary.code }));
+      } else {
+        pendingInviteCodeRef.current = soloRoomSummary.code;
+        connectWebSocket();
+      }
+      return;
+    }
+    resumeSavedSoloMatch();
+  }, [soloRoomSummary, connectWebSocket, resumeSavedSoloMatch]);
 
   // Resync room state when user switches back to Telegram or unlocks their phone
   useEffect(() => {
@@ -545,11 +643,9 @@ export default function App() {
       .then((loaded) => {
         if (unmountedRef.current) return;
         setProfile(loaded);
-
-        const persistedSolo = loadSavedSoloGame(loaded.userId);
-        if (persistedSolo) {
-          setSavedSoloGame(persistedSolo);
-        }
+        serverSessionRef.current = true;
+        // Matches against bots now live on the server; drop old in-browser saves
+        persistSavedSoloGame(loaded.userId, null);
 
         // Load configured Telegram bot username so invite links use https://t.me/<bot>?startapp=room_<CODE>
         fetchBotStatusApi()
@@ -562,10 +658,10 @@ export default function App() {
 
         // Pre-fetch active room summary via HTTP in parallel with WebSocket connect
         fetchMyActiveRoomApi()
-          .then((summary) => {
-            if (!unmountedRef.current && summary) {
-              setRejoinableRoom(summary);
-            }
+          .then(({ activeRoom: friendsSummary, soloRoom }) => {
+            if (unmountedRef.current) return;
+            if (friendsSummary) setRejoinableRoom(friendsSummary);
+            if (soloRoom) setSoloRoomSummary(soloRoom);
           })
           .catch(() => {});
 
@@ -588,7 +684,7 @@ export default function App() {
         const persistedSolo = loadSavedSoloGame(fallback.userId);
         if (persistedSolo) setSavedSoloGame(persistedSolo);
         if (autostart) {
-          startSoloBotMatch(fallback);
+          startOfflineSoloMatch(fallback);
         }
       });
 
@@ -606,8 +702,14 @@ export default function App() {
         clearInterval(pingTimerRef.current);
         pingTimerRef.current = null;
       }
+      if (soloStartFallbackTimerRef.current) {
+        clearTimeout(soloStartFallbackTimerRef.current);
+        soloStartFallbackTimerRef.current = null;
+      }
       wsRef.current?.close();
     };
+    // Runs once on mount; startSoloBotMatch is only used for the ?autostart=1 entry
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectWebSocket]);
 
   // Automated AI Bot Turn & Auction Runner for Solo Bot Mode
@@ -836,7 +938,8 @@ export default function App() {
       activeRoomCodeRef.current = null;
       setActiveRoom(null);
       if (fallbackSummary) {
-        setRejoinableRoom(fallbackSummary);
+        if (activeRoom.solo) setSoloRoomSummary({ ...fallbackSummary, solo: true });
+        else setRejoinableRoom(fallbackSummary);
       }
     }
     setSoloGame(null);
@@ -856,9 +959,11 @@ export default function App() {
           fastStart={fastStart}
           rejoinableRoom={rejoinableRoom}
           savedSoloTurn={
-            savedSoloGame && savedSoloGame.phase !== 'game_over'
-              ? savedSoloGame.turnNumber
-              : null
+            soloRoomSummary
+              ? soloRoomSummary.turnNumber
+              : savedSoloGame && savedSoloGame.phase !== 'game_over'
+                ? savedSoloGame.turnNumber
+                : null
           }
           onSelectEdition={(ed) => {
             soundFX.click();
@@ -873,7 +978,7 @@ export default function App() {
             soundFX.click();
             handleJoinOrRejoinRoom(code);
           }}
-          onResumeSolo={resumeSavedSoloMatch}
+          onResumeSolo={resumeSoloMatch}
           onStartBots={() => startSoloBotMatch()}
           onOpenFriends={() => {
             soundFX.click();
@@ -894,14 +999,14 @@ export default function App() {
             rollingAnim={rollingAnim}
             muted={muted}
             chatMessages={activeChat}
-            roomCode={activeRoom?.code ?? null}
+            roomCode={activeRoom && !activeRoom.solo ? activeRoom.code : null}
             isHost={Boolean(activeRoom && activeRoom.hostId === profile.userId)}
             connectedUserIds={activeRoom?.connectedUserIds}
             activeCombo={activeCombo}
             onDismissCombo={() => setActiveCombo(null)}
             shellState={shellState}
             canFinishEarly={!activeRoom || activeRoom.hostId === profile.userId}
-            canRestart={!activeRoom}
+            canRestart={!activeRoom || Boolean(activeRoom.solo)}
             onResumePause={() => setShellState('playing')}
             onFinishEarly={() => {
               clearRollTimer();
@@ -911,7 +1016,7 @@ export default function App() {
             onRestartMatch={() => startSoloBotMatch()}
             onExitToTitle={handleExitGameToTitle}
             onKickMember={
-              activeRoom && activeRoom.hostId === profile.userId
+              activeRoom && !activeRoom.solo && activeRoom.hostId === profile.userId
                 ? (targetUserId) => sendWs({ type: 'room:kick', targetUserId })
                 : undefined
             }

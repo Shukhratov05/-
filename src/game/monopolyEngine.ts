@@ -1036,8 +1036,14 @@ export function placeAuctionBid(
     auction.highestBidderId === null
       ? auction.currentBid
       : auction.currentBid + auction.minIncrement;
+  if (!Number.isFinite(bidAmount)) return prevState;
   const safeAmount = Math.floor(bidAmount);
-  if (safeAmount < minRequired || bidder.money < safeAmount) {
+  if (
+    !Number.isFinite(minRequired) ||
+    safeAmount <= 0 ||
+    safeAmount < minRequired ||
+    bidder.money < safeAmount
+  ) {
     return prevState;
   }
 
@@ -1321,6 +1327,15 @@ export function proposeTrade(
     return prevState;
   }
   if (input.fromPlayerId === input.toPlayerId) return prevState;
+  // Don't let a third player silently replace someone else's pending offer
+  // (an unanswered offer older than a minute may be replaced)
+  if (
+    prevState.pendingTrade &&
+    prevState.pendingTrade.fromPlayerId !== input.fromPlayerId &&
+    Date.now() - prevState.pendingTrade.createdAt < 60_000
+  ) {
+    return prevState;
+  }
 
   const state = cloneState(prevState);
   const fromPlayer = state.players.find((p) => p.id === input.fromPlayerId && !p.bankrupt);
@@ -1790,9 +1805,15 @@ export function declareEarlyFinishByNetWorth(prevState: MonopolyGameState): Mono
   alive.sort((a, b) => calculateNetWorth(state, b.id) - calculateNetWorth(state, a.id));
   state.winnerId = alive[0].id;
   state.phase = 'game_over';
+  state.endedEarly = true;
   pushLog(state, `Матч завершён по капиталу! Победитель — ${alive[0].name}!`, 'combo');
   return state;
 }
+
+/** Minimum completed rounds before a friends match counts for the ranked leaderboard */
+export const MIN_RANKED_TURNS = 8;
+/** Minimum rounds before a match pays any coins (stops start-and-surrender farming) */
+export const MIN_REWARD_TURNS = 5;
 
 export interface MatchRewardResult {
   coinsEarned: number;
@@ -1810,10 +1831,16 @@ export function computeMatchRewards(
   const props = player?.matchStats.propertiesBought ?? 0;
   const doubles = player?.matchStats.doublesRolled ?? 0;
 
-  const coinsEarned = (won ? 220 : 75) + props * 15 + doubles * 20;
-  const seasonalPointsEarned = (won ? 55 : 20) + props * 5;
-  const rankedPointsEarned =
-    state.mode === 'friends' ? (won ? 120 : 35) : 0;
+  const rewardEligible = (state.turnNumber ?? 0) >= MIN_REWARD_TURNS;
+  const coinsEarned = rewardEligible ? (won ? 220 : 75) + props * 15 + doubles * 20 : 0;
+  const seasonalPointsEarned = rewardEligible ? (won ? 55 : 20) + props * 5 : 0;
+  // Ranked points need a real match: not a host-declared early finish / kick-out,
+  // and at least a few full rounds (stops instant forfeits between alt accounts)
+  const rankedEligible =
+    state.mode === 'friends' &&
+    !state.endedEarly &&
+    (state.turnNumber ?? 0) >= MIN_RANKED_TURNS;
+  const rankedPointsEarned = rankedEligible ? (won ? 120 : 35) : 0;
 
   return {
     coinsEarned,

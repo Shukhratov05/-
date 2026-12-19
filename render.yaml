@@ -11,6 +11,8 @@ services:
         value: 22.18.0
       - key: NODE_ENV
         value: production
+      - key: SESSION_SECRET
+        generateValue: true
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: SHARED_BOT_SECRET

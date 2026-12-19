@@ -23,6 +23,14 @@ import {
   getTileWorldCenter,
 } from '../game/threeBoardBuilder';
 import { build3DDie, getDieQuaternionForValue } from '../game/threeDiceBuilder';
+import {
+  ActiveTurnMarker,
+  BoardFxLayer,
+  createMoneyPopup,
+  createPopIn,
+  createRingBurst,
+  createSparkles,
+} from '../game/boardFx';
 import type { Board3DTheme, MonopolyGameState } from '../game/types';
 import { soundFX } from '../utils/sound';
 
@@ -79,9 +87,54 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+interface TokenEntry {
+  group: THREE.Group;
+  tokenId: string;
+  color: string;
+  currentTile: number;
+  fromPos: THREE.Vector3;
+  toPos: THREE.Vector3;
+  hopQueue: THREE.Vector3[];
+  hopStepIdx: number;
+  hopProgress: number;
+  /** Scale for the token, smaller when several tokens share a tile */
+  baseScale: number;
+  /** performance.now() when the token last landed (squash animation), 0 = none */
+  landAt: number;
+}
+
+/** Short hops between neighbouring tiles run at this many steps per second */
+const HOP_STEPS_PER_SEC = 7.2;
+
+/** Seconds until a token finishes its current hop sequence */
+function remainingHopSec(entry: TokenEntry | undefined): number {
+  if (!entry || entry.hopProgress >= 1) return 0;
+  return (entry.hopQueue.length + (1 - entry.hopProgress)) / HOP_STEPS_PER_SEC;
+}
+
+/** Rotation so a token (modelled facing +Z) looks along the direction of travel */
+function travelFacing(tile: { id: number; side: string }): number {
+  let side = tile.side;
+  if (side === 'corner') {
+    // Corners take the direction of the side that starts there
+    side = ['bottom', 'left', 'top', 'right'][Math.floor(tile.id / 10) % 4];
+  }
+  if (side === 'bottom') return -Math.PI / 2; // moving towards -X
+  if (side === 'left') return Math.PI; // moving towards -Z
+  if (side === 'top') return Math.PI / 2; // moving towards +X
+  return 0; // right side: moving towards +Z
+}
+
+/** Bigger tokens when alone on a tile, smaller when they have to share */
+function tokenScaleForCount(count: number): number {
+  if (count <= 1) return 1.34;
+  if (count === 2) return 1.08;
+  return 0.9;
+}
+
 function getSlotOffset(indexInTile: number, totalInTile: number): [number, number] {
   if (totalInTile <= 1) return [0, 0];
-  const radius = 0.32;
+  const radius = totalInTile === 2 ? 0.3 : 0.36;
   const angle = (indexInTile / totalInTile) * Math.PI * 2 + Math.PI / 4;
   return [Math.cos(angle) * radius, Math.sin(angle) * radius];
 }
@@ -148,6 +201,10 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
   const atlasCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const ownerCrestTexturesRef = useRef<THREE.Texture[]>([]);
+  // Previous balances / ownership, to animate what changed between game states
+  const prevMoneyRef = useRef<Map<string, number> | null>(null);
+  const prevOwnersRef = useRef<Map<number, string> | null>(null);
+  const prevHousesRef = useRef<Map<number, number> | null>(null);
 
   // Compute deterministic ownership+color+token+name signature so tile textures & owner sprites rebuild cleanly
   const ownershipSignature = useMemo(() => {
@@ -184,18 +241,11 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     tokensGroup: THREE.Group;
     tokenObjects: Map<
       string,
-      {
-        group: THREE.Group;
-        tokenId: string;
-        currentTile: number;
-        fromPos: THREE.Vector3;
-        toPos: THREE.Vector3;
-        hopQueue: THREE.Vector3[];
-        hopStepIdx: number;
-        hopProgress: number;
-      }
+      TokenEntry
     >;
     buildingsGroup: THREE.Group;
+    fx: BoardFxLayer;
+    turnMarker: ActiveTurnMarker;
     diceGroup: THREE.Group;
     dicePadRing: THREE.Mesh;
     diceHitProxy: THREE.Mesh;
@@ -351,6 +401,10 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     scene.add(ownerBadgesGroup);
     scene.add(tokensGroup);
     scene.add(diceGroup);
+    const fx = new BoardFxLayer();
+    scene.add(fx.group);
+    const turnMarker = new ActiveTurnMarker();
+    scene.add(turnMarker.group);
 
     // Glowing interactive pad beneath the 3D dice on the inner court
     const dicePadRing = new THREE.Mesh(
@@ -497,18 +551,11 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       tokensGroup,
       tokenObjects: new Map<
         string,
-        {
-          group: THREE.Group;
-          tokenId: string;
-          currentTile: number;
-          fromPos: THREE.Vector3;
-          toPos: THREE.Vector3;
-          hopQueue: THREE.Vector3[];
-          hopStepIdx: number;
-          hopProgress: number;
-        }
+        TokenEntry
       >(),
       buildingsGroup,
+      fx,
+      turnMarker,
       diceGroup,
       dicePadRing,
       diceHitProxy,
@@ -572,7 +619,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       for (const entry of ctxObj.tokenObjects.values()) {
         if (entry.hopProgress < 1) {
           const isShortStep = entry.hopQueue.length > 0 || entry.fromPos.distanceTo(entry.toPos) < 2.2;
-          const speed = isShortStep ? 7.2 : 2.6;
+          const speed = isShortStep ? HOP_STEPS_PER_SEC : 2.6;
           entry.hopProgress = Math.min(1, entry.hopProgress + (isSoftwareGl ? 0.65 : dt * speed));
           const t = entry.hopProgress;
           const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -591,8 +638,47 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
             needsMoreFrames = true;
           } else if (entry.hopProgress < 1) {
             needsMoreFrames = true;
+          } else if (!isSoftwareGl) {
+            // Final landing: squash the token and ripple the tile
+            entry.landAt = now;
+            ctxObj.fx.add(
+              createRingBurst(entry.color, entry.group.position, { maxRadius: 0.75, duration: 0.55, thickness: 0.2 }),
+              0,
+              now
+            );
+            needsMoreFrames = true;
           }
         }
+        // Landing squash & stretch
+        const sinceLand = entry.landAt ? (now - entry.landAt) / 1000 : 1;
+        if (sinceLand < 0.32) {
+          const p = sinceLand / 0.32;
+          const squash = Math.sin(p * Math.PI) * Math.exp(-p * 1.5);
+          entry.group.scale.set(
+            entry.baseScale * (1 + squash * 0.14),
+            entry.baseScale * (1 - squash * 0.2),
+            entry.baseScale * (1 + squash * 0.14)
+          );
+          needsMoreFrames = true;
+        } else if (entry.group.scale.y !== entry.baseScale) {
+          entry.group.scale.setScalar(entry.baseScale);
+          entry.landAt = 0;
+        }
+      }
+
+      // Short-lived effects (money popups, bursts, pop-ins) and the turn marker
+      if (ctxObj.fx.update(now)) needsMoreFrames = true;
+      {
+        const gs = gameStateRef.current;
+        const active = gs.phase === 'game_over' ? null : gs.players[gs.currentPlayerIndex];
+        const activeEntry = active ? ctxObj.tokenObjects.get(active.id) : undefined;
+        if (active && activeEntry) ctxObj.turnMarker.setColor(active.color);
+        ctxObj.turnMarker.update(
+          elapsed,
+          activeEntry ? activeEntry.group.position : null,
+          0.62 * (activeEntry?.baseScale ?? 1),
+          !isSoftwareGl
+        );
       }
 
       // 2. Live 3D engraved dice tumbling & settling right inside the 3D board court
@@ -860,6 +946,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     return () => {
       disposed = true;
+      fx.clear();
+      turnMarker.dispose();
       if (rafId) cancelAnimationFrame(rafId);
       if (gpuIdleTimer) clearInterval(gpuIdleTimer);
       ro.disconnect();
@@ -975,6 +1063,25 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       metalness: 0.18,
     });
     const tileGeo = new THREE.BoxGeometry(TILE_SIZE, 0.16, TILE_SIZE);
+    // Owned tiles: glowing side walls + neon underglow in the owner's colour
+    const ownerSideMats = new Map<string, THREE.MeshStandardMaterial>();
+    const ownerSideMat = (hex: string, mortgaged: boolean) => {
+      const key = `${hex}|${mortgaged ? 1 : 0}`;
+      let m = ownerSideMats.get(key);
+      if (!m) {
+        m = new THREE.MeshStandardMaterial({
+          color: hex,
+          emissive: hex,
+          emissiveIntensity: mortgaged ? 0.12 : 0.75,
+          roughness: 0.4,
+          metalness: 0.3,
+        });
+        ownerSideMats.set(key, m);
+      }
+      return m;
+    };
+    const glowGeo = new THREE.PlaneGeometry(TILE_SIZE + 0.22, TILE_SIZE + 0.22);
+    glowGeo.rotateX(-Math.PI / 2);
 
     for (const tile of tiles) {
       const own = gameState.ownership[tile.id];
@@ -1001,18 +1108,29 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         envMapIntensity: 0.04,
       });
 
-      const materials = [
-        tileSideMat,
-        tileSideMat,
-        topMat,
-        tileSideMat,
-        tileSideMat,
-        tileSideMat,
-      ];
+      const sideMat = owner ? ownerSideMat(owner.color, !!own?.mortgaged) : tileSideMat;
+      const materials = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
 
       const mesh = new THREE.Mesh(tileGeo, materials);
       const center = getTileWorldCenter(tile);
-      mesh.position.set(center.x, BOARD_TOP_Y - 0.08, center.z);
+      // Owned tiles sit a touch higher, so they read as "claimed"
+      mesh.position.set(center.x, BOARD_TOP_Y - 0.08 + (owner && !own?.mortgaged ? 0.03 : 0), center.z);
+      if (owner && !own?.mortgaged) {
+        const glow = new THREE.Mesh(
+          glowGeo,
+          new THREE.MeshBasicMaterial({
+            color: owner.color,
+            transparent: true,
+            opacity: 0.32,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            toneMapped: false,
+          })
+        );
+        glow.position.set(center.x, BOARD_TOP_Y - 0.135, center.z);
+        glow.renderOrder = 1;
+        ctx.boardGroup.add(glow);
+      }
       mesh.receiveShadow = true;
       mesh.userData = { tileId: tile.id };
       ctx.boardGroup.add(mesh);
@@ -1040,8 +1158,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           } else if (tile.side === 'right') {
             ox = center.x - 0.96;
           }
-          sprite.position.set(ox, BOARD_TOP_Y + 0.44, oz);
-          sprite.scale.set(0.86, 0.86, 1);
+          sprite.position.set(ox, BOARD_TOP_Y + 0.34, oz);
+          sprite.scale.set(0.6, 0.6, 1);
           sprite.renderOrder = 4;
           ctx.ownerBadgesGroup.add(sprite);
         }
@@ -1051,17 +1169,28 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     // 5. Rebuild 3D houses & hotels on owned tiles with proper disposal
     disposeObject3D(ctx.buildingsGroup);
     ctx.buildingsGroup.clear();
+    const prevHouses = prevHousesRef.current;
+    const nextHouses = new Map<number, number>();
     for (const [tileIdStr, own] of Object.entries(gameState.ownership)) {
+      nextHouses.set(Number(tileIdStr), own.houses);
       if (own.houses <= 0) continue;
       const tile = tiles[Number(tileIdStr)];
       if (!tile) continue;
       const center = getTileWorldCenter(tile);
       const isHotel = own.houses >= 5;
       const count = isHotel ? 1 : own.houses;
+      const ownerColor = gameState.players.find((pl) => pl.id === own.ownerId)?.color;
+      const before = prevHouses?.get(tile.id) ?? 0;
+      // Houses face the street (outwards), like a real board
+      const facing =
+        tile.side === 'bottom' ? 0 : tile.side === 'top' ? Math.PI : tile.side === 'left' ? -Math.PI / 2 : Math.PI / 2;
 
       for (let i = 0; i < count; i++) {
-        const bldg = build3DBuilding(isHotel);
-        bldg.scale.setScalar(0.84);
+        const bldg = build3DBuilding(isHotel, ownerColor);
+        const targetScale = isHotel ? 0.95 : 1.05;
+        bldg.scale.setScalar(targetScale);
+        bldg.rotation.y = facing;
+        const isNew = prevHouses !== null && (isHotel ? before < 5 : i >= before || before >= 5);
         const spread = (i - (count - 1) / 2) * 0.24;
         let bx = center.x;
         let bz = center.z;
@@ -1080,8 +1209,13 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         }
         bldg.position.set(bx, BOARD_TOP_Y, bz);
         ctx.buildingsGroup.add(bldg);
+        if (isNew && !ctx.isSoftwareGl) {
+          ctx.fx.add(createPopIn(bldg, targetScale), i * 0.08);
+          ctx.fx.add(createSparkles(ownerColor ?? '#FACC15', bldg.position, 14), i * 0.08);
+        }
       }
     }
+    prevHousesRef.current = nextHouses;
 
     ctx.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1161,6 +1295,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       const [ox, oz] = getSlotOffset(idx, list.length);
       const targetPos = new THREE.Vector3(base.x + ox, BOARD_TOP_Y, base.z + oz);
 
+      const baseScale = tokenScaleForCount(list.length);
       let entry = ctx.tokenObjects.get(p.id);
       if (!entry || entry.tokenId !== p.equipped.token) {
         if (entry) {
@@ -1168,12 +1303,15 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           disposeObject3D(entry.group);
         }
         const tokenGroup = build3DToken(p.equipped.token, p.color);
-        tokenGroup.scale.setScalar(0.88);
+        tokenGroup.scale.setScalar(baseScale);
         tokenGroup.position.copy(targetPos);
         ctx.tokensGroup.add(tokenGroup);
         entry = {
           group: tokenGroup,
           tokenId: p.equipped.token,
+          color: p.color,
+          baseScale,
+          landAt: 0,
           currentTile: p.position,
           fromPos: targetPos.clone(),
           toPos: targetPos.clone(),
@@ -1183,6 +1321,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         };
         ctx.tokenObjects.set(p.id, entry);
       } else if (entry.currentTile !== p.position) {
+        entry.baseScale = baseScale;
+        entry.color = p.color;
         const prevTile = entry.currentTile;
         const forwardSteps = (p.position - prevTile + tiles.length) % tiles.length;
         const isDirectTeleport = (p.inJail && p.position === 10) || forwardSteps === 0 || forwardSteps > 15;
@@ -1208,11 +1348,37 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           soundFX.tokenHop(0);
         }
       } else if (entry.hopQueue.length === 0 && entry.toPos.distanceTo(targetPos) > 0.05) {
+        entry.baseScale = baseScale;
         entry.fromPos.copy(entry.group.position);
         entry.toPos.copy(targetPos);
         entry.hopProgress = 0.4;
+      } else {
+        entry.baseScale = baseScale;
+      }
+      // Tokens look ahead along the direction of travel (profile view from the camera)
+      entry.group.rotation.y = travelFacing(tile);
+    }
+
+    // Floating +/- money numbers over each token whose balance changed
+    const prevMoney = prevMoneyRef.current;
+    const nextMoney = new Map<string, number>();
+    for (const p of gameState.players) nextMoney.set(p.id, p.money);
+    if (prevMoney && !ctx.isSoftwareGl) {
+      const stacked = new Map<string, number>();
+      for (const p of alivePlayers) {
+        const before = prevMoney.get(p.id);
+        if (before === undefined || before === p.money) continue;
+        const entry = ctx.tokenObjects.get(p.id);
+        if (!entry) continue;
+        const delay = remainingHopSec(entry) + (stacked.get(p.id) ?? 0);
+        stacked.set(p.id, (stacked.get(p.id) ?? 0) + 0.25);
+        ctx.fx.add(
+          createMoneyPopup(p.money - before, gameState.currencySymbol || 'M', entry.toPos),
+          delay
+        );
       }
     }
+    prevMoneyRef.current = nextMoney;
 
     if (cameraPresetRef.current === 'follow') {
       const active = gameState.players[gameState.currentPlayerIndex];
@@ -1226,6 +1392,34 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     ctx.requestRender();
   }, [gameState.players, gameState.currentPlayerIndex, gameState.editionId]);
+
+  // Purchase bursts: ring + sparkles in the new owner's colour when a city changes hands
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+    const tiles = getBoardTiles(gameState.editionId);
+    const prev = prevOwnersRef.current;
+    const next = new Map<number, string>();
+    for (const [tileIdStr, own] of Object.entries(gameState.ownership)) {
+      next.set(Number(tileIdStr), own.ownerId);
+    }
+    if (prev && !ctx.isSoftwareGl) {
+      for (const [tileId, ownerId] of next) {
+        if (prev.get(tileId) === ownerId) continue;
+        const tile = tiles[tileId];
+        const owner = gameState.players.find((p) => p.id === ownerId);
+        if (!tile || !owner) continue;
+        const c = getTileWorldCenter(tile);
+        const pos = new THREE.Vector3(c.x, BOARD_TOP_Y, c.z);
+        const delay = remainingHopSec(ctx.tokenObjects.get(ownerId));
+        ctx.fx.add(createRingBurst(owner.color, pos, { maxRadius: 1.25, duration: 0.95 }), delay);
+        ctx.fx.add(createRingBurst('#FFFFFF', pos, { maxRadius: 0.9, duration: 0.7, thickness: 0.06 }), delay + 0.12);
+        ctx.fx.add(createSparkles(owner.color, pos, 20), delay);
+      }
+    }
+    prevOwnersRef.current = next;
+    ctx.requestRender();
+  }, [gameState.ownership, gameState.players, gameState.editionId]);
 
   // Highlight selected tile
   useEffect(() => {
