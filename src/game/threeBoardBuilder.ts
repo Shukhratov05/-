@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import {
+  buildDragonFigure,
+  buildHotel,
+  buildHouse,
+  buildPhoenixFigure,
+  buildWolfFigure,
+} from './threeFigures';
 import { DISTRICT_COLORS } from './catalog';
 import type { Board3DTheme, BoardTile } from './types';
 
@@ -369,85 +376,7 @@ export function build3DToken(tokenId: string, playerColorHex: string): THREE.Gro
 
   // 4. CYBER WOLF (Плавный скульптурный бюст Кибер-Волка)
   if (tokenId === 'token_wolf') {
-    const armorMat = new THREE.MeshPhysicalMaterial({
-      color: '#2E1065',
-      roughness: 0.28,
-      metalness: 0.65,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.14,
-    });
-    const neonMat = new THREE.MeshStandardMaterial({
-      color: '#FF2A85',
-      emissive: '#FF2A85',
-      emissiveIntensity: 1.0,
-      roughness: 0.18,
-      metalness: 0.3,
-    });
-
-    // Smooth turned armor bust
-    const bustPts = [
-      new THREE.Vector2(0.0, 0.09),
-      new THREE.Vector2(0.21, 0.09),
-      new THREE.Vector2(0.19, 0.19),
-      new THREE.Vector2(0.145, 0.29),
-      new THREE.Vector2(0.115, 0.36),
-      new THREE.Vector2(0.0, 0.36),
-    ];
-    const bust = new THREE.Mesh(new THREE.LatheGeometry(bustPts, 32), armorMat);
-    bust.castShadow = true;
-    root.add(bust);
-
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 14, 32), chromeMat);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.y = 0.32;
-    root.add(collar);
-
-    // Smooth sculpted cranium & swept muzzle
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.145, 24, 20), armorMat);
-    skull.scale.set(0.92, 0.96, 1.12);
-    skull.position.set(0, 0.44, -0.01);
-    skull.castShadow = true;
-    root.add(skull);
-
-    const muzzle = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.12, 12, 20), armorMat);
-    muzzle.rotation.x = Math.PI / 2 + 0.14;
-    muzzle.scale.set(1.05, 1.0, 0.78);
-    muzzle.position.set(0, 0.41, 0.13);
-    root.add(muzzle);
-
-    // Curved glowing wrap-around cyber visor
-    const visor = new THREE.Mesh(
-      new THREE.TorusGeometry(0.125, 0.024, 12, 24, Math.PI * 0.72),
-      neonMat
-    );
-    visor.rotation.x = Math.PI / 2;
-    visor.rotation.z = -Math.PI * 0.86;
-    visor.position.set(0, 0.465, 0.03);
-    root.add(visor);
-
-    // Sculpted swept ears (curved beveled ExtrudeGeometry)
-    const earShape = new THREE.Shape();
-    earShape.moveTo(-0.045, 0);
-    earShape.quadraticCurveTo(-0.02, 0.14, 0.01, 0.18);
-    earShape.quadraticCurveTo(0.045, 0.11, 0.042, 0);
-    earShape.closePath();
-    const earGeo = new THREE.ExtrudeGeometry(earShape, {
-      depth: 0.024,
-      bevelEnabled: true,
-      bevelThickness: 0.012,
-      bevelSize: 0.01,
-      bevelSegments: 3,
-    });
-    earGeo.center();
-    const earL = new THREE.Mesh(earGeo, neonMat);
-    earL.position.set(-0.085, 0.59, -0.03);
-    earL.rotation.set(-0.15, 0.25, 0.22);
-    root.add(earL);
-
-    const earR = earL.clone();
-    earR.position.x = 0.085;
-    earR.rotation.set(-0.15, -0.25, -0.22);
-    root.add(earR);
+    buildWolfFigure(root);
     return root;
   }
 
@@ -835,152 +764,13 @@ export function build3DToken(tokenId: string, playerColorHex: string): THREE.Gro
 
   // 10. IMPERIAL DRAGON (Императорский Дракон вокруг жемчужины)
   if (tokenId === 'token_dragon') {
-    const jadeMat = new THREE.MeshPhysicalMaterial({
-      color: '#059669',
-      emissive: '#064E3B',
-      emissiveIntensity: 0.25,
-      roughness: 0.18,
-      metalness: 0.28,
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.08,
-    });
-    const pearlMat = new THREE.MeshPhysicalMaterial({
-      color: '#FEF08A',
-      emissive: '#F59E0B',
-      emissiveIntensity: 0.85,
-      roughness: 0.12,
-      metalness: 0.35,
-      clearcoat: 1.0,
-    });
-
-    // Sinuous coiled helical dragon body via smooth TubeGeometry
-    const spinePts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 18; i++) {
-      const t = i / 18;
-      const angle = t * Math.PI * 2.65;
-      const rad = 0.175 - t * 0.055;
-      const y = 0.13 + t * 0.44;
-      spinePts.push(new THREE.Vector3(Math.cos(angle) * rad, y, Math.sin(angle) * rad));
-    }
-    const spineCurve = new THREE.CatmullRomCurve3(spinePts);
-    const body = new THREE.Mesh(new THREE.TubeGeometry(spineCurve, 56, 0.054, 16, false), jadeMat);
-    body.castShadow = true;
-    root.add(body);
-
-    // Golden dorsal ridge beads along the coil
-    for (let i = 2; i <= 16; i += 2) {
-      const pt = spineCurve.getPoint(i / 18);
-      const ridge = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 10), goldMat);
-      ridge.position.copy(pt).add(new THREE.Vector3(0, 0.045, 0));
-      root.add(ridge);
-    }
-
-    // Sculpted dragon head at top of coil
-    const headPos = spinePts[spinePts.length - 1];
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.082, 20, 16), jadeMat);
-    head.scale.set(0.95, 0.82, 1.35);
-    head.position.copy(headPos).add(new THREE.Vector3(0.02, 0.02, 0.04));
-    root.add(head);
-
-    // Swept golden horns
-    for (const sx of [-0.045, 0.045]) {
-      const hornCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(head.position.x + sx, head.position.y + 0.04, head.position.z - 0.02),
-        new THREE.Vector3(head.position.x + sx * 1.9, head.position.y + 0.11, head.position.z - 0.08),
-        new THREE.Vector3(head.position.x + sx * 2.3, head.position.y + 0.16, head.position.z - 0.11),
-      ]);
-      const horn = new THREE.Mesh(new THREE.TubeGeometry(hornCurve, 12, 0.011, 8, false), goldMat);
-      root.add(horn);
-    }
-
-    // Floating luminous golden Dragon Pearl in the center of the coils
-    const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.072, 24, 18), pearlMat);
-    pearl.position.set(0, 0.34, 0);
-    root.add(pearl);
+    buildDragonFigure(root);
     return root;
   }
 
   // 11. FROST PHOENIX (Парящий Ледяной Феникс с изогнутыми многослойными крыльями)
   if (tokenId === 'token_phoenix') {
-    const iceMat = new THREE.MeshPhysicalMaterial({
-      color: '#7DD3FC',
-      emissive: '#0284C7',
-      emissiveIntensity: 0.45,
-      roughness: 0.12,
-      metalness: 0.32,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-    });
-    const auroraMat = new THREE.MeshPhysicalMaterial({
-      color: '#C084FC',
-      emissive: '#9333EA',
-      emissiveIntensity: 0.58,
-      roughness: 0.2,
-      metalness: 0.48,
-      clearcoat: 0.85,
-    });
-
-    // Graceful curved avian body & S-curved neck
-    const birdPts = [
-      new THREE.Vector2(0.0, 0.12),
-      new THREE.Vector2(0.08, 0.15),
-      new THREE.Vector2(0.11, 0.28),
-      new THREE.Vector2(0.075, 0.41),
-      new THREE.Vector2(0.048, 0.5),
-      new THREE.Vector2(0.062, 0.55),
-      new THREE.Vector2(0.0, 0.585),
-    ];
-    const birdBody = new THREE.Mesh(new THREE.LatheGeometry(birdPts, 28), iceMat);
-    birdBody.castShadow = true;
-    root.add(birdBody);
-
-    // Sweeping sculpted curved feathered wings (multi-layer ExtrudeGeometry, zero boxes!)
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, 0);
-    wingShape.bezierCurveTo(0.1, 0.16, 0.24, 0.26, 0.36, 0.22);
-    wingShape.bezierCurveTo(0.32, 0.12, 0.26, 0.05, 0.28, 0.02);
-    wingShape.bezierCurveTo(0.19, -0.02, 0.14, -0.06, 0.06, -0.08);
-    wingShape.closePath();
-
-    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
-      depth: 0.018,
-      bevelEnabled: true,
-      bevelThickness: 0.01,
-      bevelSize: 0.008,
-      bevelSegments: 3,
-      curveSegments: 20,
-    });
-    wingGeo.translate(0, 0, -0.009);
-
-    for (const side of [-1, 1]) {
-      const upperWing = new THREE.Mesh(wingGeo, auroraMat);
-      upperWing.position.set(side * 0.04, 0.32, -0.02);
-      upperWing.scale.set(side, 1, 1);
-      upperWing.rotation.y = side * -0.35;
-      upperWing.castShadow = true;
-      root.add(upperWing);
-
-      const innerWing = new THREE.Mesh(wingGeo, iceMat);
-      innerWing.position.set(side * 0.04, 0.26, -0.05);
-      innerWing.scale.set(side * 0.78, 0.78, 0.9);
-      innerWing.rotation.y = side * -0.5;
-      innerWing.rotation.z = side * -0.18;
-      root.add(innerWing);
-    }
-
-    // Sweeping aurora tail ribbons
-    for (const offset of [-0.04, 0, 0.04]) {
-      const tailCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(offset * 0.5, 0.22, -0.06),
-        new THREE.Vector3(offset * 1.6, 0.16, -0.19),
-        new THREE.Vector3(offset * 2.2, 0.28, -0.27),
-      ]);
-      const plume = new THREE.Mesh(
-        new THREE.TubeGeometry(tailCurve, 16, 0.015, 10, false),
-        offset === 0 ? iceMat : auroraMat
-      );
-      root.add(plume);
-    }
+    buildPhoenixFigure(root);
     return root;
   }
 
@@ -1037,61 +827,8 @@ export function build3DToken(tokenId: string, playerColorHex: string): THREE.Gro
 /**
  * Multi-part 3D miniature House or Hotel for owned properties.
  */
-export function build3DBuilding(isHotel: boolean): THREE.Group {
-  const g = new THREE.Group();
-  if (isHotel) {
-    const towerMat = new THREE.MeshPhysicalMaterial({
-      color: '#E11D48',
-      roughness: 0.28,
-      metalness: 0.35,
-      clearcoat: 0.6,
-    });
-    const goldMat = new THREE.MeshPhysicalMaterial({
-      color: '#FACC15',
-      emissive: '#F59E0B',
-      emissiveIntensity: 0.55,
-      roughness: 0.2,
-      metalness: 0.88,
-    });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.24), towerMat);
-    body.position.y = 0.18;
-    body.castShadow = true;
-    g.add(body);
-
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.28), goldMat);
-    roof.position.y = 0.38;
-    g.add(roof);
-
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 12), goldMat);
-    spire.position.y = 0.48;
-    g.add(spire);
-    return g;
-  }
-
-  const wallMat = new THREE.MeshPhysicalMaterial({
-    color: '#10B981',
-    roughness: 0.42,
-    metalness: 0.18,
-    clearcoat: 0.4,
-  });
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: '#A7F3D0',
-    emissive: '#34D399',
-    emissiveIntensity: 0.32,
-    roughness: 0.28,
-    metalness: 0.25,
-  });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.15, 0.16), wallMat);
-  body.position.y = 0.075;
-  body.castShadow = true;
-  g.add(body);
-
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 4), roofMat);
-  roof.rotation.y = Math.PI / 4;
-  roof.position.y = 0.21;
-  g.add(roof);
-
-  return g;
+export function build3DBuilding(isHotel: boolean, ownerHex?: string): THREE.Group {
+  return isHotel ? buildHotel(ownerHex) : buildHouse(ownerHex);
 }
 
 // ============================================================================
