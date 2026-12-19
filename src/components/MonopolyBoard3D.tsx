@@ -1554,7 +1554,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         )}
 
         {/* Subtle top-left interaction hint on desktop */}
-        <div className="pointer-events-none hidden md:block absolute top-2 left-2 theme-surface px-2.5 py-1 text-[10px] font-medium theme-muted">
+        <div className="pointer-events-none hidden lg:block absolute top-2 left-2 theme-surface px-2.5 py-1 text-[10px] font-medium theme-muted">
           Нажмите на светящиеся кубики — бросок · Клик по городу — карточка
         </div>
       </div>

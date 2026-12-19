@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { getShopItemById } from '../game/catalog';
 import type { RareComboInfo } from '../game/types';
 import { NeonDiceFace } from './IconsAndSprites';
@@ -12,18 +12,21 @@ export function RareComboOverlay({
   onDismiss: () => void;
   contained?: boolean;
 }) {
+  // Keep the latest callback in a ref: parents re-render often, and a new
+  // callback must not restart the timer (the banner would never go away).
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
   useEffect(() => {
     if (!combo) return;
-    const t = setTimeout(onDismiss, 2600);
+    const t = setTimeout(() => dismissRef.current(), 2000);
     return () => clearTimeout(t);
-  }, [combo, onDismiss]);
+  }, [combo]);
 
   if (!combo) return null;
 
   const diceItem = getShopItemById(combo.diceSkinId);
   const accent = diceItem?.accentHex || '#00F0FF';
   const secondary = diceItem?.secondaryHex || '#FF2A85';
-  const effectLabel = diceItem?.effectLabel || 'Плазменная волна';
 
   const particlePositions = [
     { x: -120, y: -70, delay: '0ms' },
@@ -38,18 +41,18 @@ export function RareComboOverlay({
   return (
     <div
       className={`${
-        contained ? 'absolute pt-8' : 'fixed pt-14 sm:pt-20'
+        contained ? 'absolute pt-8' : 'fixed pt-[96px] lg:pt-[108px]'
       } inset-0 z-50 flex items-start justify-center pointer-events-none px-4`}
       role="status"
       aria-live="polite"
     >
       {/* Expanding shockwave rings */}
       <div
-        className="absolute w-56 h-56 rounded-full border-2 animate-shockwave"
+        className="absolute w-40 h-40 rounded-full border-2 animate-shockwave"
         style={{ borderColor: accent }}
       />
       <div
-        className="absolute w-40 h-40 rounded-full border-2 animate-shockwave"
+        className="absolute w-28 h-28 rounded-full border-2 animate-shockwave"
         style={{ borderColor: secondary, animationDelay: '120ms' }}
       />
 
@@ -67,32 +70,31 @@ export function RareComboOverlay({
         />
       ))}
 
-      {/* Crisp centered announcement card */}
+      {/* Compact banner: never hides the board for long */}
       <button
         type="button"
         onClick={onDismiss}
-        className="pointer-events-auto relative flex flex-col items-center gap-3 px-7 py-5 rounded-2xl bg-[#0B1120]/95 border text-center shadow-2xl transition-transform duration-150 active:scale-95"
+        className="pointer-events-auto relative flex items-center gap-3 pl-3 pr-4 py-2 rounded-2xl bg-[#0B1120]/95 border text-left shadow-2xl transition-transform duration-150 active:scale-95 max-w-sm w-full animate-pop-in"
         style={{
           borderColor: accent,
-          boxShadow: `0 0 40px ${accent}44`,
+          boxShadow: `0 0 28px ${accent}44`,
         }}
       >
-        <div className="text-xs font-medium tracking-wide text-slate-400">
-          {combo.playerName} · {diceItem?.name || 'Кубики'} · {effectLabel}
+        <div className="flex items-center gap-1 shrink-0">
+          <NeonDiceFace value={combo.dice[0]} diceSkinId={combo.diceSkinId} size={30} />
+          <NeonDiceFace value={combo.dice[1]} diceSkinId={combo.diceSkinId} size={30} />
         </div>
-
-        <div className="flex items-center gap-3">
-          <NeonDiceFace value={combo.dice[0]} diceSkinId={combo.diceSkinId} size={50} />
-          <NeonDiceFace value={combo.dice[1]} diceSkinId={combo.diceSkinId} size={50} />
+        <div className="min-w-0">
+          <div
+            className="font-display text-base font-bold tracking-tight leading-tight truncate"
+            style={{ color: accent }}
+          >
+            {combo.title}
+          </div>
+          <div className="text-[11px] text-slate-300 leading-tight truncate">
+            {combo.playerName} · {combo.subtitle}
+          </div>
         </div>
-
-        <div
-          className="font-display text-xl sm:text-2xl font-bold tracking-tight"
-          style={{ color: accent }}
-        >
-          {combo.title}
-        </div>
-        <div className="text-sm text-slate-200 max-w-xs">{combo.subtitle}</div>
       </button>
     </div>
   );

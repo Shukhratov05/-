@@ -437,7 +437,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-3 py-1.5 min-h-[36px] text-xs'
+                : 'px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[32px] sm:min-h-[36px] text-xs'
             } ${
               viewMode === '3d'
                 ? 'tab-theme-active'
@@ -445,7 +445,7 @@ export function MonopolyBoard({
             }`}
           >
             <Box className="w-3.5 h-3.5" />
-            {landscapeMode ? '3D' : '3D Доска'}
+            {landscapeMode ? '3D' : <>3D<span className="hidden sm:inline"> Доска</span></>}
           </button>
           <button
             type="button"
@@ -455,7 +455,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-3 py-1.5 min-h-[36px] text-xs'
+                : 'px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[32px] sm:min-h-[36px] text-xs'
             } ${
               viewMode === 'map'
                 ? 'tab-theme-active'
@@ -463,7 +463,7 @@ export function MonopolyBoard({
             }`}
           >
             <Grid2X2 className="w-3.5 h-3.5" />
-            {landscapeMode ? '2D Карта' : '2D Карта'}
+            {landscapeMode ? '2D' : <>2D<span className="hidden sm:inline"> Карта</span></>}
           </button>
           <button
             type="button"
@@ -473,7 +473,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-3 py-1.5 min-h-[36px] text-xs'
+                : 'px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[32px] sm:min-h-[36px] text-xs'
             } ${
               viewMode === 'track'
                 ? 'tab-theme-active'
@@ -481,7 +481,7 @@ export function MonopolyBoard({
             }`}
           >
             <Rows3 className="w-3.5 h-3.5" />
-            {landscapeMode ? 'Лента' : 'Лента пути'}
+            {landscapeMode ? 'Лента' : <>Лента<span className="hidden sm:inline"> пути</span></>}
           </button>
         </div>
 
@@ -563,7 +563,7 @@ export function MonopolyBoard({
           className={
             landscapeMode
               ? 'w-full flex-1 min-h-0'
-              : 'w-full h-[calc(100dvh-194px)] min-h-[380px] sm:h-[68vh] lg:h-[75vh] max-h-[820px]'
+              : 'w-full h-[calc(100dvh-330px)] min-h-[300px] max-h-[130vw] sm:max-h-none sm:h-[68vh] lg:h-[75vh] max-h-[820px]'
           }
           data-testid="monopoly-board-3d"
         >
@@ -596,7 +596,7 @@ export function MonopolyBoard({
           } ${
             landscapeMode
               ? 'flex-1 min-h-0'
-              : 'h-[56vh] min-h-[350px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
+              : 'h-[min(104vw,calc(100dvh-330px))] min-h-[300px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
           }`}
           style={{
             borderColor: theme.border,

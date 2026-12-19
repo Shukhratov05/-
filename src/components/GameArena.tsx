@@ -304,7 +304,9 @@ export function GameArena({
     };
   }, []);
 
-  const isLandscape = orientationMode === 'landscape';
+  // A phone held sideways (wide and short) gets the landscape layout on its own
+  const isPhoneLandscape = viewport.w > viewport.h && viewport.h < 560;
+  const isLandscape = orientationMode === 'landscape' || isPhoneLandscape;
   const landscapeRotated = isLandscape && viewport.h > viewport.w;
 
   // Prevent background page bounce/scroll while fixed rotated landscape mode is active
@@ -570,6 +572,22 @@ export function GameArena({
       };
 
   const latestLog = gameState.logs[0];
+  const turnTitle =
+    gameState.phase === 'awaiting_auction'
+      ? 'Аукцион'
+      : gameState.phase === 'awaiting_debt'
+      ? 'Долг'
+      : gameState.phase === 'awaiting_roll'
+      ? activePlayer?.inJail
+        ? 'В тюрьме'
+        : gameState.consecutiveDoubles > 0
+        ? 'Дубль, бросок ещё раз'
+        : 'Бросок кубиков'
+      : gameState.phase === 'awaiting_buy'
+      ? 'Покупка'
+      : gameState.phase === 'game_over'
+      ? 'Игра окончена'
+      : 'Завершение хода';
 
   // Shared 4-tab Panel Content (Chronicle [Default] | Players | Assets | Chat)
   const renderDockTabsContent = (compact = false) => (
@@ -1435,10 +1453,7 @@ export function GameArena({
             </div>
             {/* Anchored bottom-center turn CTA bar (collapsed when in-board dice is awaiting roll) */}
             {(() => {
-              const landscapeCta = renderPrimaryTurnControls(
-                true,
-                viewMode !== 'track'
-              );
+              const landscapeCta = renderPrimaryTurnControls(true, false);
               if (!landscapeCta) return null;
               return (
                 <div
@@ -1779,19 +1794,33 @@ export function GameArena({
                 onOpenChronicle={() => openDrawerToTab('log')}
               />
 
-              {/* Mobile Portrait Contextual Turn Action Bar (only shown when non-board actions/status exist; no duplicate dice or bottom chronicle) */}
-              {(() => {
-                const mobileTurnControls = renderPrimaryTurnControls(
-                  false,
-                  viewMode !== 'track'
-                );
-                if (!mobileTurnControls) return null;
-                return (
-                  <div className="lg:hidden theme-surface p-2">
-                    {mobileTurnControls}
+              {/* Mobile portrait turn panel: who moves, what to do, one big action button */}
+              <div className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
+                <div className="flex items-center gap-2 px-0.5">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0 shadow-[0_0_8px_currentColor]"
+                    style={{ backgroundColor: activePlayer.color, color: activePlayer.color }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-bold text-white truncate leading-tight">
+                      {isMyTurn ? 'Ваш ход' : `Ходит ${activePlayer.name}`} · {turnTitle}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openDrawerToTab('log')}
+                      className="block w-full text-left text-[10.5px] theme-muted truncate leading-tight mt-0.5"
+                    >
+                      {latestLog?.text || `Ход ${gameState.turnNumber}`}
+                    </button>
                   </div>
-                );
-              })()}
+                  {gameState.lastDice && (
+                    <span className="shrink-0 font-mono-num text-[11px] font-black text-amber-300 px-1.5 py-0.5 rounded-md bg-black/40 border border-white/10">
+                      🎲 {gameState.lastDice[0]}+{gameState.lastDice[1]}
+                    </span>
+                  )}
+                </div>
+                {renderPrimaryTurnControls(false, false)}
+              </div>
             </div>
 
             {/* DESKTOP RIGHT SIDEBAR: Dice/Turn Tray + Quick Property Actions + 4-Tab Dock (Chronicle default) */}
@@ -1947,7 +1976,7 @@ export function GameArena({
       {rollToast && !activeCombo && (
         <div
           className={`${
-            landscapeRotated ? 'absolute top-10' : 'fixed top-16'
+            landscapeRotated ? 'absolute top-10' : 'fixed top-[96px] lg:top-[108px]'
           } inset-x-0 z-40 flex justify-center pointer-events-none px-3`}
           data-testid="dice-roll-popup"
           role="status"
