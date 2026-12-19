@@ -10,13 +10,18 @@ import {
   computeMatchRewards,
   createInitialGameState,
   declareBankruptcy,
+  declareEarlyFinishByNetWorth,
+  declineCurrentProperty,
   declineTrade,
   detectRareDiceCombo,
   endTurn,
   evaluateBotTradeDecision,
   getPlayerActionHints,
   hasFullMonopoly,
+  MIN_RANKED_TURNS,
+  passAuction,
   payJailBail,
+  placeAuctionBid,
   proposeTrade,
   rollDiceAndMove,
   sellHouse,
@@ -138,6 +143,7 @@ test('ranked leaderboard points are awarded ONLY in friends mode, never in bots 
 
   const friendsState = makeTwoPlayerGame('friends');
   friendsState.winnerId = 'p1';
+  friendsState.turnNumber = MIN_RANKED_TURNS;
   const friendsReward = computeMatchRewards(friendsState, 'p1');
   assert.equal(friendsReward.won, true);
   assert.ok(friendsReward.rankedPointsEarned > 0);
@@ -470,3 +476,73 @@ test('compute3DCameraPreset keeps mobile portrait 3D board tight and readable', 
   assert.ok(portraitDist >= 22.5);
 });
 
+
+function startAuction() {
+  let state = makeTwoPlayerGame('friends');
+  // Find the first purchasable property and land on it
+  const target = getBoardTiles(state.editionId).find((t) => t.kind === 'property')!;
+  const steps = target.id; // players start on tile 0
+  const d1 = Math.min(6, steps - 1);
+  state = rollDiceAndMove(state, [d1, steps - d1]);
+  assert.equal(state.phase, 'awaiting_buy');
+  state = declineCurrentProperty(state);
+  assert.equal(state.phase, 'awaiting_auction');
+  return state;
+}
+
+test('auction rejects non-finite, zero and negative bids', () => {
+  const state = startAuction();
+  const bidder = state.auction!.activeBidderIds[state.auction!.turnBidderIndex];
+  for (const bad of [NaN, Infinity, -Infinity, 0, -500]) {
+    assert.equal(placeAuctionBid(state, bidder, bad), state, `bid ${bad} must be ignored`);
+  }
+  const ok = placeAuctionBid(state, bidder, state.auction!.currentBid);
+  assert.equal(ok.auction!.highestBidderId, bidder);
+});
+
+test('NaN bid can no longer corrupt the winner balance', () => {
+  let state = startAuction();
+  const first = state.auction!.activeBidderIds[state.auction!.turnBidderIndex];
+  const other = state.auction!.activeBidderIds.find((id) => id !== first)!;
+  state = placeAuctionBid(state, first, NaN);
+  state = passAuction(state, first);
+  state = passAuction(state, other);
+  for (const p of state.players) assert.ok(Number.isFinite(p.money));
+});
+
+test('a third party cannot overwrite a fresh pending trade', () => {
+  let state = createInitialGameState(
+    [
+      { id: 'p1', name: 'A', isBot: false, equipped: baseEquipped },
+      { id: 'p2', name: 'B', isBot: false, equipped: baseEquipped },
+      { id: 'p3', name: 'C', isBot: false, equipped: baseEquipped },
+    ],
+    'friends'
+  );
+  state = proposeTrade(state, {
+    fromPlayerId: 'p1', toPlayerId: 'p2', offerTileIds: [], requestTileIds: [],
+    offerMoney: 100, requestMoney: 0,
+  });
+  const pending = state.pendingTrade;
+  assert.ok(pending);
+  state = proposeTrade(state, {
+    fromPlayerId: 'p3', toPlayerId: 'p2', offerTileIds: [], requestTileIds: [],
+    offerMoney: 50, requestMoney: 0,
+  });
+  assert.equal(state.pendingTrade, pending);
+});
+
+test('early finish by net worth grants no ranked points', () => {
+  const state = declareEarlyFinishByNetWorth(makeTwoPlayerGame('friends'));
+  assert.equal(state.phase, 'game_over');
+  const winner = state.winnerId!;
+  assert.equal(computeMatchRewards(state, winner).rankedPointsEarned, 0);
+  assert.ok(computeMatchRewards(state, winner).coinsEarned > 0);
+});
+
+test('friends match shorter than the minimum rounds grants no ranked points', () => {
+  const state = makeTwoPlayerGame('friends');
+  state.winnerId = 'p1';
+  state.turnNumber = MIN_RANKED_TURNS - 1;
+  assert.equal(computeMatchRewards(state, 'p1').rankedPointsEarned, 0);
+});

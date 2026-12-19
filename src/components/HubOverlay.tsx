@@ -1111,15 +1111,19 @@ export function HubOverlay({
                         </div>
                       </div>
 
-                      {game.id !== 'monopoly' ? (
+                      {game.id !== 'monopoly' && import.meta.env.DEV ? (
                         <button
                           type="button"
                           disabled={busyId === `sync_${game.id}`}
                           onClick={() => handleSyncOtherGame(game.id, true, true)}
                           className="w-full py-2.5 min-h-[42px] rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-100 text-xs font-semibold transition-colors"
                         >
-                          Синхронизировать победу в «{game.name}» (+{game.winReward} к.)
+                          [dev] Синхронизировать победу в «{game.name}» (+{game.winReward} к.)
                         </button>
+                      ) : game.id !== 'monopoly' ? (
+                        <div className="text-xs text-slate-400 text-center py-2">
+                          Коины начисляет общий Telegram-бот после партии
+                        </div>
                       ) : (
                         <div className="text-xs text-cyan-300 text-center py-2">
                           Активный Mini App · Автосинхронизация включена

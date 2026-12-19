@@ -42,6 +42,7 @@ import {
   bootstrapSession,
   buildWsUrl,
   completeBotMatchApi,
+  startBotMatchApi,
   equipShopItemApi,
   fetchBotStatusApi,
   fetchMyActiveRoomApi,
@@ -304,6 +305,7 @@ export default function App() {
       setSoloGame(initial);
       setSavedSoloGame(initial);
       persistSavedSoloGame(p.userId, initial);
+      startBotMatchApi().catch(() => {});
       setSoloChat([
         {
           id: `welcome_${Date.now()}`,

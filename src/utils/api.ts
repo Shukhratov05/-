@@ -12,27 +12,42 @@ export function getSessionToken(): string | null {
   return sessionToken;
 }
 
-function getOrCreateGuestId(): string {
-  const key = 'neon_monopoly_guest_uid';
-  try {
-    const existing = window.localStorage.getItem(key) || window.sessionStorage.getItem(key);
-    if (existing) {
-      window.localStorage.setItem(key, existing);
-      return existing;
-    }
-    const next = `u_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
-    window.localStorage.setItem(key, next);
-    return next;
-  } catch {
+// Guest identity is issued by the server (id + secret) and kept on this device only.
+const GUEST_CREDENTIALS_KEY = 'neon_monopoly_guest_credentials';
+
+interface GuestCredentials {
+  guestId: string;
+  guestSecret: string;
+}
+
+function readGuestCredentials(): GuestCredentials | null {
+  for (const storage of [() => window.localStorage, () => window.sessionStorage]) {
     try {
-      const existing = window.sessionStorage.getItem(key);
-      if (existing) return existing;
-      const next = `u_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
-      window.sessionStorage.setItem(key, next);
-      return next;
+      const raw = storage().getItem(GUEST_CREDENTIALS_KEY);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as Partial<GuestCredentials>;
+      if (typeof parsed.guestId === 'string' && typeof parsed.guestSecret === 'string') {
+        return { guestId: parsed.guestId, guestSecret: parsed.guestSecret };
+      }
     } catch {
-      return `u_${Math.random().toString(36).slice(2, 10)}`;
+      // storage unavailable or corrupted — fall through
     }
+  }
+  return null;
+}
+
+function writeGuestCredentials(creds: GuestCredentials) {
+  const raw = JSON.stringify(creds);
+  try {
+    window.localStorage.setItem(GUEST_CREDENTIALS_KEY, raw);
+    return;
+  } catch {
+    // ignore
+  }
+  try {
+    window.sessionStorage.setItem(GUEST_CREDENTIALS_KEY, raw);
+  } catch {
+    // ignore: guest progress then lives only for this session
   }
 }
 
@@ -61,14 +76,19 @@ export async function bootstrapSession(seed: {
   username?: string;
   avatarUrl?: string;
 }): Promise<PlayerProfile> {
-  const guestId = getOrCreateGuestId();
-  const data = await apiFetch<{ token: string; profile: PlayerProfile }>(
+  const guest = readGuestCredentials();
+  const data = await apiFetch<{
+    token: string;
+    profile: PlayerProfile;
+    guest?: GuestCredentials;
+  }>(
     '/api/auth/session',
     {
       method: 'POST',
       body: JSON.stringify({
         initData: seed.initData || '',
-        guestId,
+        guestId: guest?.guestId,
+        guestSecret: guest?.guestSecret,
         displayName: seed.displayName || 'Неон Игрок',
         username: seed.username || 'neon_player',
         avatarUrl: seed.avatarUrl || '',
@@ -76,6 +96,7 @@ export async function bootstrapSession(seed: {
     }
   );
   sessionToken = data.token;
+  if (data.guest) writeGuestCredentials(data.guest);
   return data.profile;
 }
 
@@ -137,6 +158,12 @@ export async function claimSeasonalMilestoneApi(milestoneId: string): Promise<{
     method: 'POST',
     body: JSON.stringify({ milestoneId }),
   });
+}
+
+/** Registers the start of a solo match on the server (required for its reward). */
+export async function startBotMatchApi(): Promise<void> {
+  if (!sessionToken) return;
+  await apiFetch('/api/match/start', { method: 'POST' });
 }
 
 export async function completeBotMatchApi(payload: {

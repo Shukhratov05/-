@@ -773,83 +773,58 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
 
       for (const upd of updates) {
         offset = Math.max(offset, upd.update_id + 1);
-
-        // 1. Handle inline keyboard button taps cleanly via callback_query
-        if (upd.callback_query) {
-          const cq = upd.callback_query;
-          await tgCall('answerCallbackQuery', { callback_query_id: cq.id });
-          const chat = cq.message?.chat;
-          if (!chat || !cq.data) continue;
-
-          const profile = resolveUserProfile(cq.from);
-          const reply = handleBotCommand(cq.data, {
-            profile,
-            leaderboard: options.getLeaderboard(),
-            miniAppUrl,
-            botUsername: status.botUsername,
-            activeRoom: options.getActiveRoomForUser?.(profile.userId) ?? null,
-            createQuickRoomCode: options.createQuickRoomCode,
-            claimDaily: options.claimDailyForProfile,
-          });
-
-          const isGroupChat = Boolean(chat.type && chat.type !== 'private');
-          const inlineKeyboard = buildTelegramInlineKeyboard(reply.buttons, {
-            isGroupChat,
-            botUsername: status.botUsername,
-          });
-
-          const edited = cq.message?.message_id
-            ? await tgCall('editMessageText', {
-                chat_id: chat.id,
-                message_id: cq.message.message_id,
-                text: reply.htmlText,
-                parse_mode: 'HTML',
-                disable_web_page_preview: true,
-                reply_markup:
-                  inlineKeyboard.length > 0
-                    ? { inline_keyboard: inlineKeyboard }
-                    : undefined,
-              })
-            : null;
-
-          if (!edited) {
-            await tgCall('sendMessage', {
-              chat_id: chat.id,
-              text: reply.htmlText,
-              parse_mode: 'HTML',
-              disable_web_page_preview: true,
-              reply_markup:
-                inlineKeyboard.length > 0
-                  ? { inline_keyboard: inlineKeyboard }
-                  : undefined,
-            });
-          }
-          continue;
+        try {
+          await handleUpdate(upd);
+        } catch (err) {
+          // One bad update must never stop the polling loop
+          console.warn('[Telegram Bot] Failed to handle update', upd.update_id, err);
         }
+      }
+    }
+  }
 
-        // 2. Handle regular chat messages & slash commands
-        const msg = upd.message;
-        if (!msg?.text || !msg.from) continue;
+  async function handleUpdate(upd: TelegramUpdate) {
+    // 1. Handle inline keyboard button taps cleanly via callback_query
+    if (upd.callback_query) {
+      const cq = upd.callback_query;
+      await tgCall('answerCallbackQuery', { callback_query_id: cq.id });
+      const chat = cq.message?.chat;
+      if (!chat || !cq.data) return;
 
-        const profile = resolveUserProfile(msg.from);
-        const reply = handleBotCommand(msg.text, {
-          profile,
-          leaderboard: options.getLeaderboard(),
-          miniAppUrl,
-          botUsername: status.botUsername,
-          activeRoom: options.getActiveRoomForUser?.(profile.userId) ?? null,
-          createQuickRoomCode: options.createQuickRoomCode,
-          claimDaily: options.claimDailyForProfile,
-        });
+      const profile = resolveUserProfile(cq.from);
+      const reply = handleBotCommand(cq.data, {
+        profile,
+        leaderboard: options.getLeaderboard(),
+        miniAppUrl,
+        botUsername: status.botUsername,
+        activeRoom: options.getActiveRoomForUser?.(profile.userId) ?? null,
+        createQuickRoomCode: options.createQuickRoomCode,
+        claimDaily: options.claimDailyForProfile,
+      });
 
-        const isGroupChat = Boolean(msg.chat.type && msg.chat.type !== 'private');
-        const inlineKeyboard = buildTelegramInlineKeyboard(reply.buttons, {
-          isGroupChat,
-          botUsername: status.botUsername,
-        });
+      const isGroupChat = Boolean(chat.type && chat.type !== 'private');
+      const inlineKeyboard = buildTelegramInlineKeyboard(reply.buttons, {
+        isGroupChat,
+        botUsername: status.botUsername,
+      });
 
+      const edited = cq.message?.message_id
+        ? await tgCall('editMessageText', {
+            chat_id: chat.id,
+            message_id: cq.message.message_id,
+            text: reply.htmlText,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+            reply_markup:
+              inlineKeyboard.length > 0
+                ? { inline_keyboard: inlineKeyboard }
+                : undefined,
+          })
+        : null;
+
+      if (!edited) {
         await tgCall('sendMessage', {
-          chat_id: msg.chat.id,
+          chat_id: chat.id,
           text: reply.htmlText,
           parse_mode: 'HTML',
           disable_web_page_preview: true,
@@ -859,7 +834,40 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
               : undefined,
         });
       }
+      return;
     }
+
+    // 2. Handle regular chat messages & slash commands
+    const msg = upd.message;
+    if (!msg?.text || !msg.from) return;
+
+    const profile = resolveUserProfile(msg.from);
+    const reply = handleBotCommand(msg.text, {
+      profile,
+      leaderboard: options.getLeaderboard(),
+      miniAppUrl,
+      botUsername: status.botUsername,
+      activeRoom: options.getActiveRoomForUser?.(profile.userId) ?? null,
+      createQuickRoomCode: options.createQuickRoomCode,
+      claimDaily: options.claimDailyForProfile,
+    });
+
+    const isGroupChat = Boolean(msg.chat.type && msg.chat.type !== 'private');
+    const inlineKeyboard = buildTelegramInlineKeyboard(reply.buttons, {
+      isGroupChat,
+      botUsername: status.botUsername,
+    });
+
+    await tgCall('sendMessage', {
+      chat_id: msg.chat.id,
+      text: reply.htmlText,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      reply_markup:
+        inlineKeyboard.length > 0
+          ? { inline_keyboard: inlineKeyboard }
+          : undefined,
+    });
   }
 
   async function sendTurnNotification(

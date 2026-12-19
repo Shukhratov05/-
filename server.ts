@@ -60,18 +60,70 @@ import type {
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD =
   process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
+const SESSION_SECRET_FROM_ENV = process.env.SESSION_SECRET?.trim();
+if (!SESSION_SECRET_FROM_ENV && IS_PROD) {
+  console.warn(
+    '[Security] SESSION_SECRET is not set: sessions will be invalidated on every restart. Set it in the environment.'
+  );
+}
 const SESSION_SECRET =
-  process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+  SESSION_SECRET_FROM_ENV || crypto.randomBytes(32).toString('hex');
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const INIT_DATA_MAX_AGE_SEC = 24 * 60 * 60;
+// Server-issued guest ids only: tg_/bot_/seed_ ids and prototype keys can never match
+const GUEST_ID_RE = /^g_[A-Za-z0-9_-]{12,32}$/;
+const SOLO_MATCH_MIN_MS = 3 * 60 * 1000;
+const SOLO_REWARDS_PER_DAY = 10;
+const WS_MAX_PAYLOAD_BYTES = 16 * 1024;
+const WS_MAX_SOCKETS_PER_USER = 5;
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 
+interface SoloMatchTicket {
+  startedAt: number;
+}
+
+interface SoloRewardDay {
+  day: string;
+  count: number;
+}
+
 interface PersistedStore {
   profiles: Record<string, PlayerProfile>;
   seedLeaderboard: LeaderboardEntry[];
   rooms: Record<string, MultiplayerRoom>;
+  /** sha256(guestSecret) per guest userId; never sent to clients */
+  guestSecrets: Record<string, string>;
+  soloMatches: Record<string, SoloMatchTicket>;
+  soloRewardDays: Record<string, SoloRewardDay>;
+}
+
+/** Dictionary without a prototype so ids like "__proto__" or "constructor" can't hit Object.prototype */
+function nullProtoRecord<T>(src: unknown): Record<string, T> {
+  const out = Object.create(null) as Record<string, T>;
+  if (src && typeof src === 'object') {
+    for (const [k, v] of Object.entries(src as Record<string, T>)) {
+      if (k === '__proto__' || v === null || v === undefined) continue;
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function isValidStoredProfile(p: unknown): p is PlayerProfile {
+  if (!p || typeof p !== 'object') return false;
+  const prof = p as Partial<PlayerProfile>;
+  return (
+    typeof prof.userId === 'string' &&
+    Array.isArray(prof.ownedItems) &&
+    Boolean(prof.equipped) &&
+    typeof prof.equipped === 'object' &&
+    Boolean(prof.stats) &&
+    Boolean(prof.sharedBotStats)
+  );
 }
 
 const DEFAULT_SEED_LEADERBOARD: LeaderboardEntry[] = [
@@ -140,8 +192,13 @@ function loadStore(): PersistedStore {
     if (fs.existsSync(STORE_PATH)) {
       const raw = fs.readFileSync(STORE_PATH, 'utf8');
       const parsed = JSON.parse(raw) as Partial<PersistedStore>;
-      const profiles = parsed.profiles ?? {};
-      for (const p of Object.values(profiles)) {
+      const profiles = nullProtoRecord<PlayerProfile>(parsed.profiles);
+      for (const [id, p] of Object.entries(profiles)) {
+        if (!isValidStoredProfile(p) || p.userId !== id) {
+          console.warn(`[Store] Skipping malformed profile "${id}"`);
+          delete profiles[id];
+          continue;
+        }
         if (!p.ownedItems.includes('theme_dynasty')) {
           p.ownedItems.unshift('theme_dynasty');
         }
@@ -164,33 +221,95 @@ function loadStore(): PersistedStore {
       }
       return {
         profiles,
-        seedLeaderboard: parsed.seedLeaderboard ?? DEFAULT_SEED_LEADERBOARD,
+        seedLeaderboard: Array.isArray(parsed.seedLeaderboard)
+          ? parsed.seedLeaderboard
+          : DEFAULT_SEED_LEADERBOARD,
         rooms: restoredRooms,
+        guestSecrets: nullProtoRecord<string>(parsed.guestSecrets),
+        soloMatches: nullProtoRecord<SoloMatchTicket>(parsed.soloMatches),
+        soloRewardDays: nullProtoRecord<SoloRewardDay>(parsed.soloRewardDays),
       };
     }
   } catch (err) {
     console.warn('Could not load persisted store, initializing fresh store:', err);
+    // Keep the unreadable file instead of overwriting it with an empty store on the next save
+    try {
+      if (fs.existsSync(STORE_PATH)) {
+        const backup = `${STORE_PATH}.corrupt-${Date.now()}`;
+        fs.renameSync(STORE_PATH, backup);
+        console.warn(`[Store] Unreadable store moved to ${backup}`);
+      }
+    } catch (backupErr) {
+      console.warn('[Store] Could not back up unreadable store:', backupErr);
+    }
   }
   return {
-    profiles: {},
+    profiles: nullProtoRecord<PlayerProfile>({}),
     seedLeaderboard: DEFAULT_SEED_LEADERBOARD,
     rooms: {},
+    guestSecrets: nullProtoRecord<string>({}),
+    soloMatches: nullProtoRecord<SoloMatchTicket>({}),
+    soloRewardDays: nullProtoRecord<SoloRewardDay>({}),
   };
 }
 
 let store: PersistedStore = loadStore();
 
-function saveStore() {
+let saveTimer: NodeJS.Timeout | null = null;
+
+/** Writes the store atomically (temp file + rename) so a crash mid-write can't corrupt it. */
+function flushStore() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
   try {
     if (!STORE_PATH.startsWith(DATA_DIR + path.sep)) return;
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+    const tmpPath = `${STORE_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(store), 'utf8');
+    fs.renameSync(tmpPath, STORE_PATH);
   } catch (err) {
     console.warn('Store save warning:', err);
   }
 }
+
+/** Coalesces bursts of changes (chat, moves) into one disk write. */
+function saveStore() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(flushStore, 400);
+}
+
+function hashSecret(secret: string): string {
+  return crypto.createHash('sha256').update(secret).digest('hex');
+}
+
+function safeEqualStrings(a: string, b: string): boolean {
+  const aBuf = Buffer.from(a);
+  const bBuf = Buffer.from(b);
+  return aBuf.length === bBuf.length && crypto.timingSafeEqual(aBuf, bBuf);
+}
+
+// Simple in-memory fixed-window rate limiter
+const rateBuckets = new Map<string, { windowStart: number; count: number }>();
+function isRateLimited(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const bucket = rateBuckets.get(key);
+  if (!bucket || now - bucket.windowStart >= windowMs) {
+    rateBuckets.set(key, { windowStart: now, count: 1 });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > limit;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, bucket] of rateBuckets) {
+    if (now - bucket.windowStart > 60 * 60 * 1000) rateBuckets.delete(key);
+  }
+}, 10 * 60 * 1000).unref();
 
 // Signed Bearer token helpers (HMAC-SHA256)
 function signSessionToken(userId: string): string {
@@ -220,7 +339,10 @@ function verifySessionToken(token: string | undefined): string | null {
   try {
     const parsed = JSON.parse(
       Buffer.from(payload, 'base64url').toString('utf8')
-    ) as { uid?: string };
+    ) as { uid?: string; iat?: number };
+    if (typeof parsed.iat !== 'number' || Date.now() - parsed.iat > SESSION_TTL_MS) {
+      return null;
+    }
     return typeof parsed.uid === 'string' && parsed.uid.length > 0
       ? parsed.uid
       : null;
@@ -257,6 +379,12 @@ function verifyTelegramInitData(initData: string): {
     const a = Buffer.from(computedHash, 'hex');
     const b = Buffer.from(hash, 'hex');
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    // Reject stale (replayed) initData
+    const authDate = Number(params.get('auth_date'));
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!Number.isFinite(authDate) || nowSec - authDate > INIT_DATA_MAX_AGE_SEC) {
+      return null;
+    }
     const userJson = params.get('user');
     if (!userJson) return null;
     const user = JSON.parse(userJson) as {
@@ -265,6 +393,7 @@ function verifyTelegramInitData(initData: string): {
       username?: string;
       photo_url?: string;
     };
+    if (!/^\d{1,20}$/.test(String(user.id))) return null;
     return {
       id: String(user.id),
       first_name: user.first_name,
@@ -344,6 +473,8 @@ const roomSockets = new Map<string, Set<WebSocket>>();
 const socketMeta = new Map<WebSocket, { userId: string; roomCode: string | null }>();
 const roomBotTimers = new Map<string, NodeJS.Timeout>();
 const roomTurnTimers = new Map<string, NodeJS.Timeout>();
+/** Players the host removed from a lobby; they can't rejoin that room by code */
+const roomKickedUserIds = new Map<string, Set<string>>();
 let sendTelegramTurnPush:
   | ((
       telegramId: string,
@@ -700,7 +831,22 @@ function scheduleBotStepForRoom(code: string) {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '256kb' }));
+  app.disable('x-powered-by');
+  // Render (and most PaaS) put one reverse proxy in front: trust it for req.ip
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '64kb' }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+  app.use('/api', (req, res, next) => {
+    if (isRateLimited(`api:${req.ip}`, 240, 60 * 1000)) {
+      res.status(429).json({ error: 'Слишком много запросов, попробуйте чуть позже' });
+      return;
+    }
+    next();
+  });
 
   // Auth middleware for protected routes
   function requireAuth(
@@ -721,13 +867,15 @@ async function startServer() {
 
   // 1. Session bootstrap (Telegram Mini App initData or browser guest identity)
   app.post('/api/auth/session', (req, res) => {
-    const { initData, guestId, displayName, username, avatarUrl } = req.body ?? {};
+    const { initData, guestId, guestSecret, displayName, username, avatarUrl } =
+      req.body ?? {};
 
     let resolvedUserId: string;
     let resolvedName: string;
     let resolvedUsername: string;
     let telegramId: string | undefined;
     let resolvedAvatarUrl: string | undefined;
+    let issuedGuest: { guestId: string; guestSecret: string } | undefined;
 
     const verifiedTg =
       typeof initData === 'string' ? verifyTelegramInitData(initData) : null;
@@ -743,11 +891,43 @@ async function startServer() {
       resolvedAvatarUrl =
         sanitizeAvatarUrl(verifiedTg.photo_url) || sanitizeAvatarUrl(avatarUrl);
     } else {
-      const safeGuest =
-        typeof guestId === 'string' && /^[a-zA-Z0-9_-]{4,40}$/.test(guestId)
-          ? guestId
-          : `guest_${crypto.randomBytes(6).toString('hex')}`;
-      resolvedUserId = safeGuest;
+      // A guest is identified by a server-issued id + secret pair. Knowing someone's
+      // userId (it's public on the leaderboard) is not enough to log in as them.
+      let existingGuestId: string | null = null;
+      if (
+        typeof guestId === 'string' &&
+        typeof guestSecret === 'string' &&
+        GUEST_ID_RE.test(guestId) &&
+        guestSecret.length >= 32 &&
+        guestSecret.length <= 128
+      ) {
+        const storedHash = store.guestSecrets[guestId];
+        if (
+          storedHash &&
+          store.profiles[guestId] &&
+          safeEqualStrings(storedHash, hashSecret(guestSecret))
+        ) {
+          existingGuestId = guestId;
+        }
+      }
+      if (existingGuestId) {
+        resolvedUserId = existingGuestId;
+      } else {
+        if (isRateLimited(`guest_create:${req.ip}`, 20, 60 * 60 * 1000)) {
+          res
+            .status(429)
+            .json({ error: 'Слишком много новых профилей с этого адреса, попробуйте позже' });
+          return;
+        }
+        let newId: string;
+        do {
+          newId = `g_${crypto.randomBytes(12).toString('base64url')}`;
+        } while (store.profiles[newId]);
+        const newSecret = crypto.randomBytes(32).toString('base64url');
+        store.guestSecrets[newId] = hashSecret(newSecret);
+        issuedGuest = { guestId: newId, guestSecret: newSecret };
+        resolvedUserId = newId;
+      }
       resolvedName = sanitizeDisplayName(displayName, 'Неон Игрок');
       resolvedUsername = sanitizeDisplayName(username, 'neon_player');
       resolvedAvatarUrl = sanitizeAvatarUrl(avatarUrl);
@@ -764,7 +944,7 @@ async function startServer() {
       saveStore();
     }
     const token = signSessionToken(profile.userId);
-    res.json({ token, profile });
+    res.json({ token, profile, guest: issuedGuest });
   });
 
   app.get('/api/profile', requireAuth, (req, res) => {
@@ -872,9 +1052,37 @@ async function startServer() {
     res.json({ profile: result.profile, coinsAwarded: result.coinsAwarded });
   });
 
-  // 4. Match completion (Solo vs Bots -> coins & achievements only, strictly 0 ranked points)
+  // 4. Solo vs Bots matches run in the browser, so the server can't verify the result.
+  // To bound abuse: a match must be started on the server first, last a minimum time,
+  // be reported once, and only a limited number of matches per day are rewarded.
+  app.post('/api/match/start', requireAuth, (req, res) => {
+    const userId = (req as express.Request & { userId: string }).userId;
+    store.soloMatches[userId] = { startedAt: Date.now() };
+    saveStore();
+    res.json({ ok: true });
+  });
+
   app.post('/api/match/complete', requireAuth, (req, res) => {
     const userId = (req as express.Request & { userId: string }).userId;
+    const ticket = store.soloMatches[userId];
+    if (!ticket) {
+      res.status(400).json({ error: 'Нет активного матча с ботами для начисления награды' });
+      return;
+    }
+    if (Date.now() - ticket.startedAt < SOLO_MATCH_MIN_MS) {
+      res.status(400).json({ error: 'Матч слишком короткий для начисления награды' });
+      return;
+    }
+    delete store.soloMatches[userId];
+    const today = todayDateKey();
+    const rewardDay = store.soloRewardDays[userId];
+    const rewardedToday = rewardDay?.day === today ? rewardDay.count : 0;
+    if (rewardedToday >= SOLO_REWARDS_PER_DAY) {
+      saveStore();
+      res.status(429).json({ error: 'Лимит наград за матчи с ботами на сегодня исчерпан' });
+      return;
+    }
+    store.soloRewardDays[userId] = { day: today, count: rewardedToday + 1 };
     const { won, propertiesBought, doublesRolled, housesBuilt } = req.body ?? {};
     const safeProps = Math.max(0, Math.min(40, Number(propertiesBought) || 0));
     const safeDoubles = Math.max(0, Math.min(40, Number(doublesRolled) || 0));
@@ -908,20 +1116,28 @@ async function startServer() {
   });
 
   // 5. Shared Bot Hub Sync (Mafia / Crocodile / Durak coins integration)
+  // The client can't be trusted to report its own wins: in production results only
+  // arrive from the main bot via /api/bot/webhook. This endpoint is a local-dev demo.
   app.post('/api/bot/sync', requireAuth, (req, res) => {
+    if (IS_PROD) {
+      res.status(403).json({
+        error: 'Результаты других игр начисляет только общий Telegram-бот',
+      });
+      return;
+    }
     const userId = (req as express.Request & { userId: string }).userId;
-    const { game, won, withFriends } = req.body ?? {};
+    const { game, won } = req.body ?? {};
     const validGames: SharedBotGameId[] = ['mafia', 'crocodile', 'durak'];
     if (!validGames.includes(game)) {
       res.status(400).json({ error: 'Поддерживаются только игры: mafia, crocodile, durak' });
       return;
     }
-    const mode: GameMode = withFriends ? 'friends' : 'bots';
+    // Never grants ranked points: those come only from verified multiplayer matches
     const applied = applySharedBotMatchReward(
       store.profiles[userId],
       game,
       Boolean(won),
-      mode
+      'bots'
     );
     store.profiles[userId] = applied.profile;
     saveStore();
@@ -951,7 +1167,7 @@ async function startServer() {
     const { telegramId, displayName, username, game, won, withFriends } =
       req.body ?? {};
     const validGames: SharedBotGameId[] = ['mafia', 'crocodile', 'durak', 'monopoly'];
-    if (!telegramId || !validGames.includes(game)) {
+    if (!/^\d{1,20}$/.test(String(telegramId ?? '')) || !validGames.includes(game)) {
       res.status(400).json({ error: 'Некорректные данные вебхука' });
       return;
     }
@@ -1100,14 +1316,13 @@ async function startServer() {
   });
 
   // 7. Public room summary list & current player's active resumable room
-  app.get('/api/rooms', (_req, res) => {
+  app.get('/api/rooms', requireAuth, (_req, res) => {
     const list = Array.from(rooms.values())
       .filter((r) => r.status === 'lobby')
       .map((r) => ({
         code: r.code,
         name: r.name,
         playersCount: r.members.length,
-        hostId: r.hostId,
       }));
     res.json({ rooms: list });
   });
@@ -1129,9 +1344,19 @@ async function startServer() {
 
   // HTTP server + WebSocket attachment on port 3000
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws',
+    maxPayload: WS_MAX_PAYLOAD_BYTES,
+  });
 
   wss.on('connection', (ws, req) => {
+    // Without an 'error' listener a single malformed/oversized frame from any client
+    // throws an unhandled error and takes the whole server down.
+    ws.on('error', (err) => {
+      console.warn('[WS] client socket error:', (err as Error).message);
+      ws.terminate();
+    });
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const token = url.searchParams.get('token') || undefined;
     const userId = verifySessionToken(token);
@@ -1139,8 +1364,19 @@ async function startServer() {
       ws.close(4001, 'Unauthorized');
       return;
     }
+    let openSocketsForUser = 0;
+    for (const m of socketMeta.values()) {
+      if (m.userId === userId) openSocketsForUser++;
+    }
+    if (openSocketsForUser >= WS_MAX_SOCKETS_PER_USER) {
+      ws.close(4029, 'Too many connections');
+      return;
+    }
 
     socketMeta.set(ws, { userId, roomCode: null });
+    let msgWindowStart = Date.now();
+    let msgCount = 0;
+    let lastChatAt = 0;
 
     // Immediately inform connecting client if they have a resumable active room/match
     const existingActive = findUserActiveRoom(userId);
@@ -1154,12 +1390,25 @@ async function startServer() {
     }
 
     ws.on('message', (raw) => {
+      const now = Date.now();
+      if (now - msgWindowStart >= 10_000) {
+        msgWindowStart = now;
+        msgCount = 0;
+      }
+      msgCount += 1;
+      if (msgCount > 60) {
+        if (msgCount === 61) {
+          ws.send(JSON.stringify({ type: 'room:error', error: 'Слишком много действий, подождите немного' }));
+        }
+        return;
+      }
       let msg: { type?: string; [key: string]: unknown };
       try {
         msg = JSON.parse(raw.toString());
       } catch {
         return;
       }
+      if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
       const meta = socketMeta.get(ws);
       if (!meta) return;
       const profile = store.profiles[meta.userId];
@@ -1287,6 +1536,10 @@ async function startServer() {
             }
           }
         } else {
+          if (roomKickedUserIds.get(code)?.has(profile.userId)) {
+            ws.send(JSON.stringify({ type: 'room:error', error: 'Хост исключил вас из этой комнаты' }));
+            return;
+          }
           if (room.status !== 'lobby') {
             ws.send(
               JSON.stringify({
@@ -1373,9 +1626,28 @@ async function startServer() {
         if (!targetUserId || targetUserId === profile.userId) return;
         const targetMember = room.members.find((m) => m.userId === targetUserId);
         if (!targetMember) return;
+        // During a match the host may only remove players who have dropped out
+        // (otherwise kicking becomes a way to "win" against connected opponents).
+        if (
+          room.status === 'playing' &&
+          !targetMember.isBot &&
+          getConnectedUserIdsForRoom(room.code).includes(targetUserId)
+        ) {
+          ws.send(
+            JSON.stringify({
+              type: 'room:error',
+              error: 'Во время партии можно исключить только отключившегося игрока',
+            })
+          );
+          return;
+        }
 
         room.members = room.members.filter((m) => m.userId !== targetUserId);
         room.updatedAt = Date.now();
+        if (!targetMember.isBot) {
+          if (!roomKickedUserIds.has(room.code)) roomKickedUserIds.set(room.code, new Set());
+          roomKickedUserIds.get(room.code)!.add(targetUserId);
+        }
 
         // If a match is already playing, cleanly bankrupt/release the kicked player so turn order continues
         if (room.status === 'playing' && room.gameState) {
@@ -1408,11 +1680,20 @@ async function startServer() {
                 gs.auction.turnBidderIndex %= gs.auction.activeBidderIds.length;
               }
             }
+            if (gs.pendingTrade &&
+              (gs.pendingTrade.fromPlayerId === targetUserId ||
+                gs.pendingTrade.toPlayerId === targetUserId)) {
+              gs.pendingTrade = null;
+            }
+            const kickedWasDebtor = gs.debtorId === targetUserId;
+            if (kickedWasDebtor) gs.debtorId = null;
             const activeAlive = gs.players.filter((p) => !p.bankrupt);
             if (activeAlive.length <= 1) {
               gs.winnerId = activeAlive[0]?.id ?? null;
               gs.phase = 'game_over';
-              room.status = 'finished';
+              // A win by kicking the last opponent doesn't count for the ranked leaderboard
+              gs.endedEarly = true;
+              // finalizeMultiplayerMatchIfEnded (below) marks the room finished and pays rewards
             } else if (gs.players[gs.currentPlayerIndex]?.id === targetUserId) {
               let nextIdx = (gs.currentPlayerIndex + 1) % gs.players.length;
               while (gs.players[nextIdx].bankrupt) {
@@ -1422,9 +1703,13 @@ async function startServer() {
               gs.phase = 'awaiting_roll';
               gs.pendingTileId = null;
               gs.consecutiveDoubles = 0;
+            } else if (kickedWasDebtor && gs.phase === 'awaiting_debt') {
+              gs.phase = 'awaiting_end_turn';
             }
           }
         }
+        finalizeMultiplayerMatchIfEnded(room);
+        if (room.status === 'finished') clearTurnTimerForRoom(room.code);
 
         const kickMsg: ChatMessage = {
           id: `sys_kick_${Date.now()}`,
@@ -1461,6 +1746,7 @@ async function startServer() {
         persistRooms();
         broadcastRoom(room.code, { type: 'room:state', room });
         if (room.status === 'playing' && room.gameState) {
+          scheduleTurnTimerForRoom(room.code);
           scheduleBotStepForRoom(room.code);
         }
         return;
@@ -1516,7 +1802,12 @@ async function startServer() {
         const active = gs.players[gs.currentPlayerIndex];
         const action = String(msg.action || '');
 
-        if (action === 'finish_early' && room.hostId === profile.userId) {
+        if (
+          action === 'finish_early' &&
+          room.hostId === profile.userId &&
+          room.status === 'playing' &&
+          gs.phase !== 'game_over'
+        ) {
           clearTurnTimerForRoom(room.code);
           room.gameState = declareEarlyFinishByNetWorth(gs);
           room.updatedAt = Date.now();
@@ -1603,9 +1894,14 @@ async function startServer() {
             ws.send(JSON.stringify({ type: 'room:error', error: 'Сейчас ставка другого игрока' }));
             return;
           }
+          const bidAmount = Number(msg.amount);
+          if (action === 'auction_bid' && (!Number.isFinite(bidAmount) || bidAmount <= 0)) {
+            ws.send(JSON.stringify({ type: 'room:error', error: 'Некорректная ставка' }));
+            return;
+          }
           room.gameState =
             action === 'auction_bid'
-              ? placeAuctionBid(gs, profile.userId, Number(msg.amount))
+              ? placeAuctionBid(gs, profile.userId, bidAmount)
               : passAuction(gs, profile.userId);
           room.updatedAt = Date.now();
           finalizeMultiplayerMatchIfEnded(room);
@@ -1649,6 +1945,8 @@ async function startServer() {
         if (!meta.roomCode) return;
         const room = rooms.get(meta.roomCode);
         if (!room) return;
+        if (now - lastChatAt < 700) return;
+        lastChatAt = now;
         const text =
           typeof msg.text === 'string'
             ? msg.text.replace(/[<>]/g, '').trim().slice(0, 160)
@@ -1712,7 +2010,11 @@ async function startServer() {
 
   const shutdown = () => {
     telegramBot.stop();
+    persistRooms();
+    flushStore();
     server.close(() => process.exit(0));
+    // Open WebSockets keep server.close() waiting; don't hang the deploy
+    setTimeout(() => process.exit(0), 3000).unref();
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);

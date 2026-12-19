@@ -350,6 +350,8 @@ export interface MonopolyGameState {
   chanceDeckOrder?: number[];
   treasuryDeckOrder?: number[];
   winnerId: string | null;
+  /** Set when the host finished the match early by net worth (no ranked points) */
+  endedEarly?: boolean;
   parkingPool: number;
   logs: GameLogEntry[];
 }
