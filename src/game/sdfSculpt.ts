@@ -101,11 +101,13 @@ export function smoothSubtract(a: SDF, b: SDF, k: number): SDF {
   return (x, y, z) => -smin(-a(x, y, z), b(x, y, z), k);
 }
 
+export type ColorAt = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => THREE.Color;
+
 /**
  * Polygonizes the zero level of `sdf` inside the box [min, max] (made cubic)
- * on a res^3 grid. Returns a compact geometry with smooth normals.
+ * on a res^3 grid. With `colorAt`, also paints a per-vertex 'color' attribute.
  */
-export function polygonize(sdf: SDF, min: V3, max: V3, res = 64): THREE.BufferGeometry {
+export function polygonize(sdf: SDF, min: V3, max: V3, res = 64, colorAt?: ColorAt): THREE.BufferGeometry {
   const cx = (min[0] + max[0]) / 2;
   const cy = (min[1] + max[1]) / 2;
   const cz = (min[2] + max[2]) / 2;
@@ -156,6 +158,7 @@ export function polygonize(sdf: SDF, min: V3, max: V3, res = 64): THREE.BufferGe
   const srcNor = mc.geometry.getAttribute('normal') as THREE.BufferAttribute;
   const pos = new Float32Array(count * 3);
   const nor = new Float32Array(count * 3);
+  const col = colorAt ? new Float32Array(count * 3) : null;
   for (let i = 0; i < count; i++) {
     pos[i * 3] = cx + srcPos.getX(i) * ext;
     pos[i * 3 + 1] = cy + srcPos.getY(i) * ext;
@@ -167,6 +170,12 @@ export function polygonize(sdf: SDF, min: V3, max: V3, res = 64): THREE.BufferGe
     nor[i * 3] = nx / l;
     nor[i * 3 + 1] = ny / l;
     nor[i * 3 + 2] = nz / l;
+    if (col && colorAt) {
+      const c = colorAt(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nx / l, ny / l, nz / l);
+      col[i * 3] = c.r;
+      col[i * 3 + 1] = c.g;
+      col[i * 3 + 2] = c.b;
+    }
   }
   mc.geometry.dispose();
   (mc.material as THREE.Material).dispose();
@@ -174,6 +183,7 @@ export function polygonize(sdf: SDF, min: V3, max: V3, res = 64): THREE.BufferGe
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (col) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeBoundingSphere();
   return geo;
 }
