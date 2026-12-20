@@ -199,3 +199,72 @@ export function cachedSculpt(key: string, make: () => THREE.BufferGeometry): THR
   }
   return geo;
 }
+
+/**
+ * A closed side profile in the (z, y) plane, extruded across x with a
+ * half-width that may vary, and rounded edges of radius r. This is how
+ * carved pieces such as a chess knight are made: cut the silhouette,
+ * then round it off.
+ */
+export function profileExtrude(
+  profile: Array<[number, number]>,
+  halfWidth: (y: number, z: number) => number,
+  r: number,
+  samples = 96
+): SDF {
+  const curve = new THREE.CatmullRomCurve3(
+    profile.map(([z, y]) => new THREE.Vector3(z, y, 0)),
+    true,
+    'centripetal'
+  );
+  const pts = curve.getSpacedPoints(samples).slice(0, samples);
+  const n = pts.length;
+  const vz = new Float64Array(n);
+  const vy = new Float64Array(n);
+  pts.forEach((p, i) => {
+    vz[i] = p.x;
+    vy[i] = p.y;
+  });
+  // signed distance to the polygon (Quilez), negative inside
+  const poly = (pz: number, py: number) => {
+    let d = (pz - vz[0]) ** 2 + (py - vy[0]) ** 2;
+    let s = 1;
+    for (let i = 0, j = n - 1; i < n; j = i, i++) {
+      const ez = vz[j] - vz[i];
+      const ey = vy[j] - vy[i];
+      const wz = pz - vz[i];
+      const wy = py - vy[i];
+      let t = (wz * ez + wy * ey) / (ez * ez + ey * ey || 1e-12);
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const bz = wz - ez * t;
+      const by = wy - ey * t;
+      const dd = bz * bz + by * by;
+      if (dd < d) d = dd;
+      const c1 = py >= vy[i];
+      const c2 = py < vy[j];
+      const c3 = ez * wy > ey * wz;
+      if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s;
+    }
+    return s * Math.sqrt(d);
+  };
+  let z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i++) {
+    z0 = Math.min(z0, vz[i]);
+    z1 = Math.max(z1, vz[i]);
+    y0 = Math.min(y0, vy[i]);
+    y1 = Math.max(y1, vy[i]);
+  }
+  return (x, y, z) => {
+    const hw = halfWidth(y, z);
+    // far outside the profile's box: the box distance is a safe lower bound
+    const bz = Math.max(z0 - z, z - z1, 0);
+    const bb = Math.max(y0 - y, y - y1, 0);
+    const box = Math.sqrt(bz * bz + bb * bb);
+    if (box > 0.02) return Math.max(box, Math.abs(x) - hw);
+    const wx = poly(z, y) + r;
+    const wy = Math.abs(x) - hw + r;
+    const ox = wx > 0 ? wx : 0;
+    const oy = wy > 0 ? wy : 0;
+    return Math.min(Math.max(wx, wy), 0) + Math.sqrt(ox * ox + oy * oy) - r;
+  };
+}

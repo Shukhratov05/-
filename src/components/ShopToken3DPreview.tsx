@@ -214,7 +214,8 @@ function flushSnapshots() {
         stage.scale.set(0.92, 1, 0.92);
 
         const tokenGroup = build3DToken(job.tokenId, job.accentHex);
-        tokenGroup.rotation.y = 0.45;
+        // Three-quarter view; the knight reads best close to profile
+        tokenGroup.rotation.y = job.tokenId === 'token_chess_knight' ? -0.55 : 0.45;
         scene.add(tokenGroup);
 
         // Frame the whole figure: fit its bounding sphere into the view
