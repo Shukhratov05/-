@@ -4,6 +4,8 @@ import {
   ellipsoid,
   polygonize,
   roundCone,
+  profileExtrude,
+  smoothSubtract,
   smoothUnion,
   sphere,
   tubeAlong,
@@ -400,77 +402,155 @@ function buildCar(g: THREE.Group, m: Common): void {
   car.scale.setScalar(1.05);
 }
 
+/** Staunton-style knight: carved side profile, rounded, with cheeks, eyes, nostrils and mane locks. */
+function knightSDF(): SDF {
+  // side silhouette in (z, y); +z is where the horse looks
+  const profile: Array<[number, number]> = [
+    [-0.085, 0.05],
+    [-0.098, 0.11],
+    [-0.094, 0.18],
+    [-0.08, 0.25],
+    [-0.058, 0.315],
+    [-0.03, 0.365],
+    [0.0, 0.392],
+    [0.04, 0.386],
+    [0.08, 0.356],
+    [0.118, 0.31],
+    [0.155, 0.262],
+    [0.182, 0.236],
+    [0.192, 0.214],
+    [0.184, 0.196],
+    [0.162, 0.199],
+    [0.168, 0.184],
+    [0.152, 0.17],
+    [0.11, 0.18],
+    [0.07, 0.196],
+    [0.046, 0.18],
+    [0.058, 0.135],
+    [0.074, 0.09],
+    [0.07, 0.05],
+  ];
+  const hw = (y: number, z: number) => {
+    let w = 0.064 - 0.012 * ramp(0.1, 0.26, y) - 0.014 * ramp(0.06, 0.19, z) * ramp(0.15, 0.25, y);
+    w -= 0.006 * ramp(0.34, 0.39, y);
+    return Math.max(0.026, w);
+  };
+  const body = profileExtrude(profile, hw, 0.02, 72);
+  const parts: SDF[] = [
+    body,
+    // round cheeks / jowls
+    ellipsoid([0, 0.272, 0.04], [0.056, 0.052, 0.058]),
+    // collar where the horse meets the base
+    ellipsoid([0, 0.058, -0.01], [0.085, 0.03, 0.085]),
+    // ears
+    roundCone([0.026, 0.37, 0.004], [0.032, 0.448, -0.022], 0.019, 0.004),
+    roundCone([-0.026, 0.37, 0.004], [-0.032, 0.448, -0.022], 0.019, 0.004),
+    // brow ridges over the eyes
+    ellipsoid([0.034, 0.34, 0.07], [0.016, 0.012, 0.026]),
+    ellipsoid([-0.034, 0.34, 0.07], [0.016, 0.012, 0.026]),
+  ];
+  // mane locks along the back of the neck, alternating sides
+  const mane: Array<[number, number]> = [
+    [-0.03, 0.372],
+    [-0.05, 0.338],
+    [-0.066, 0.3],
+    [-0.08, 0.26],
+    [-0.09, 0.22],
+    [-0.097, 0.18],
+    [-0.1, 0.14],
+    [-0.1, 0.1],
+  ];
+  mane.forEach(([z, y], i) => {
+    const sx = i % 2 === 0 ? 0.012 : -0.012;
+    parts.push(ellipsoid([sx, y, z - 0.004], [0.026, 0.024, 0.018]));
+  });
+  let d = smoothUnion(0.018, parts);
+  // carved details
+  const cuts: Array<[SDF, number]> = [
+    // eye sockets
+    [sphere([0.05, 0.322, 0.072], 0.014), 0.006],
+    [sphere([-0.05, 0.322, 0.072], 0.014), 0.006],
+    // nostrils
+    [ellipsoid([0.024, 0.226, 0.182], [0.008, 0.011, 0.01]), 0.004],
+    [ellipsoid([-0.024, 0.226, 0.182], [0.008, 0.011, 0.01]), 0.004],
+    // mouth line on both sides
+    [roundCone([0, 0.2, 0.19], [0.04, 0.205, 0.14], 0.004, 0.003), 0.003],
+    [roundCone([0, 0.2, 0.19], [-0.04, 0.205, 0.14], 0.004, 0.003), 0.003],
+    // grooves between mane and neck
+    [roundCone([0.03, 0.36, -0.02], [0.05, 0.1, -0.075], 0.004, 0.004), 0.004],
+    [roundCone([-0.03, 0.36, -0.02], [-0.05, 0.1, -0.075], 0.004, 0.004), 0.004],
+    // inner ears
+    [ellipsoid([0.03, 0.418, 0.0], [0.006, 0.022, 0.008]), 0.003],
+    [ellipsoid([-0.03, 0.418, 0.0], [0.006, 0.022, 0.008]), 0.003],
+  ];
+  for (const [cut, k] of cuts) d = smoothSubtract(d, cut, k);
+  // eyeballs set in the sockets
+  return smoothUnion(0.004, [d, ellipsoid([0.044, 0.322, 0.074], [0.008, 0.009, 0.01]), ellipsoid([-0.044, 0.322, 0.074], [0.008, 0.009, 0.01])]);
+}
+
 function buildKnight(g: THREE.Group, m: Common): void {
   const marble = phys(
-    { color: '#EDE8DF', roughness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.08 },
-    { veins: { color: '#5F636E', freq: 16, warp: 7, width: 0.16 }, tint: 0.06, tintScale: 9, bump: 0.0003, scale: 70 }
-  );
-  const carved = phys(
-    { color: '#E6E1D8', roughness: 0.3, clearcoat: 0.4 },
-    { veins: { color: '#5F636E', freq: 16, warp: 7, width: 0.16 }, scale: [260, 22, 260], bump: 0.0035 }
+    { color: '#DCD6CB', roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.1 },
+    { veins: { color: '#6E727C', freq: 11, warp: 4.5, width: 0.08 }, tint: 0.05, tintScale: 9, bump: 0.0003, scale: 70 }
   );
   const nero = phys(
     { color: '#121214', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 },
-    { veins: { color: '#D8D0BE', freq: 18, warp: 6, width: 0.045 } }
+    { veins: { color: '#D8D0BE', freq: 12, warp: 5, width: 0.035 } }
   );
-  const top = addPlinth(g, nero, m.gold, 0.16);
+  // Turned base in black marble with a gilded line
+  add(
+    g,
+    smoothLathe([
+      [0, 0],
+      [0.15, 0],
+      [0.158, 0.012],
+      [0.15, 0.026],
+      [0.128, 0.034],
+      [0.112, 0.046],
+      [0.116, 0.058],
+      [0, 0.06],
+    ]),
+    nero
+  );
+  add(g, new THREE.TorusGeometry(0.152, 0.0035, 8, 56), m.gold, [0, 0.02, 0], [Math.PI / 2, 0, 0]);
   const k = new THREE.Group();
-  k.position.y = top;
+  k.position.y = 0.012;
   g.add(k);
-  addSculpt(
-    k,
-    'knight',
-    () =>
-      smoothUnion(0.045, [
-        ellipsoid([0, 0.07, 0.0], [0.11, 0.08, 0.1]),
-        roundCone([0, 0.08, -0.01], [0, 0.26, -0.03], 0.09, 0.068),
-        ellipsoid([0, 0.31, 0.0], [0.062, 0.068, 0.08]),
-        ellipsoid([0, 0.27, 0.05], [0.058, 0.06, 0.07]),
-        roundCone([0, 0.31, 0.04], [0, 0.205, 0.165], 0.05, 0.034),
-        ellipsoid([0, 0.205, 0.165], [0.036, 0.03, 0.03]),
-        ellipsoid([0, 0.16, 0.06], [0.075, 0.06, 0.06]),
-        roundCone([0.032, 0.35, -0.01], [0.038, 0.43, -0.03], 0.024, 0.004),
-        roundCone([-0.032, 0.35, -0.01], [-0.038, 0.43, -0.03], 0.024, 0.004),
-      ]),
-    [[-0.13, -0.02, -0.14], [0.13, 0.45, 0.22]],
-    marble
-  );
-  // Carved mane down the back of the neck
-  const mane = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.39, -0.035),
-    new THREE.Vector3(0, 0.33, -0.075),
-    new THREE.Vector3(0, 0.22, -0.1),
-    new THREE.Vector3(0, 0.1, -0.11),
-  ]);
-  add(k, taperedTube(mane, (t) => 0.022 * Math.sin(Math.PI * (0.08 + t * 0.85)) + 0.004, 48, 18), carved, [0, 0, 0], [0, 0, 0], [1.4, 1, 1]);
-  // Carved eyes and nostrils: shallow darker hollows
-  const hollow = phys({ color: '#8D8F95', roughness: 0.5 });
-  for (const sx of [-1, 1]) {
-    add(k, new THREE.SphereGeometry(0.012, 14, 10), hollow, [sx * 0.056, 0.315, 0.058], [0, 0, 0], [0.5, 0.9, 1.2]);
-    add(k, new THREE.SphereGeometry(0.006, 10, 8), hollow, [sx * 0.016, 0.205, 0.192]);
-  }
-  // Gilded bridle
-  add(k, new THREE.TorusGeometry(0.045, 0.005, 8, 32), m.gold, [0, 0.24, 0.125], [0, Math.PI / 2, 0.9], [1, 1, 1.05]);
-  g.scale.setScalar(1.12);
+  addSculpt(k, 'knight:v3', knightSDF, [[-0.13, 0.03, -0.14], [0.13, 0.47, 0.22]], marble, 84);
+  // Gilded band where the neck meets the collar
+  add(k, new THREE.TorusGeometry(0.07, 0.006, 10, 64), m.gold, [0, 0.1, -0.014], [Math.PI / 2, 0, 0], [1.03, 1.42, 1]);
+  g.scale.setScalar(1.2);
 }
 
+// Colour constants for per-vertex painting (parsed once)
+const COL_0F2C1C = new THREE.Color('#0F2C1C');
+const COL_143A25 = new THREE.Color('#143A25');
+const COL_262524 = new THREE.Color('#262524');
+const COL_2E2A27 = new THREE.Color('#2E2A27');
+const COL_2F7E4D = new THREE.Color('#2F7E4D');
+const COL_6E6A64 = new THREE.Color('#6E6A64');
+const COL_8C7253 = new THREE.Color('#8C7253');
+const COL_C79A45 = new THREE.Color('#C79A45');
+const COL_D9CFBC = new THREE.Color('#D9CFBC');
+const COL_F08A28 = new THREE.Color('#F08A28');
+
 const wolfColor: ColorAt = (x, y, z, nx, ny, nz) => {
-  const c = C('#6E6A64');
+  const c = COL_6E6A64.clone();
   // warmer tan on legs and lower flanks
-  c.lerp(C('#8C7253'), 0.6 * ramp(0.2, 0.04, y));
+  c.lerp(COL_8C7253, 0.6 * ramp(0.2, 0.04, y));
   // dark saddle over the back, top of the head and top of the tail
   const back = ramp(0.0, 0.7, ny * 0.5 - nz * 0.85) * ramp(0.08, -0.03, z) * ramp(0.06, 0.14, y);
   const crown = ramp(0.39, 0.44, y) * ramp(0.2, 0.6, ny);
   const tail = ramp(0.07, 0.11, x) * ramp(0.1, 0.0, y) * ramp(0.1, 0.6, ny);
-  c.lerp(C('#262524'), Math.min(1, Math.max(back, crown * 0.8, tail * 0.85)));
+  c.lerp(COL_262524, Math.min(1, Math.max(back, crown * 0.8, tail * 0.85)));
   // cream chest, muzzle, cheeks and belly
   const chest = ramp(0.04, 0.1, z) * ramp(0.15, 0.55, nz) * ramp(0.1, 0.16, y) * ramp(0.34, 0.28, y);
   const muzzle = ramp(0.1, 0.13, z) * ramp(0.39, 0.36, y) * ramp(0.5, -0.2, ny);
   const cheeks = ramp(0.33, 0.36, y) * ramp(0.38, 0.34, y) * ramp(0.06, 0.09, z) * ramp(0.4, 0.8, Math.abs(nx));
   const belly = ramp(-0.2, -0.6, ny);
-  c.lerp(C('#D9CFBC'), Math.min(1, Math.max(chest, muzzle, cheeks * 0.8, belly * 0.7)));
+  c.lerp(COL_D9CFBC, Math.min(1, Math.max(chest, muzzle, cheeks * 0.8, belly * 0.7)));
   // inner ears darker
-  c.lerp(C('#2E2A27'), ramp(0.44, 0.46, y) * 0.6);
+  c.lerp(COL_2E2A27, ramp(0.44, 0.46, y) * 0.6);
   // jitter so it does not look airbrushed
   c.multiplyScalar(0.92 + 0.16 * noise3(x * 90, y * 90, z * 90));
   return c;
@@ -518,7 +598,7 @@ function buildWolf(g: THREE.Group, m: Common): void {
       ]),
     [[-0.17, -0.02, -0.2], [0.18, 0.48, 0.22]],
     fur,
-    80,
+    72,
     wolfColor
   );
   // Leather collar in the player's colour with a brass tag
@@ -534,14 +614,14 @@ function buildWolf(g: THREE.Group, m: Common): void {
 }
 
 const dragonColor: ColorAt = (x, y, z, _nx, ny, nz) => {
-  const c = C('#2F7E4D');
-  c.lerp(C('#143A25'), ramp(0.2, 0.9, ny));
+  const c = COL_2F7E4D.clone();
+  c.lerp(COL_143A25, ramp(0.2, 0.9, ny));
   // golden belly plates underneath and on the front of the neck
   const belly = ramp(-0.05, -0.55, ny);
   const throat = ramp(0.14, 0.22, y) * ramp(0.32, 0.28, y) * ramp(0.25, 0.7, nz);
-  c.lerp(C('#C79A45'), Math.min(1, Math.max(belly, throat)));
+  c.lerp(COL_C79A45, Math.min(1, Math.max(belly, throat)));
   // darker snout top, lighter jaw
-  c.lerp(C('#0F2C1C'), ramp(0.33, 0.36, y) * ramp(0.1, 0.14, z) * ramp(0.3, 0.8, ny) * 0.6);
+  c.lerp(COL_0F2C1C, ramp(0.33, 0.36, y) * ramp(0.1, 0.14, z) * ramp(0.3, 0.8, ny) * 0.6);
   c.multiplyScalar(0.9 + 0.2 * noise3(x * 60, y * 60, z * 60));
   return c;
 };
@@ -666,7 +746,7 @@ function buildPhoenix(g: THREE.Group, m: Common): void {
     64,
     (px, py, pz, _nx, _ny, nz) => {
       const c = bodyGrad((py - y - 0.08) / 0.3);
-      c.lerp(C('#F08A28'), ramp(0.2, 0.8, nz) * ramp(y + 0.12, y + 0.22, py) * 0.45);
+      c.lerp(COL_F08A28, ramp(0.2, 0.8, nz) * ramp(y + 0.12, y + 0.22, py) * 0.45);
       return c.multiplyScalar(0.92 + 0.16 * noise3(px * 80, py * 80, pz * 80));
     }
   );
