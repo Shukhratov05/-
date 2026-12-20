@@ -112,19 +112,40 @@ export function polygonize(sdf: SDF, min: V3, max: V3, res = 64): THREE.BufferGe
   // a little padding so the surface never touches the skipped border cells
   const ext = (Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2) * (res / (res - 4));
 
-  const mc = new MarchingCubes(res, new THREE.MeshBasicMaterial(), false, false, 160000);
+  const mc = new MarchingCubes(res, new THREE.MeshBasicMaterial(), false, false, 50000);
   mc.isolation = 0;
   const size = res;
   const half = size / 2;
   const field = mc.field as Float32Array;
+  const cell = ext / half;
+  const world = (i: number, c: number) => c + ((i - half) / half) * ext;
+
+  // Coarse pass every STRIDE cells. A distance field changes no faster than
+  // the distance moved, so far from the surface the coarse value is enough;
+  // only the thin shell near the surface is evaluated exactly.
+  const STRIDE = 3;
+  const cs = Math.ceil(size / STRIDE) + 1;
+  const coarse = new Float32Array(cs * cs * cs);
+  for (let z = 0; z < cs; z++) {
+    const wz = world(z * STRIDE, cz);
+    for (let y = 0; y < cs; y++) {
+      const wy = world(y * STRIDE, cy);
+      for (let x = 0; x < cs; x++) {
+        coarse[(z * cs + y) * cs + x] = sdf(world(x * STRIDE, cx), wy, wz);
+      }
+    }
+  }
+  const band = STRIDE * cell * 1.8;
   for (let z = 0; z < size; z++) {
-    const wz = cz + ((z - half) / half) * ext;
+    const wz = world(z, cz);
+    const zc = Math.round(z / STRIDE);
     for (let y = 0; y < size; y++) {
-      const wy = cy + ((y - half) / half) * ext;
+      const wy = world(y, cy);
+      const yc = Math.round(y / STRIDE);
       const row = z * size * size + y * size;
       for (let x = 0; x < size; x++) {
-        const wx = cx + ((x - half) / half) * ext;
-        field[row + x] = -sdf(wx, wy, wz);
+        const approx = coarse[(zc * cs + yc) * cs + Math.round(x / STRIDE)];
+        field[row + x] = Math.abs(approx) > band ? -approx : -sdf(world(x, cx), wy, wz);
       }
     }
   }

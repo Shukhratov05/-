@@ -674,7 +674,7 @@ function buildYacht(g: THREE.Group, m: TokenMaterials): void {
   add(g, taperedTube(curve3([[-0.05, ty - 0.04, -0.09], [-0.035, ty + 0.05, -0.12], [0.035, ty + 0.05, -0.12], [0.05, ty - 0.04, -0.09]]), () => 0.01), m.silver);
   add(g, new THREE.SphereGeometry(0.02, 16, 12), m.silver, [0, ty + 0.06, -0.12], [0, 0, 0], [1, 0.8, 1]);
   add(g, new THREE.SphereGeometry(0.01, 10, 8), m.glow, [0, ty + 0.09, -0.12]);
-  g.scale.setScalar(1.05);
+  g.scale.setScalar(0.9);
 }
 
 function buildRocket(g: THREE.Group, m: TokenMaterials): void {
