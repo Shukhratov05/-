@@ -43,6 +43,14 @@ CREATE TABLE IF NOT EXISTS info_pages (
     id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL,
     title_uz TEXT DEFAULT '', text_uz TEXT DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, appointment_id INTEGER UNIQUE, user_id INTEGER,
+    doctor_id INTEGER, rating INTEGER, text TEXT DEFAULT '', created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS doctor_days_off (
+    doctor_id INTEGER REFERENCES doctors(id) ON DELETE CASCADE, date TEXT,
+    PRIMARY KEY (doctor_id, date)
+);
 CREATE TABLE IF NOT EXISTS appointments (
     id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, doctor_id INTEGER,
     service_id INTEGER, date TEXT, time TEXT, duration INTEGER, price INTEGER,
@@ -90,10 +98,13 @@ DEFAULT_SETTINGS = {
     "currency": "сум",
     "currency_uz": "so'm",
     "welcome": "Здравствуйте! 👋 Я помогу узнать цены, выбрать врача и записаться на приём за 1 минуту.",
+    "location": "41.311081,69.240562",
+    "last_summary": "",
     "welcome_uz": "Assalomu alaykum! 👋 Narxlarni bilish, shifokor tanlash va 1 daqiqada qabulga yozilishga yordam beraman.",
 }
 
-SETTING_KEYS = ("name", "about", "address", "phone", "work_hours", "website", "instagram", "currency", "welcome")
+SETTING_KEYS = ("name", "about", "address", "phone", "work_hours", "website", "instagram", "location", "currency",
+                "welcome")
 
 # (ru name, uz name): [(ru, uz, price, minutes, ru description, uz description)]
 DEMO = {
@@ -378,6 +389,8 @@ async def free_slots(doctor: aiosqlite.Row, date: str, duration: int, step: int)
     day = datetime.strptime(date, "%Y-%m-%d")
     if str(day.isoweekday()) not in (doctor["work_days"] or ""):
         return []
+    if await fetchone("SELECT 1 FROM doctor_days_off WHERE doctor_id = ? AND date = ?", doctor["id"], date):
+        return []
     busy = [
         (_m(r["time"]), _m(r["time"]) + r["duration"])
         for r in await fetchall(
@@ -400,6 +413,17 @@ async def free_slots(doctor: aiosqlite.Row, date: str, duration: int, step: int)
             slots.append(f"{t // 60:02d}:{t % 60:02d}")
         t += step
     return slots
+
+
+async def doctor_rating(doctor_id: int | None = None) -> tuple[str, int]:
+    """Average rating ("4.8") and number of reviews, for one doctor or the whole clinic."""
+    where, args = ("WHERE doctor_id = ?", (doctor_id,)) if doctor_id else ("", ())
+    row = await fetchone(f"SELECT AVG(rating) AS avg, COUNT(*) AS n FROM reviews {where}", *args)
+    return (f"{row['avg']:.1f}" if row["n"] else "—"), row["n"]
+
+
+def stars(n: int) -> str:
+    return "⭐" * int(n)
 
 
 def appt_datetime(row: aiosqlite.Row) -> datetime:

@@ -45,9 +45,35 @@ async def reminders_loop(bot: Bot) -> None:
                 except Exception as e:  # user blocked the bot etc.
                     logging.warning("reminder %s failed: %s", r["id"], e)
                 await db.execute("UPDATE appointments SET reminded = 1 WHERE id = ?", r["id"])
+            await morning_summary(bot)
         except Exception:
             logging.exception("reminders loop error")
         await asyncio.sleep(60)
+
+
+MORNING_HOUR = 8
+
+
+async def morning_summary(bot: Bot) -> None:
+    """Once a day after 08:00: today's appointments per doctor for every admin."""
+    now = db.now()
+    today = now.strftime("%Y-%m-%d")
+    if now.hour < MORNING_HOUR or (await db.get_settings()).get("last_summary") == today:
+        return
+    await db.set_setting("last_summary", today)
+    rows = await db.fetchall(
+        "SELECT d.name, COUNT(*) AS n, MIN(a.time) AS first FROM appointments a JOIN doctors d ON d.id = a.doctor_id "
+        "WHERE a.date = ? AND a.status IN ('new','confirmed') GROUP BY d.id ORDER BY first", today)
+    new = await db.scalar("SELECT COUNT(*) FROM appointments WHERE status = 'new' AND date >= ?", today)
+    lines = "\n".join(f"👨‍⚕️ {h(r['name'])}: {r['n']} (с {r['first']})" for r in rows)
+    for admin_id in await db.all_admin_ids():
+        lang = await db.user_lang(admin_id) or "ru"
+        text = t(lang, "a_morning", date=human_date(today, lang), n=sum(r["n"] for r in rows), new=new,
+                 lines=("\n" + lines.replace("(с ", "(" if lang == "uz" else "(с ")) if lines else "")
+        try:
+            await bot.send_message(admin_id, text, reply_markup=kb([(t(lang, "a_btn_appts"), "a:ap")]))
+        except Exception:
+            pass
 
 
 async def set_commands(bot: Bot) -> None:

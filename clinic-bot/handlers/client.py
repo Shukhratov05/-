@@ -23,11 +23,24 @@ router = Router(name="client")
 NOT_MENU = ~F.text.in_(MENU_BUTTONS)
 
 
+class Ask(StatesGroup):
+    text = State()
+
+
+class Review(StatesGroup):
+    text = State()
+
+
 class Booking(StatesGroup):
     name = State()
     phone = State()
     comment = State()
     confirm = State()
+
+
+def dm(date: str) -> str:
+    """2026-12-24 -> 24.12"""
+    return f"{date[8:10]}.{date[5:7]}"
 
 
 async def notify_admins(bot: Bot, key: str, **params) -> None:
@@ -114,15 +127,65 @@ async def contacts_text(lang: str) -> str:
     return "\n".join(lines)
 
 
+def contacts_kb(lang: str):
+    return kb([(t(lang, "btn_map"), "map")], [(t(lang, "b_book"), "book")], [(t(lang, "b_ask"), "ask")])
+
+
 @router.message(menu("b_contacts"), StateFilter("*"))
 async def contacts(message: Message, state: FSMContext, lang: str) -> None:
     await state.clear()
-    await message.answer(await contacts_text(lang), reply_markup=kb([(t(lang, "b_book"), "book")]))
+    await message.answer(await contacts_text(lang), reply_markup=contacts_kb(lang))
 
 
 @router.callback_query(F.data == "contacts")
 async def contacts_cb(call: CallbackQuery, lang: str) -> None:
-    await show(call, await contacts_text(lang), kb([(t(lang, "b_book"), "book")]))
+    await show(call, await contacts_text(lang), contacts_kb(lang))
+
+
+@router.callback_query(F.data == "map")
+async def clinic_map(call: CallbackQuery, lang: str) -> None:
+    s = await db.get_settings(lang)
+    try:
+        lat, lon = (float(x) for x in s.get("location", "").split(","))
+    except ValueError:
+        await call.answer(t(lang, "no_location"), show_alert=True)
+        return
+    await call.answer()
+    await call.message.answer_venue(latitude=lat, longitude=lon, title=s["name"], address=s["address"])
+
+
+# ---------------------------------------------------------------- ask the clinic
+@router.message(menu("b_ask"), StateFilter("*"))
+async def ask_msg(message: Message, state: FSMContext, lang: str) -> None:
+    await state.set_state(Ask.text)
+    await message.answer(t(lang, "ask_prompt"))
+
+
+@router.callback_query(F.data == "ask")
+async def ask_cb(call: CallbackQuery, state: FSMContext, lang: str) -> None:
+    await state.set_state(Ask.text)
+    await call.answer()
+    await call.message.answer(t(lang, "ask_prompt"))
+
+
+@router.message(Ask.text, NOT_MENU)
+async def ask_text(message: Message, state: FSMContext, bot: Bot, lang: str) -> None:
+    text = (message.text or message.caption or "").strip()
+    if not text:
+        await message.answer(t(lang, "ask_prompt"))
+        return
+    await state.clear()
+    u = message.from_user
+    for admin_id in await db.all_admin_ids():
+        a_lang = await db.user_lang(admin_id) or "ru"
+        try:
+            await bot.send_message(admin_id, t(
+                a_lang, "adm_question", name=h(u.full_name), username=f" (@{h(u.username)})" if u.username else "",
+                lang="🇺🇿 O'zbekcha" if lang == "uz" else "🇷🇺 Русский", text=h(text[:3000])),
+                reply_markup=kb([(t(a_lang, "a_reply"), f"a:qa:{u.id}")]))
+        except Exception:
+            pass
+    await message.answer(t(lang, "ask_sent"))
 
 
 # ---------------------------------------------------------------- services
@@ -245,11 +308,89 @@ async def doctor_card(call: CallbackQuery, lang: str) -> None:
     if svcs:
         text += t(lang, "doc_services") + "\n".join(
             f"• {h(loc(s, 'name', lang))} — {money(s['price'], cur)}" for s in svcs)
+    avg, n = await db.doctor_rating(did)
+    if n:
+        text = text.replace("</i>\n", "</i>" + t(lang, "rating_line", avg=avg, n=n) + "\n", 1)
     rows = []
     if svcs:
         rows.append([(t(lang, "btn_book_doc"), f"bd:{did}")])
+    if n:
+        rows.append([(t(lang, "btn_reviews", n=n), f"rvl:{did}")])
     rows.append([(t(lang, "all_docs"), "docs")])
     await show(call, text, kb(*rows), photo=d["photo_id"])
+
+
+@router.callback_query(F.data.startswith("rvl:"))
+async def doctor_reviews(call: CallbackQuery, lang: str) -> None:
+    did = int(call.data.split(":")[1])
+    d = await db.fetchone("SELECT name FROM doctors WHERE id = ?", did)
+    avg, n = await db.doctor_rating(did)
+    rows = await db.fetchall("SELECT r.rating, r.text, r.created_at, u.patient_name FROM reviews r "
+                             "LEFT JOIN users u ON u.user_id = r.user_id WHERE r.doctor_id = ? "
+                             "ORDER BY r.id DESC LIMIT 10", did)
+    lines = [t(lang, "reviews_title", doc=h(d["name"] if d else ""), avg=avg, n=n)]
+    for r in rows:
+        first = (r["patient_name"] or "").split(" ")[0]
+        lines.append(f"{db.stars(r['rating'])} <b>{h(first)}</b> · {r['created_at'][8:10]}.{r['created_at'][5:7]}\n"
+                     f"{h(r['text']) or t(lang, 'no_text')}\n")
+    await show(call, "\n".join(lines)[:4000], kb([(t(lang, "btn_book_doc"), f"bd:{did}")], [(t(lang, "back"), f"doc:{did}")]))
+
+
+# ---------------------------------------------------------------- reviews after a visit
+@router.callback_query(F.data.startswith("rv:"))
+async def review_rate(call: CallbackQuery, state: FSMContext, bot: Bot, lang: str) -> None:
+    _, aid, rating = call.data.split(":")
+    aid, rating = int(aid), max(1, min(5, int(rating)))
+    a = await db.fetchone("SELECT * FROM appointments WHERE id = ? AND user_id = ?", aid, call.from_user.id)
+    if not a or await db.fetchone("SELECT 1 FROM reviews WHERE appointment_id = ?", aid):
+        await call.answer(t(lang, "rv_already"), show_alert=True)
+        return
+    await db.execute("INSERT INTO reviews(appointment_id, user_id, doctor_id, rating, created_at) VALUES (?,?,?,?,?)",
+                     aid, call.from_user.id, a["doctor_id"], rating, db.now().isoformat(timespec="seconds"))
+    await state.set_state(Review.text)
+    await state.update_data(review_aid=aid)
+    await show(call, t(lang, "rv_text_ask", stars=db.stars(rating)), kb([(t(lang, "skip"), "rvskip")]))
+    if rating <= 3:  # warn the clinic immediately, without waiting for the text
+        await notify_review(bot, aid)
+
+
+async def notify_review(bot: Bot, aid: int) -> None:
+    r = await db.fetchone(
+        "SELECT r.rating, r.text, a.id, a.patient_name, a.phone, d.name AS doctor FROM reviews r "
+        "JOIN appointments a ON a.id = r.appointment_id LEFT JOIN doctors d ON d.id = a.doctor_id "
+        "WHERE r.appointment_id = ?", aid)
+    if not r:
+        return
+    for admin_id in await db.all_admin_ids():
+        a_lang = await db.user_lang(admin_id) or "ru"
+        text = t(a_lang, "adm_review", stars=db.stars(r["rating"]), id=r["id"], doc=h(r["doctor"]),
+                 name=h(r["patient_name"]), text=h(r["text"]) or t(a_lang, "no_text"))
+        if r["rating"] <= 3:
+            text = t(a_lang, "adm_low_rating", phone=h(r["phone"])) + text
+        try:
+            await bot.send_message(admin_id, text)
+        except Exception:
+            pass
+
+
+@router.callback_query(Review.text, F.data == "rvskip")
+async def review_skip(call: CallbackQuery, state: FSMContext, bot: Bot, lang: str) -> None:
+    data = await state.get_data()
+    await state.clear()
+    await show(call, t(lang, "rv_thanks"))
+    rating = await db.scalar("SELECT rating FROM reviews WHERE appointment_id = ?", data.get("review_aid"))
+    if rating and rating > 3:
+        await notify_review(bot, data["review_aid"])
+
+
+@router.message(Review.text, F.text, NOT_MENU)
+async def review_text(message: Message, state: FSMContext, bot: Bot, lang: str) -> None:
+    data = await state.get_data()
+    await state.clear()
+    await db.execute("UPDATE reviews SET text = ? WHERE appointment_id = ?", message.text.strip()[:1000],
+                     data.get("review_aid"))
+    await message.answer(t(lang, "rv_thanks"))
+    await notify_review(bot, data.get("review_aid"))
 
 
 # ---------------------------------------------------------------- info pages
@@ -303,8 +444,9 @@ async def book_cb(call: CallbackQuery, state: FSMContext, lang: str) -> None:
 
 
 @router.callback_query(F.data.startswith("bs:"))
-async def book_service(call: CallbackQuery, lang: str) -> None:
+async def book_service(call: CallbackQuery, state: FSMContext, lang: str) -> None:
     """Service chosen -> choose doctor (skip if only one)."""
+    await state.update_data(resched=None)
     sid = int(call.data.split(":")[1])
     doctors = await db.fetchall(
         "SELECT d.* FROM doctors d JOIN doctor_services ds ON ds.doctor_id = d.id "
@@ -322,8 +464,9 @@ async def book_service(call: CallbackQuery, lang: str) -> None:
 
 
 @router.callback_query(F.data.startswith("bd:"))
-async def book_doctor(call: CallbackQuery, lang: str) -> None:
+async def book_doctor(call: CallbackQuery, state: FSMContext, lang: str) -> None:
     """Doctor chosen -> choose service (skip if only one)."""
+    await state.update_data(resched=None)
     did = int(call.data.split(":")[1])
     cur = (await db.get_settings(lang))["currency"]
     svcs = await db.fetchall(
@@ -342,12 +485,13 @@ async def book_doctor(call: CallbackQuery, lang: str) -> None:
 
 
 @router.callback_query(F.data.startswith("bk:"))
-async def book_dates(call: CallbackQuery, lang: str) -> None:
+async def book_dates(call: CallbackQuery, state: FSMContext, lang: str) -> None:
     _, sid, did = call.data.split(":")
-    await dates_screen(call, int(sid), int(did), lang)
+    resched = (await state.get_data()).get("resched")
+    await dates_screen(call, int(sid), int(did), lang, t(lang, "resched_title", id=resched) if resched else "")
 
 
-async def dates_screen(call: CallbackQuery, sid: int, did: int, lang: str) -> None:
+async def dates_screen(call: CallbackQuery, sid: int, did: int, lang: str, header: str = "") -> None:
     doctor = await db.fetchone("SELECT * FROM doctors WHERE id = ?", did)
     service = await db.fetchone("SELECT * FROM services WHERE id = ?", sid)
     if not doctor or not service:
@@ -362,8 +506,8 @@ async def dates_screen(call: CallbackQuery, sid: int, did: int, lang: str) -> No
             label = t(lang, "today") if i == 0 else t(lang, "tomorrow") if i == 1 else short_date(day, lang)
             buttons.append((f"{label} · {n}", f"bt:{sid}:{did}:{day:%Y%m%d}"))
     rows = grid(buttons, 3)
-    rows.append([(t(lang, "back"), f"svc:{sid}")])
-    text = (f"👨‍⚕️ {h(doctor['name'])}\n🩺 {h(loc(service, 'name', lang))}\n\n"
+    rows.append([(t(lang, "back"), "my" if header else f"svc:{sid}")])
+    text = header + (f"👨‍⚕️ {h(doctor['name'])}\n🩺 {h(loc(service, 'name', lang))}\n\n"
             + t(lang, "choose_date" if buttons else "no_dates"))
     await show(call, text, kb(*rows))
 
@@ -385,10 +529,14 @@ async def book_times(call: CallbackQuery, lang: str) -> None:
 
 
 @router.callback_query(F.data.startswith("bx:"))
-async def book_time_chosen(call: CallbackQuery, state: FSMContext, lang: str) -> None:
+async def book_time_chosen(call: CallbackQuery, state: FSMContext, bot: Bot, lang: str) -> None:
     _, sid, did, ymd, hm = call.data.split(":")
-    await state.update_data(sid=int(sid), did=int(did), date=f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}",
-                            time=f"{hm[:2]}:{hm[2:]}", comment="")
+    date, time = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", f"{hm[:2]}:{hm[2:]}"
+    resched = (await state.get_data()).get("resched")
+    if resched:
+        await reschedule(call, state, bot, lang, resched, date, time)
+        return
+    await state.update_data(sid=int(sid), did=int(did), date=date, time=time, comment="")
     user = await db.fetchone("SELECT patient_name, phone FROM users WHERE user_id = ?", call.from_user.id)
     if user and user["patient_name"] and user["phone"]:
         await state.update_data(name=user["patient_name"], phone=user["phone"])
@@ -533,13 +681,15 @@ async def my_screen(user_id: int, lang: str) -> tuple[str, object]:
         user_id, today,
     )
     if not rows:
-        return t(lang, "no_upcoming"), kb([(t(lang, "b_book"), "book")])
+        return t(lang, "no_upcoming"), kb([(t(lang, "b_book"), "book")], [(t(lang, "btn_history"), "hist")])
     lines, buttons = [t(lang, "my_title")], []
     for r in rows:
         lines.append(f"<b>#{r['id']}</b> · {human_date(r['date'], lang)}, <b>{r['time']}</b>\n"
                      f"🩺 {h(loc(r, 'service', lang))}\n👨‍⚕️ {h(r['doctor'])}\n{status(lang, r['status'])}\n")
-        buttons.append([(t(lang, "btn_cancel_n", id=r["id"]), f"myc:{r['id']}")])
+        buttons.append([(t(lang, "btn_move_n", id=r["id"]), f"mv:{r['id']}"),
+                        (t(lang, "btn_cancel_n", id=r["id"]), f"myc:{r['id']}")])
     buttons.append([(t(lang, "btn_new_booking"), "book")])
+    buttons.append([(t(lang, "btn_history"), "hist")])
     return "\n".join(lines), kb(*buttons)
 
 
@@ -554,6 +704,60 @@ async def my_msg(message: Message, state: FSMContext, lang: str) -> None:
 async def my_cb(call: CallbackQuery, lang: str) -> None:
     text, markup = await my_screen(call.from_user.id, lang)
     await show(call, text, markup)
+
+
+@router.callback_query(F.data == "hist")
+async def history(call: CallbackQuery, lang: str) -> None:
+    rows = await db.fetchall(
+        "SELECT a.*, d.name AS doctor, s.name AS service, s.name_uz AS service_uz, r.rating FROM appointments a "
+        "LEFT JOIN doctors d ON d.id = a.doctor_id LEFT JOIN services s ON s.id = a.service_id "
+        "LEFT JOIN reviews r ON r.appointment_id = a.id WHERE a.user_id = ? "
+        "AND (a.date < ? OR a.status IN ('done', 'noshow', 'cancelled')) ORDER BY a.date DESC, a.time DESC LIMIT 15",
+        call.from_user.id, db.now().strftime("%Y-%m-%d"),
+    )
+    if not rows:
+        await show(call, t(lang, "history_empty"), kb([(t(lang, "back"), "my")]))
+        return
+    lines = [t(lang, "history_title")]
+    for r in rows:
+        line = (f"{human_date(r['date'], lang)}, {r['time']} · {status(lang, r['status'])}\n"
+                f"🩺 {h(loc(r, 'service', lang))} · 👨‍⚕️ {h(r['doctor'])}")
+        if r["rating"]:
+            line += f"\n{db.stars(r['rating'])}"
+        lines.append(line + "\n")
+    await show(call, "\n".join(lines)[:4000], kb([(t(lang, "btn_new_booking"), "book")], [(t(lang, "back"), "my")]))
+
+
+@router.callback_query(F.data.startswith("mv:"))
+async def move_start(call: CallbackQuery, state: FSMContext, lang: str) -> None:
+    aid = int(call.data.split(":")[1])
+    r = await db.fetchone("SELECT * FROM appointments WHERE id = ? AND user_id = ? AND status IN ('new','confirmed')",
+                          aid, call.from_user.id)
+    if not r:
+        await call.answer(t(lang, "not_found"), show_alert=True)
+        return
+    await state.clear()
+    await state.update_data(resched=aid)
+    await dates_screen(call, r["service_id"], r["doctor_id"], lang, t(lang, "resched_title", id=aid))
+
+
+async def reschedule(call: CallbackQuery, state: FSMContext, bot: Bot, lang: str, aid: int, date: str,
+                     time: str) -> None:
+    await state.clear()
+    r = await db.fetchone("SELECT * FROM appointments WHERE id = ? AND user_id = ? AND status IN ('new','confirmed')",
+                          aid, call.from_user.id)
+    doctor = await db.fetchone("SELECT * FROM doctors WHERE id = ?", r["doctor_id"]) if r else None
+    if not r or not doctor:
+        await call.answer(t(lang, "not_found"), show_alert=True)
+        return
+    if time not in await db.free_slots(doctor, date, r["duration"], SLOT_MINUTES):
+        await show(call, t(lang, "slot_taken"), kb([(t(lang, "btn_other_time"), f"mv:{aid}")]))
+        return
+    await db.execute("UPDATE appointments SET date = ?, time = ?, status = 'new', reminded = 0, created_at = ? "
+                     "WHERE id = ?", date, time, db.now().isoformat(timespec="seconds"), aid)
+    await show(call, t(lang, "rescheduled", id=aid, date=human_date(date, lang), time=time), kb([(t(lang, "b_my"), "my")]))
+    await notify_admins(bot, "adm_rescheduled", id=aid, old=f"{dm(r['date'])} {r['time']}", new=f"{dm(date)} {time}",
+                        name=h(r["patient_name"]))
 
 
 @router.callback_query(F.data.startswith("myc:"))
@@ -574,7 +778,7 @@ async def my_cancel(call: CallbackQuery, bot: Bot, lang: str) -> None:
     await call.answer(t(lang, "cancelled_ok"))
     text, markup = await my_screen(call.from_user.id, lang)
     await show(call, t(lang, "cancelled_prefix") + text, markup)
-    await notify_admins(bot, "adm_patient_cancelled", id=aid, date=r["date"], time=r["time"],
+    await notify_admins(bot, "adm_patient_cancelled", id=aid, date=dm(r["date"]), time=r["time"],
                         name=h(r["patient_name"]))
 
 
@@ -589,11 +793,11 @@ async def reminder_answer(call: CallbackQuery, bot: Bot, lang: str) -> None:
     if answer == "ok":
         await db.execute("UPDATE appointments SET status = 'confirmed' WHERE id = ?", r["id"])
         await show(call, t(lang, "rm_ok", date=human_date(r["date"], lang), time=r["time"]))
-        await notify_admins(bot, "adm_rm_ok", id=r["id"], date=r["date"], time=r["time"])
+        await notify_admins(bot, "adm_rm_ok", id=r["id"], date=dm(r["date"]), time=r["time"])
     else:
         await db.execute("UPDATE appointments SET status = 'cancelled' WHERE id = ?", r["id"])
         await show(call, t(lang, "rm_no"), kb([(t(lang, "btn_book_again"), "book")]))
-        await notify_admins(bot, "adm_rm_no", id=r["id"], date=r["date"], time=r["time"])
+        await notify_admins(bot, "adm_rm_no", id=r["id"], date=dm(r["date"]), time=r["time"])
 
 
 @router.message(StateFilter(None))

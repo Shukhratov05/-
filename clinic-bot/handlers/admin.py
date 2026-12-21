@@ -2,17 +2,19 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from aiogram import Bot, F, Router
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
-from config import ADMIN_IDS
+from config import ADMIN_IDS, SLOT_MINUTES
 from db import loc
 from i18n import t
 from utils import (
@@ -31,6 +33,8 @@ class AdminInput(StatesGroup):
     wizard = State()      # step-by-step creation of an entity
     broadcast = State()   # waiting for a message to broadcast
     add_admin = State()   # waiting for a Telegram ID
+    reply = State()       # answering a patient's question
+    days_off = State()    # adding days off for a doctor
 
 
 # --------------------------------------------------------------------------- field definitions
@@ -79,8 +83,10 @@ def field_def(entity: str, field: str, lang: str) -> tuple[str, str]:
     """(label, kind) for a field; clinic settings are described by their key."""
     if entity == "set":
         base = field.removesuffix("_uz")
-        label = t(lang, f"set_{base}") + (" 🇺🇿" if field.endswith("_uz") else "")
+        label = t(lang, f"f_location") if field == "location" else t(lang, f"set_{base}") + (" 🇺🇿" if field.endswith("_uz") else "")
         kind = "text_opt" if field.endswith("_uz") or field in ("website", "instagram") else "text"
+        if field == "location":
+            kind = "location"
         return label, kind
     key, kind = FIELDS[entity][field]
     return t(lang, key), kind
@@ -89,6 +95,13 @@ def field_def(entity: str, field: str, lang: str) -> tuple[str, str]:
 def parse_value(kind: str, message: Message, lang: str):
     """Validate admin input; raise ValueError with a hint for the admin."""
     text = (message.text or message.caption or "").strip()
+    if kind == "location":
+        if message.location:
+            return f"{message.location.latitude:.6f},{message.location.longitude:.6f}"
+        m = re.fullmatch(r"(-?\d{1,2}(?:\.\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:\.\d+)?)", text)
+        if not m:
+            raise ValueError(t(lang, "e_location"))
+        return f"{m[1]},{m[2]}"
     if kind == "photo_opt":
         if message.photo:
             return message.photo[-1].file_id
@@ -223,8 +236,83 @@ async def appointments_menu(call: CallbackQuery, lang: str) -> None:
         [(t(lang, "a_pending", n=n_new), "a:apl:new")],
         [(t(lang, "a_today", n=n_today), "a:apl:today"), (t(lang, "a_tomorrow", n=n_tom), "a:apl:tomorrow")],
         [(t(lang, "a_week", n=n_week), "a:apl:week")],
+        [(t(lang, "a_sched_btn"), f"a:sch:{now:%Y%m%d}")],
+        [(t(lang, "a_export"), "a:exp")],
         back_home(lang),
     ))
+
+
+def ymd_to_date(ymd: str) -> str:
+    return f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}"
+
+
+def shift_ymd(ymd: str, days: int) -> str:
+    return (datetime.strptime(ymd, "%Y%m%d") + timedelta(days=days)).strftime("%Y%m%d")
+
+
+@router.callback_query(F.data.startswith("a:sch:"))
+async def schedule_doctors(call: CallbackQuery, lang: str) -> None:
+    ymd = call.data.split(":")[2]
+    date = ymd_to_date(ymd)
+    docs = await db.fetchall(
+        "SELECT d.id, d.name, (SELECT COUNT(*) FROM appointments a WHERE a.doctor_id = d.id AND a.date = ? "
+        "AND a.status IN ('new','confirmed','done')) AS n FROM doctors d WHERE d.active = 1 ORDER BY d.name", date)
+    rows = [[(f"{d['name']} · {d['n']}", f"a:schd:{d['id']}:{ymd}")] for d in docs]
+    rows.append([("◀️", f"a:sch:{shift_ymd(ymd, -1)}"), ("▶️", f"a:sch:{shift_ymd(ymd, 1)}")])
+    rows.append([(t(lang, "back"), "a:ap")])
+    await show(call, t(lang, "a_sched_title", date=human_date(date, lang)), kb(*rows))
+
+
+@router.callback_query(F.data.startswith("a:schd:"))
+async def schedule_day(call: CallbackQuery, lang: str) -> None:
+    _, _, did, ymd = call.data.split(":")
+    date = ymd_to_date(ymd)
+    d = await db.fetchone("SELECT * FROM doctors WHERE id = ?", int(did))
+    if not d:
+        await call.answer(t(lang, "a_doc_deleted"), show_alert=True)
+        return
+    text = t(lang, "a_day_sched", doc=h(d["name"]), date=human_date(date, lang))
+    weekday = str(datetime.strptime(date, "%Y-%m-%d").isoweekday())
+    if await db.fetchone("SELECT 1 FROM doctor_days_off WHERE doctor_id = ? AND date = ?", d["id"], date):
+        text += "\n" + t(lang, "a_day_off")
+    elif weekday not in d["work_days"]:
+        text += "\n" + t(lang, "a_not_working")
+    else:
+        text += t(lang, "a_hours_line", start=d["work_start"], end=d["work_end"])
+    appts = await db.fetchall(
+        "SELECT a.id, a.time, a.duration, a.status, a.patient_name, s.name AS service, s.name_uz AS service_uz "
+        "FROM appointments a LEFT JOIN services s ON s.id = a.service_id WHERE a.doctor_id = ? AND a.date = ? "
+        "AND a.status IN ('new','confirmed','done','noshow') ORDER BY a.time", d["id"], date)
+    icon = {"new": "🕓", "confirmed": "✅", "done": "🏁", "noshow": "🚫"}
+    rows = [[(f"{icon[a['status']]} {a['time']} · {a['patient_name']} · {loc(a, 'service', lang)}"[:60],
+              f"a:apc:{a['id']}")] for a in appts]
+    if not appts:
+        text += "\n" + t(lang, "a_no_appts")
+    free = len(await db.free_slots(d, date, SLOT_MINUTES, SLOT_MINUTES))
+    if free:
+        text += t(lang, "a_free_slots", n=free)
+    rows.append([("◀️", f"a:schd:{did}:{shift_ymd(ymd, -1)}"), ("▶️", f"a:schd:{did}:{shift_ymd(ymd, 1)}")])
+    rows.append([(t(lang, "back"), f"a:sch:{ymd}")])
+    await show(call, text, kb(*rows))
+
+
+@router.callback_query(F.data == "a:exp")
+async def export_csv(call: CallbackQuery, lang: str) -> None:
+    since = (db.now() - timedelta(days=90)).strftime("%Y-%m-%d")
+    rows = await db.fetchall(
+        "SELECT a.*, d.name AS doctor, s.name AS service, s.name_uz AS service_uz, r.rating FROM appointments a "
+        "LEFT JOIN doctors d ON d.id = a.doctor_id LEFT JOIN services s ON s.id = a.service_id "
+        "LEFT JOIN reviews r ON r.appointment_id = a.id WHERE a.date >= ? ORDER BY a.date, a.time", since)
+    buf = io.StringIO()
+    writer = csv.writer(buf, delimiter=";")
+    writer.writerow(t(lang, "csv_header").split(";"))
+    for r in rows:
+        writer.writerow([r["id"], r["date"], r["time"], status(lang, r["status"])[2:], r["patient_name"], r["phone"],
+                         loc(r, "service", lang), r["doctor"], r["price"], r["comment"], r["rating"] or ""])
+    data = ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM so Excel detects UTF-8
+    await call.answer()
+    await call.message.answer_document(BufferedInputFile(data, filename=f"appointments_{db.now():%Y-%m-%d}.csv"),
+                                       caption=t(lang, "a_export_caption", n=len(rows)))
 
 
 @router.callback_query(F.data.startswith("a:apl:"))
@@ -281,6 +369,16 @@ async def appointment_status(call: CallbackQuery, bot: Bot, lang: str) -> None:
             notified = True
         except Exception:
             pass
+    if new_status == "done" and r and r["user_id"] and not await db.fetchone(
+            "SELECT 1 FROM reviews WHERE appointment_id = ?", aid):
+        p_lang = await db.user_lang(r["user_id"]) or "ru"
+        try:
+            await bot.send_message(
+                r["user_id"], t(p_lang, "rv_ask", doc=h(r["doctor"]), svc=h(loc(r, "service", p_lang))),
+                reply_markup=kb([(f"{n}⭐", f"rv:{aid}:{n}") for n in range(1, 6)]))
+            notified = True
+        except Exception:
+            pass
     await call.answer(t(lang, "a_status_updated") + (t(lang, "a_patient_notified") if notified else ""))
     text, markup = await appointment_card(aid, lang)
     await show(call, text, markup)
@@ -305,19 +403,25 @@ async def statistics(call: CallbackQuery, lang: str) -> None:
     top_s = await db.fetchall("SELECT s.name, s.name_uz, COUNT(*) AS n FROM appointments a "
                               "JOIN services s ON s.id = a.service_id WHERE a.status != 'cancelled' "
                               "GROUP BY s.id ORDER BY n DESC LIMIT 5")
-    top_d = await db.fetchall("SELECT d.name, COUNT(*) AS n FROM appointments a JOIN doctors d ON d.id = a.doctor_id "
-                              "WHERE a.status != 'cancelled' GROUP BY d.id ORDER BY n DESC LIMIT 5")
+    top_d = await db.fetchall("SELECT d.id, d.name, COUNT(*) AS n FROM appointments a "
+                              "JOIN doctors d ON d.id = a.doctor_id WHERE a.status != 'cancelled' "
+                              "GROUP BY d.id ORDER BY n DESC LIMIT 5")
     lines = [t(lang, "a_stats_title"),
              t(lang, "a_users", n=users, new=new_users, ru=users - uz_users, uz=uz_users),
              t(lang, "a_month", n=sum(by_status.values()))]
     lines += [f"{status(lang, k)}: {by_status.get(k, 0)}" for k in STATUSES]
     lines += [t(lang, "a_expected", v=money(expected, cur)), t(lang, "a_earned", v=money(earned, cur))]
+    avg, n_reviews = await db.doctor_rating()
+    if n_reviews:
+        lines.append(t(lang, "a_rating", avg=avg, n=n_reviews))
     if top_s:
         lines.append(t(lang, "a_top_s"))
         lines += [f"{i}. {h(loc(r, 'name', lang))} — {r['n']}" for i, r in enumerate(top_s, 1)]
     if top_d:
         lines.append(t(lang, "a_top_d"))
-        lines += [f"{i}. {h(r['name'])} — {r['n']}" for i, r in enumerate(top_d, 1)]
+        for i, r in enumerate(top_d, 1):
+            avg_d, n_d = await db.doctor_rating(r["id"])
+            lines.append(f"{i}. {h(r['name'])} — {r['n']}" + (f" · ⭐ {avg_d}" if n_d else ""))
     await show(call, "\n".join(lines), kb([(t(lang, "a_refresh"), "a:st")], back_home(lang)))
 
 
@@ -476,6 +580,7 @@ async def doctor_card(did: int, lang: str) -> tuple[str, object, str | None]:
          (t(lang, "a_b_desc_uz"), f"a:e:doc:{did}:description_uz")],
         [(t(lang, "a_b_days"), f"a:e:doc:{did}:work_days"), (t(lang, "a_b_hours"), f"a:e:doc:{did}:hours")],
         [(t(lang, "a_b_photo"), f"a:e:doc:{did}:photo_id"), (t(lang, "a_b_doc_svcs"), f"a:ds:{did}")],
+        [(t(lang, "a_b_off"), f"a:off:{did}")],
         [(t(lang, "a_b_hide" if d["active"] else "a_b_show"), f"a:dtg:{did}"), (t(lang, "a_delete"), f"a:ddel:{did}")],
         [(t(lang, "all_docs"), "a:dl")],
     )
@@ -519,6 +624,87 @@ async def doctor_service_toggle(call: CallbackQuery, lang: str) -> None:
     else:
         await db.execute("INSERT INTO doctor_services VALUES (?, ?)", int(did), int(sid))
     await doctor_services_screen(call, int(did), lang)
+
+
+async def days_off_screen(call_or_msg, did: int, lang: str) -> None:
+    d = await db.fetchone("SELECT name FROM doctors WHERE id = ?", did)
+    days = await db.fetchall("SELECT date FROM doctor_days_off WHERE doctor_id = ? AND date >= ? ORDER BY date",
+                             did, db.now().strftime("%Y-%m-%d"))
+    listing = ", ".join(human_date(r["date"], lang) for r in days) or t(lang, "a_off_none")
+    rows = grid([(f"🗑 {r['date'][8:]}.{r['date'][5:7]}", f"a:offd:{did}:{r['date'].replace('-', '')}")
+                 for r in days[:30]], 4)
+    rows.append([(t(lang, "a_off_add"), f"a:offa:{did}")])
+    rows.append([(t(lang, "back"), f"a:d:{did}")])
+    await show(call_or_msg, t(lang, "a_off_title", name=h(d["name"] if d else ""), list=listing)[:4000], kb(*rows))
+
+
+@router.callback_query(F.data.startswith("a:off:"))
+async def days_off(call: CallbackQuery, state: FSMContext, lang: str) -> None:
+    await state.clear()
+    await days_off_screen(call, int(call.data.split(":")[2]), lang)
+
+
+@router.callback_query(F.data.startswith("a:offd:"))
+async def days_off_delete(call: CallbackQuery, lang: str) -> None:
+    _, _, did, ymd = call.data.split(":")
+    await db.execute("DELETE FROM doctor_days_off WHERE doctor_id = ? AND date = ?", int(did), ymd_to_date(ymd))
+    await days_off_screen(call, int(did), lang)
+
+
+@router.callback_query(F.data.startswith("a:offa:"))
+async def days_off_add_start(call: CallbackQuery, state: FSMContext, lang: str) -> None:
+    did = int(call.data.split(":")[2])
+    await state.set_state(AdminInput.days_off)
+    await state.update_data(did=did)
+    await show(call, t(lang, "a_off_prompt"), kb([(t(lang, "a_cancel_x"), f"a:off:{did}")]))
+
+
+def parse_dates(text: str) -> list[str]:
+    """'25.12' or '25.12-05.01' (optionally with year) -> list of YYYY-MM-DD; year is the nearest future one."""
+    today = db.now().date()
+
+    def one(part: str):
+        m = re.fullmatch(r"(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?", part.strip())
+        if not m:
+            raise ValueError
+        day, month = int(m[1]), int(m[2])
+        year = int(m[3]) if m[3] else today.year
+        if year < 100:
+            year += 2000
+        d = datetime(year, month, day).date()
+        if not m[3] and d < today:
+            d = d.replace(year=year + 1)
+        return d
+
+    parts = re.split(r"\s*[-–—]\s*", text.strip())
+    if len(parts) > 2:
+        raise ValueError
+    start = one(parts[0])
+    end = one(parts[1]) if len(parts) == 2 else start
+    if end < start:
+        end = end.replace(year=end.year + 1)
+    n = (end - start).days + 1
+    if n > 60:
+        raise ValueError
+    return [(start + timedelta(days=i)).isoformat() for i in range(n)]
+
+
+@router.message(AdminInput.days_off, NOT_MENU)
+async def days_off_add(message: Message, state: FSMContext, lang: str) -> None:
+    did = (await state.get_data())["did"]
+    try:
+        dates = parse_dates(message.text or "")
+    except ValueError:
+        await message.answer("⚠️ " + t(lang, "e_date"))
+        return
+    await state.clear()
+    for date in dates:
+        await db.execute("INSERT OR IGNORE INTO doctor_days_off(doctor_id, date) VALUES (?, ?)", did, date)
+    marks = ",".join("?" * len(dates))
+    busy = await db.scalar(f"SELECT COUNT(*) FROM appointments WHERE doctor_id = ? AND date IN ({marks}) "
+                           "AND status IN ('new','confirmed')", did, *dates)
+    await message.answer(t(lang, "a_off_added", n=len(dates)) + (t(lang, "a_off_warn", n=busy) if busy else ""))
+    await days_off_screen(message, did, lang)
 
 
 @router.callback_query(F.data.startswith("a:ddel:"))
@@ -795,6 +981,35 @@ async def broadcast_send(call: CallbackQuery, state: FSMContext, bot: Bot, lang:
             fail += 1
         await asyncio.sleep(0.05)  # stay within Telegram limits
     await call.message.answer(t(lang, "a_bc_done", ok=ok, fail=fail), reply_markup=kb(back_home(lang)))
+
+
+# --------------------------------------------------------------------------- answering questions
+@router.callback_query(F.data.startswith("a:qa:"))
+async def reply_start(call: CallbackQuery, state: FSMContext, lang: str) -> None:
+    uid = int(call.data.split(":")[2])
+    u = await db.fetchone("SELECT full_name FROM users WHERE user_id = ?", uid)
+    await state.set_state(AdminInput.reply)
+    await state.update_data(reply_to=uid)
+    await call.answer()
+    await call.message.answer(t(lang, "a_reply_prompt", name=h(u["full_name"] if u else uid)),
+                              reply_markup=kb([(t(lang, "a_cancel_x"), "a:home")]))
+
+
+@router.message(AdminInput.reply, NOT_MENU)
+async def reply_send(message: Message, state: FSMContext, bot: Bot, lang: str) -> None:
+    uid = (await state.get_data())["reply_to"]
+    text = message.html_text if message.text else ""
+    if not text:
+        await message.answer(t(lang, "e_text"))
+        return
+    await state.clear()
+    p_lang = await db.user_lang(uid) or "ru"
+    try:
+        await bot.send_message(uid, t(p_lang, "answer_from_clinic", text=text),
+                               reply_markup=kb([(t(p_lang, "btn_ask_more"), "ask")], [(t(p_lang, "b_book"), "book")]))
+        await message.answer(t(lang, "a_reply_sent"))
+    except Exception:
+        await message.answer(t(lang, "a_reply_failed"))
 
 
 # --------------------------------------------------------------------------- admins

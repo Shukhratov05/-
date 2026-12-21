@@ -435,3 +435,105 @@ def t(lang: str | None, key: str, **params: object) -> str:
 def both(key: str) -> set[str]:
     """Both language variants of a text (used to match reply-keyboard buttons)."""
     return set(T[key])
+
+
+# ====================================================================== v3 features
+T.update({
+    # ask the clinic
+    "b_ask": ("💬 Задать вопрос", "💬 Savol berish"),
+    "ask_prompt": ("💬 Напишите ваш вопрос — администратор клиники ответит прямо здесь, в чате.",
+                   "💬 Savolingizni yozing — klinika administratori shu yerning o'zida javob beradi."),
+    "ask_sent": ("✅ Вопрос отправлен! Ответ придёт в этот чат.", "✅ Savol yuborildi! Javob shu chatga keladi."),
+    "answer_from_clinic": ("💬 <b>Ответ клиники:</b>\n\n{text}", "💬 <b>Klinika javobi:</b>\n\n{text}"),
+    "btn_ask_more": ("💬 Задать ещё вопрос", "💬 Yana savol berish"),
+    "adm_question": ("❓ <b>Вопрос от пациента</b>\n👤 {name}{username}\n🌐 {lang}\n\n{text}",
+                     "❓ <b>Bemordan savol</b>\n👤 {name}{username}\n🌐 {lang}\n\n{text}"),
+    "a_reply": ("✍️ Ответить", "✍️ Javob berish"),
+    "a_reply_prompt": ("✍️ Напишите ответ для {name}:", "✍️ {name} uchun javob yozing:"),
+    "a_reply_sent": ("✅ Ответ отправлен пациенту.", "✅ Javob bemorga yuborildi."),
+    "a_reply_failed": ("⚠️ Не удалось отправить: пациент заблокировал бота.",
+                       "⚠️ Yuborib bo'lmadi: bemor botni bloklagan."),
+
+    # map
+    "btn_map": ("🗺 Показать на карте", "🗺 Xaritada ko'rsatish"),
+    "set_location": ("Геолокация", "Geolokatsiya"),
+    "f_location": ("Отправьте геолокацию клиники (📎 → Геопозиция) или координаты: <code>41.311, 69.240</code>",
+                   "Klinika joylashuvini yuboring (📎 → Joylashuv) yoki koordinatalarni: <code>41.311, 69.240</code>"),
+    "e_location": ("Отправьте геолокацию или координаты через запятую.",
+                   "Joylashuv yoki vergul bilan ajratilgan koordinatalarni yuboring."),
+    "no_location": ("Адрес на карте пока не указан", "Xaritadagi manzil hali ko'rsatilmagan"),
+
+    # reschedule & history
+    "btn_move_n": ("🔁 Перенести #{id}", "🔁 #{id} ni ko'chirish"),
+    "resched_title": ("🔁 <b>Перенос записи #{id}</b>\nВыберите новую дату и время.\n\n",
+                      "🔁 <b>#{id} yozuvni ko'chirish</b>\nYangi sana va vaqtni tanlang.\n\n"),
+    "rescheduled": ("✅ Запись #{id} перенесена на {date}, <b>{time}</b>.\nАдминистратор подтвердит новое время.",
+                    "✅ #{id} yozuv {date}, <b>{time}</b> ga ko'chirildi.\nAdministrator yangi vaqtni tasdiqlaydi."),
+    "adm_rescheduled": ("🔁 Пациент перенёс запись #{id}: {old} → <b>{new}</b>, {name}",
+                        "🔁 Bemor #{id} yozuvni ko'chirdi: {old} → <b>{new}</b>, {name}"),
+    "btn_history": ("📜 История визитов", "📜 Tashriflar tarixi"),
+    "history_title": ("📜 <b>История визитов</b>\n", "📜 <b>Tashriflar tarixi</b>\n"),
+    "history_empty": ("📜 Истории визитов пока нет.", "📜 Tashriflar tarixi hozircha yo'q."),
+
+    # reviews
+    "rv_ask": ("🙏 Спасибо, что выбрали нас!\n\nОцените, пожалуйста, приём: <b>{doc}</b>, {svc}",
+               "🙏 Bizni tanlaganingiz uchun rahmat!\n\nIltimos, qabulni baholang: <b>{doc}</b>, {svc}"),
+    "rv_text_ask": ("Спасибо за оценку {stars}!\n\nХотите добавить пару слов? Напишите отзыв или нажмите «Пропустить».",
+                    "Baho uchun rahmat {stars}!\n\nBir necha so'z qo'shasizmi? Fikringizni yozing yoki "
+                    "«O'tkazib yuborish» tugmasini bosing."),
+    "rv_thanks": ("💚 Спасибо за отзыв! Это помогает нам становиться лучше.",
+                  "💚 Fikringiz uchun rahmat! Bu bizga yanada yaxshi bo'lishga yordam beradi."),
+    "rv_already": ("Вы уже оценили этот визит", "Siz bu tashrifni allaqachon baholagansiz"),
+    "rating_line": ("\n⭐ <b>{avg}</b> из 5 · отзывов: {n}", "\n⭐ <b>{avg}</b> / 5 · sharhlar: {n}"),
+    "btn_reviews": ("💬 Отзывы ({n})", "💬 Sharhlar ({n})"),
+    "reviews_title": ("💬 <b>Отзывы: {doc}</b>\n⭐ {avg} из 5 · отзывов: {n}\n",
+                      "💬 <b>Sharhlar: {doc}</b>\n⭐ {avg} / 5 · sharhlar: {n}\n"),
+    "no_text": ("<i>без текста</i>", "<i>matnsiz</i>"),
+    "adm_review": ("⭐ <b>Новый отзыв</b> {stars}\nЗапись #{id} · {doc}\n👤 {name}\n\n{text}",
+                   "⭐ <b>Yangi sharh</b> {stars}\n#{id} yozuv · {doc}\n👤 {name}\n\n{text}"),
+    "adm_low_rating": ("⚠️ <b>Низкая оценка — свяжитесь с пациентом!</b>\n📞 {phone}\n\n",
+                       "⚠️ <b>Past baho — bemor bilan bog'laning!</b>\n📞 {phone}\n\n"),
+    "a_rating": ("\n⭐ Средняя оценка клиники: <b>{avg}</b> (отзывов: {n})",
+                 "\n⭐ Klinikaning o'rtacha bahosi: <b>{avg}</b> (sharhlar: {n})"),
+
+    # doctor days off
+    "a_b_off": ("🏖 Выходные / отпуск", "🏖 Dam olish / ta'til"),
+    "a_off_title": ("🏖 <b>Выходные и отпуск: {name}</b>\n\nВ эти дни запись к врачу закрыта.\n\n{list}",
+                    "🏖 <b>Dam olish va ta'til: {name}</b>\n\nBu kunlarda shifokorga yozilish yopiq.\n\n{list}"),
+    "a_off_none": ("<i>не назначены</i>", "<i>belgilanmagan</i>"),
+    "a_off_add": ("➕ Добавить даты", "➕ Sana qo'shish"),
+    "a_off_prompt": ("Отправьте дату или период: <code>25.12</code> или <code>25.12-05.01</code>",
+                     "Sana yoki davrni yuboring: <code>25.12</code> yoki <code>25.12-05.01</code>"),
+    "e_date": ("Формат: 25.12 или 25.12-05.01 (не больше 60 дней)", "Format: 25.12 yoki 25.12-05.01 (60 kundan oshmasin)"),
+    "a_off_added": ("✅ Добавлено дней: {n}.", "✅ Qo'shilgan kunlar: {n}."),
+    "a_off_warn": ("\n⚠️ На эти даты уже есть записи: {n}. Свяжитесь с пациентами или перенесите их.",
+                   "\n⚠️ Bu sanalarga allaqachon {n} ta yozuv bor. Bemorlar bilan bog'laning yoki ko'chiring."),
+
+    # schedule by doctor
+    "a_sched_btn": ("👨‍⚕️ Расписание врачей", "👨‍⚕️ Shifokorlar jadvali"),
+    "a_sched_title": ("👨‍⚕️ <b>Расписание: {date}</b>\n\nВыберите врача (число — записей):",
+                      "👨‍⚕️ <b>Jadval: {date}</b>\n\nShifokorni tanlang (raqam — yozuvlar):"),
+    "a_day_sched": ("🗓 <b>{doc}</b>\n{date}\n", "🗓 <b>{doc}</b>\n{date}\n"),
+    "a_day_off": ("🏖 Выходной / отпуск", "🏖 Dam olish / ta'til"),
+    "a_not_working": ("Не рабочий день", "Ish kuni emas"),
+    "a_hours_line": ("🕘 Приём {start}–{end}\n", "🕘 Qabul {start}–{end}\n"),
+    "a_free_slots": ("\n🟢 Свободных окон: {n}", "\n🟢 Bo'sh vaqtlar: {n}"),
+
+    # export
+    "a_export": ("📥 Выгрузить в Excel", "📥 Excelga yuklab olish"),
+    "a_export_caption": ("📥 Записи за 90 дней и предстоящие: {n} шт. Файл открывается в Excel.",
+                         "📥 Oxirgi 90 kun va kelgusi yozuvlar: {n} ta. Fayl Excelda ochiladi."),
+    "csv_header": ("№;Дата;Время;Статус;Пациент;Телефон;Услуга;Врач;Цена;Комментарий;Оценка",
+                   "№;Sana;Vaqt;Holat;Bemor;Telefon;Xizmat;Shifokor;Narx;Izoh;Baho"),
+
+    # morning summary
+    "a_morning": ("☀️ <b>Доброе утро!</b> Сегодня {date}\n\n📅 Записей: <b>{n}</b>\n🕓 Ждут подтверждения: <b>{new}</b>\n{lines}",
+                  "☀️ <b>Xayrli tong!</b> Bugun {date}\n\n📅 Yozuvlar: <b>{n}</b>\n🕓 Tasdiqlash kutmoqda: <b>{new}</b>\n{lines}"),
+})
+
+T["help"] = (T["help"][0].replace("• <b>Мои записи</b> — просмотр и отмена записей",
+                                  "• <b>Мои записи</b> — просмотр, перенос и отмена записей\n"
+                                  "• <b>Задать вопрос</b> — администратор ответит прямо в чате"),
+             T["help"][1].replace("• <b>Mening yozuvlarim</b> — yozuvlarni ko'rish va bekor qilish",
+                                  "• <b>Mening yozuvlarim</b> — yozuvlarni ko'rish, ko'chirish va bekor qilish\n"
+                                  "• <b>Savol berish</b> — administrator shu chatda javob beradi"))
