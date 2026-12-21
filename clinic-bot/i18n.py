@@ -537,3 +537,26 @@ T["help"] = (T["help"][0].replace("• <b>Мои записи</b> — просм
              T["help"][1].replace("• <b>Mening yozuvlarim</b> — yozuvlarni ko'rish va bekor qilish",
                                   "• <b>Mening yozuvlarim</b> — yozuvlarni ko'rish, ko'chirish va bekor qilish\n"
                                   "• <b>Savol berish</b> — administrator shu chatda javob beradi"))
+
+
+# ====================================================================== AI doctor navigator
+T.update({
+    "b_ai": ("🤖 Подобрать врача (ИИ)", "🤖 Shifokor tanlash (AI)"),
+    "by_ai": ("🤖 Не знаю, к кому — подскажите", "🤖 Kimga borishni bilmayman — maslahat bering"),
+    "ai_prompt": ("🤖 <b>Подберу врача за несколько секунд</b>\n\nОпишите своими словами, что вас беспокоит. Например:\n"
+                  "• «болит сердце и скачет давление»\n• «на коже появилась сыпь»\n• «у ребёнка температура и кашель»",
+                  "🤖 <b>Bir necha soniyada shifokor tanlab beraman</b>\n\nSizni nima bezovta qilayotganini o'z so'zlaringiz "
+                  "bilan yozing. Masalan:\n• «yuragim og'riyapti, bosimim oshadi»\n• «terimda toshma paydo bo'ldi»\n"
+                  "• «bolamning isitmasi va yo'tali bor»"),
+    "ai_thinking": ("🔎 Подбираю врача…", "🔎 Shifokor tanlanmoqda…"),
+    "ai_doctors": ("\n\n👨‍⚕️ <b>Рекомендуем:</b>\n", "\n\n👨‍⚕️ <b>Tavsiya qilamiz:</b>\n"),
+    "ai_disclaimer": ("\n\n<i>ℹ️ Это подсказка, а не диагноз. Окончательно скажет врач на приёме. "
+                      "Можно написать подробнее — подберу точнее.</i>",
+                      "\n\n<i>ℹ️ Bu maslahat, tashxis emas. Yakuniy xulosani shifokor qabulda beradi. "
+                      "Batafsilroq yozsangiz, aniqroq tanlayman.</i>"),
+    "ai_emergency": ("🚑 <b>Похоже на неотложное состояние. Немедленно звоните 103!</b>\n\n",
+                     "🚑 <b>Bu shoshilinch holatga o'xshaydi. Darhol 103 ga qo'ng'iroq qiling!</b>\n\n"),
+    "ai_again": ("🔄 Описать по-другому", "🔄 Boshqacha yozish"),
+    "ai_limit": ("На сегодня лимит подсказок исчерпан. Выберите врача в разделе «👨‍⚕️ Врачи» или задайте вопрос администратору.",
+                 "Bugungi maslahatlar limiti tugadi. «👨‍⚕️ Shifokorlar» bo'limidan tanlang yoki administratorga savol bering."),
+})

@@ -10,6 +10,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, KeyboardButton, Message, ReplyKeyboardMarkup
 
+import ai
 import db
 from config import BOOKING_DAYS, DEMO_MODE, SLOT_MINUTES
 from db import loc
@@ -24,6 +25,10 @@ NOT_MENU = ~F.text.in_(MENU_BUTTONS)
 
 
 class Ask(StatesGroup):
+    text = State()
+
+
+class AiPick(StatesGroup):
     text = State()
 
 
@@ -428,7 +433,59 @@ async def page(call: CallbackQuery, lang: str) -> None:
 
 # ================================================================ BOOKING
 def book_start_kb(lang: str):
-    return kb([(t(lang, "by_service"), "cats")], [(t(lang, "by_doctor"), "docs")])
+    return kb([(t(lang, "by_service"), "cats")], [(t(lang, "by_doctor"), "docs")], [(t(lang, "by_ai"), "ai")])
+
+
+# ---------------------------------------------------------------- AI doctor navigator
+@router.message(menu("b_ai"), StateFilter("*"))
+async def ai_msg(message: Message, state: FSMContext, lang: str) -> None:
+    await state.set_state(AiPick.text)
+    await message.answer(t(lang, "ai_prompt"))
+
+
+@router.callback_query(F.data == "ai")
+async def ai_cb(call: CallbackQuery, state: FSMContext, lang: str) -> None:
+    await state.set_state(AiPick.text)
+    await show(call, t(lang, "ai_prompt"))
+
+
+def short_name(full: str) -> str:
+    """Каримов Азиз Рустамович -> Каримов А.Р."""
+    parts = full.split()
+    return parts[0] + (" " + "".join(p[0] + "." for p in parts[1:3]) if len(parts) > 1 else "")
+
+
+@router.message(AiPick.text, F.text, NOT_MENU)
+async def ai_text(message: Message, bot: Bot, lang: str) -> None:
+    if not ai.allow(message.from_user.id, db.now().date()):
+        await message.answer(t(lang, "ai_limit"), reply_markup=kb([(t(lang, "b_doctors"), "docs")], [(t(lang, "b_ask"), "ask")]))
+        return
+    rows = await db.fetchall("SELECT * FROM doctors WHERE active = 1 ORDER BY id")
+    doctors = []
+    for d in rows:
+        svcs = await db.fetchall("SELECT s.name FROM services s JOIN doctor_services ds ON ds.service_id = s.id "
+                                 "WHERE ds.doctor_id = ? AND s.active = 1", d["id"])
+        doctors.append({"id": d["id"], "name": d["name"], "specialty": d["specialty"],
+                        "specialty_uz": d["specialty_uz"], "services": [x["name"] for x in svcs]})
+    await bot.send_chat_action(message.chat.id, "typing")
+    wait = await message.answer(t(lang, "ai_thinking"))
+    sug = await ai.suggest(message.text.strip(), lang, doctors)
+    text = (t(lang, "ai_emergency") if sug.emergency else "") + h(sug.reply)
+    buttons = []
+    if sug.doctor_ids:
+        by_id = {d["id"]: d for d in rows}
+        lines = []
+        for did in sug.doctor_ids:
+            d = by_id[did]
+            avg, n = await db.doctor_rating(did)
+            lines.append(f"• <b>{h(loc(d, 'specialty', lang))}</b> — {h(d['name'])}" + (f" · ⭐ {avg}" if n else ""))
+            buttons.append([(f"📅 {loc(d, 'specialty', lang)} · {short_name(d['name'])}", f"bd:{did}")])
+        text += t(lang, "ai_doctors") + "\n".join(lines) + t(lang, "ai_disclaimer")
+    buttons.append([(t(lang, "ai_again"), "ai"), (t(lang, "b_doctors"), "docs")])
+    try:
+        await wait.edit_text(text, reply_markup=kb(*buttons))
+    except Exception:
+        await message.answer(text, reply_markup=kb(*buttons))
 
 
 @router.message(menu("b_book"), StateFilter("*"))

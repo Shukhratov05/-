@@ -121,6 +121,12 @@ DEMO = {
         ("Консультация невролога", "Nevrolog qabuli", 180000, 30,
          "Головные боли, боли в спине, нарушения сна, головокружения.",
          "Bosh og'rig'i, bel og'rig'i, uyqu buzilishi, bosh aylanishi."),
+        ("Консультация дерматолога", "Dermatolog qabuli", 180000, 30,
+         "Осмотр кожи и родинок (дерматоскопия), лечение акне и аллергических высыпаний.",
+         "Teri va xollarni ko'rikdan o'tkazish (dermatoskopiya), husnbuzar va allergik toshmalarni davolash."),
+        ("Консультация уролога", "Urolog qabuli", 180000, 30,
+         "Почки и мочевыводящие пути, мужское здоровье. Направление на УЗИ и анализы.",
+         "Buyraklar va siydik yo'llari, erkaklar salomatligi. UZI va tahlillarga yo'llanma."),
     ],
     ("Диагностика", "Diagnostika"): [
         ("ЭКГ с расшифровкой", "EKG (xulosa bilan)", 80000, 15,
@@ -177,6 +183,14 @@ DEMO_DOCTORS = [
      "Лечение головных болей и болей в спине без лишних назначений.",
      "Bosh va bel og'riqlarini ortiqcha dori-darmonlarsiz davolash.",
      "1245", "09:00", "16:00", ["Консультация невролога"]),
+    ("Рахимова Дилноза Шавкатовна", "Дерматолог", "Dermatolog", 10,
+     "Лечение акне, экземы и псориаза, проверка родинок дерматоскопом.",
+     "Husnbuzar, ekzema va psoriazni davolash, xollarni dermatoskop bilan tekshirish.",
+     "1246", "09:00", "17:00", ["Консультация дерматолога"]),
+    ("Орлов Сергей Павлович", "Уролог", "Urolog", 16,
+     "Заболевания почек и мочевыводящих путей, мужское здоровье.",
+     "Buyrak va siydik yo'llari kasalliklari, erkaklar salomatligi.",
+     "2345", "10:00", "18:00", ["Консультация уролога", "УЗИ брюшной полости"]),
 ]
 
 DEMO_PAGES = [

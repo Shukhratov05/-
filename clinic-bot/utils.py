@@ -20,7 +20,7 @@ import db
 from i18n import MONTHS, WEEKDAYS, both, t
 
 MENU_KEYS = ("b_services", "b_doctors", "b_book", "b_my", "b_about", "b_contacts", "b_info", "b_lang", "b_admin",
-             "b_ask")
+             "b_ask", "b_ai")
 MENU_BUTTONS = set().union(*(both(k) for k in MENU_KEYS))
 STATUSES = ("new", "confirmed", "cancelled", "done", "noshow")
 
@@ -95,6 +95,7 @@ def main_menu(lang: str, admin: bool = False) -> ReplyKeyboardMarkup:
     b = lambda key: KeyboardButton(text=t(lang, key))  # noqa: E731
     rows = [
         [b("b_book")],
+        [b("b_ai")],
         [b("b_services"), b("b_doctors")],
         [b("b_my"), b("b_ask")],
         [b("b_info"), b("b_contacts")],
