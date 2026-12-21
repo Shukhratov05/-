@@ -15,7 +15,7 @@ from datetime import date
 
 import anthropic
 
-AI_MODEL = os.getenv("AI_MODEL", "claude-opus-5-5")
+AI_MODEL = os.getenv("AI_MODEL", "claude-haiku-5-5")  # fast and cheap; claude-opus-5-5 for harder cases
 # Models that accept server-side refusal fallbacks ("fallbacks": "default").
 _FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-fable-5-2"}
 
