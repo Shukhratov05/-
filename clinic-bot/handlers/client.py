@@ -181,7 +181,7 @@ async def ask_text(message: Message, state: FSMContext, bot: Bot, lang: str) -> 
         try:
             await bot.send_message(admin_id, t(
                 a_lang, "adm_question", name=h(u.full_name), username=f" (@{h(u.username)})" if u.username else "",
-                lang="🇺🇿 O'zbekcha" if lang == "uz" else "🇷🇺 Русский", text=h(text[:3000])),
+                plang="🇺🇿 O'zbekcha" if lang == "uz" else "🇷🇺 Русский", text=h(text[:3000])),
                 reply_markup=kb([(t(a_lang, "a_reply"), f"a:qa:{u.id}")]))
         except Exception:
             pass
