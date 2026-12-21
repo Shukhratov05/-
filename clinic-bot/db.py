@@ -1,4 +1,4 @@
-"""SQLite storage: clinic info, services, doctors, appointments, users."""
+"""SQLite storage: clinic info, services, doctors, appointments, users (RU + UZ content)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -9,26 +9,28 @@ import aiosqlite
 from config import DB_PATH, TZ
 
 _db: aiosqlite.Connection | None = None
+_lang_cache: dict[int, str] = {}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS users (
     user_id INTEGER PRIMARY KEY, full_name TEXT, username TEXT,
-    patient_name TEXT, phone TEXT, created_at TEXT
+    patient_name TEXT, phone TEXT, created_at TEXT, lang TEXT
 );
 CREATE TABLE IF NOT EXISTS categories (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, sort INTEGER DEFAULT 0
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_uz TEXT DEFAULT '', sort INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS services (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
-    name TEXT NOT NULL, description TEXT DEFAULT '', price INTEGER DEFAULT 0,
-    duration INTEGER DEFAULT 30, active INTEGER DEFAULT 1
+    name TEXT NOT NULL, name_uz TEXT DEFAULT '', description TEXT DEFAULT '', description_uz TEXT DEFAULT '',
+    price INTEGER DEFAULT 0, duration INTEGER DEFAULT 30, active INTEGER DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS doctors (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, specialty TEXT DEFAULT '',
-    experience INTEGER DEFAULT 0, description TEXT DEFAULT '', photo_id TEXT,
+    specialty_uz TEXT DEFAULT '', experience INTEGER DEFAULT 0, description TEXT DEFAULT '',
+    description_uz TEXT DEFAULT '', photo_id TEXT,
     work_days TEXT DEFAULT '12345', work_start TEXT DEFAULT '09:00',
     work_end TEXT DEFAULT '18:00', active INTEGER DEFAULT 1
 );
@@ -38,7 +40,8 @@ CREATE TABLE IF NOT EXISTS doctor_services (
     PRIMARY KEY (doctor_id, service_id)
 );
 CREATE TABLE IF NOT EXISTS info_pages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL
+    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL,
+    title_uz TEXT DEFAULT '', text_uz TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS appointments (
     id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, doctor_id INTEGER,
@@ -48,8 +51,21 @@ CREATE TABLE IF NOT EXISTS appointments (
 );
 """
 
+# columns added in the bilingual version (for databases created by the first version)
+MIGRATIONS = {
+    "users": ["lang TEXT"],
+    "categories": ["name_uz TEXT DEFAULT ''"],
+    "services": ["name_uz TEXT DEFAULT ''", "description_uz TEXT DEFAULT ''"],
+    "doctors": ["specialty_uz TEXT DEFAULT ''", "description_uz TEXT DEFAULT ''"],
+    "info_pages": ["title_uz TEXT DEFAULT ''", "text_uz TEXT DEFAULT ''"],
+}
+
+# settings that have a separate Uzbek version stored under "<key>_uz"
+TRANSLATABLE_SETTINGS = ("name", "about", "address", "work_hours", "currency", "welcome")
+
 DEFAULT_SETTINGS = {
     "name": "Демо-клиника «Здоровье»",
+    "name_uz": "«Salomatlik» demo-klinikasi",
     "about": (
         "Многопрофильная клиника для взрослых и детей.\n\n"
         "✅ Опытные врачи высшей категории\n"
@@ -57,84 +73,126 @@ DEFAULT_SETTINGS = {
         "✅ Анализы без очередей, результаты онлайн\n"
         "✅ Удобная запись через Telegram 24/7"
     ),
+    "about_uz": (
+        "Kattalar va bolalar uchun ko'p tarmoqli klinika.\n\n"
+        "✅ Oliy toifali tajribali shifokorlar\n"
+        "✅ Zamonaviy diagnostika uskunalari\n"
+        "✅ Navbatsiz tahlillar, natijalar onlayn\n"
+        "✅ Telegram orqali 24/7 qulay yozilish"
+    ),
     "address": "г. Ташкент, ул. Примерная, 1",
+    "address_uz": "Toshkent sh., Namunaviy ko'chasi, 1",
     "phone": "+998 90 000-00-00",
     "work_hours": "Пн–Пт 08:00–20:00, Сб 09:00–15:00, Вс — выходной",
+    "work_hours_uz": "Du–Ju 08:00–20:00, Sh 09:00–15:00, Ya — dam olish kuni",
     "website": "example.com",
     "instagram": "@demo_clinic",
     "currency": "сум",
+    "currency_uz": "so'm",
     "welcome": "Здравствуйте! 👋 Я помогу узнать цены, выбрать врача и записаться на приём за 1 минуту.",
+    "welcome_uz": "Assalomu alaykum! 👋 Narxlarni bilish, shifokor tanlash va 1 daqiqada qabulga yozilishga yordam beraman.",
 }
 
-SETTING_LABELS = {
-    "name": "Название",
-    "about": "Описание",
-    "address": "Адрес",
-    "phone": "Телефон",
-    "work_hours": "Режим работы",
-    "website": "Сайт",
-    "instagram": "Instagram",
-    "currency": "Валюта",
-    "welcome": "Приветствие",
-}
+SETTING_KEYS = ("name", "about", "address", "phone", "work_hours", "website", "instagram", "currency", "welcome")
 
+# (ru name, uz name): [(ru, uz, price, minutes, ru description, uz description)]
 DEMO = {
-    "Консультации врачей": [
-        ("Консультация терапевта", 150000, 30, "Первичный осмотр, сбор анамнеза, план обследования и лечения."),
-        ("Консультация кардиолога", 200000, 30, "Осмотр, оценка рисков, расшифровка ЭКГ и назначение лечения."),
-        ("Консультация педиатра", 150000, 30, "Осмотр ребёнка, рекомендации по питанию, вакцинации и развитию."),
-        ("Консультация невролога", 180000, 30, "Головные боли, боли в спине, нарушения сна, головокружения."),
+    ("Консультации врачей", "Shifokor qabullari"): [
+        ("Консультация терапевта", "Terapevt qabuli", 150000, 30,
+         "Первичный осмотр, сбор анамнеза, план обследования и лечения.",
+         "Birlamchi ko'rik, anamnez yig'ish, tekshiruv va davolash rejasi."),
+        ("Консультация кардиолога", "Kardiolog qabuli", 200000, 30,
+         "Осмотр, оценка рисков, расшифровка ЭКГ и назначение лечения.",
+         "Ko'rik, xavflarni baholash, EKG tahlili va davolash tayinlash."),
+        ("Консультация педиатра", "Pediatr qabuli", 150000, 30,
+         "Осмотр ребёнка, рекомендации по питанию, вакцинации и развитию.",
+         "Bolani ko'rikdan o'tkazish, ovqatlanish, emlash va rivojlanish bo'yicha tavsiyalar."),
+        ("Консультация невролога", "Nevrolog qabuli", 180000, 30,
+         "Головные боли, боли в спине, нарушения сна, головокружения.",
+         "Bosh og'rig'i, bel og'rig'i, uyqu buzilishi, bosh aylanishi."),
     ],
-    "Диагностика": [
-        ("ЭКГ с расшифровкой", 80000, 15, "Электрокардиограмма в покое, заключение в течение 15 минут."),
-        ("УЗИ брюшной полости", 180000, 30, "Печень, желчный пузырь, поджелудочная железа, селезёнка. Натощак."),
-        ("УЗИ щитовидной железы", 120000, 20, "Оценка размеров, структуры и узловых образований."),
+    ("Диагностика", "Diagnostika"): [
+        ("ЭКГ с расшифровкой", "EKG (xulosa bilan)", 80000, 15,
+         "Электрокардиограмма в покое, заключение в течение 15 минут.",
+         "Tinch holatdagi elektrokardiogramma, xulosa 15 daqiqada."),
+        ("УЗИ брюшной полости", "Qorin bo'shlig'i UZI", 180000, 30,
+         "Печень, желчный пузырь, поджелудочная железа, селезёнка. Натощак.",
+         "Jigar, o't pufagi, oshqozon osti bezi, taloq. Och qoringa."),
+        ("УЗИ щитовидной железы", "Qalqonsimon bez UZI", 120000, 20,
+         "Оценка размеров, структуры и узловых образований.",
+         "O'lcham, tuzilish va tugunlarni baholash."),
     ],
-    "Анализы": [
-        ("Общий анализ крови", 50000, 10, "Сдаётся натощак. Результат на следующий день в Telegram."),
-        ("Биохимия крови (базовая)", 250000, 10, "12 показателей: глюкоза, печёночные пробы, холестерин и др."),
-        ("Витамин D", 180000, 10, "Результат через 2 рабочих дня."),
+    ("Анализы", "Tahlillar"): [
+        ("Общий анализ крови", "Umumiy qon tahlili", 50000, 10,
+         "Сдаётся натощак. Результат на следующий день в Telegram.",
+         "Och qoringa topshiriladi. Natija ertasi kuni Telegramda."),
+        ("Биохимия крови (базовая)", "Qon bioximiyasi (asosiy)", 250000, 10,
+         "12 показателей: глюкоза, печёночные пробы, холестерин и др.",
+         "12 ko'rsatkich: glyukoza, jigar sinamalari, xolesterin va boshqalar."),
+        ("Витамин D", "D vitamini", 180000, 10,
+         "Результат через 2 рабочих дня.", "Natija 2 ish kunida."),
     ],
-    "Стоматология": [
-        ("Профессиональная чистка зубов", 300000, 60, "Ультразвук + Air Flow + полировка и фторирование."),
-        ("Лечение кариеса", 400000, 60, "С анестезией и световой пломбой."),
+    ("Стоматология", "Stomatologiya"): [
+        ("Профессиональная чистка зубов", "Tishlarni professional tozalash", 300000, 60,
+         "Ультразвук + Air Flow + полировка и фторирование.",
+         "Ultratovush + Air Flow + sayqallash va ftorlash."),
+        ("Лечение кариеса", "Kariesni davolash", 400000, 60,
+         "С анестезией и световой пломбой.", "Og'riqsizlantirish va yorug'lik plombasi bilan."),
     ],
 }
 
 DEMO_DOCTORS = [
-    ("Иванова Елена Сергеевна", "Терапевт", 15,
+    ("Иванова Елена Сергеевна", "Терапевт", "Terapevt", 15,
      "Врач высшей категории. Ведёт пациентов с хроническими заболеваниями.",
+     "Oliy toifali shifokor. Surunkali kasalliklari bor bemorlarni kuzatadi.",
      "123456", "08:00", "17:00", ["Консультация терапевта", "ЭКГ с расшифровкой"]),
-    ("Каримов Азиз Рустамович", "Кардиолог", 12,
+    ("Каримов Азиз Рустамович", "Кардиолог", "Kardiolog", 12,
      "Кандидат медицинских наук. Специализация — гипертония и аритмии.",
+     "Tibbiyot fanlari nomzodi. Ixtisosligi — gipertoniya va aritmiyalar.",
      "135", "10:00", "18:00", ["Консультация кардиолога", "ЭКГ с расшифровкой"]),
-    ("Петрова Ольга Викторовна", "Педиатр", 9,
+    ("Петрова Ольга Викторовна", "Педиатр", "Pediatr", 9,
      "Найдёт подход к любому ребёнку. Ведение детей с рождения.",
+     "Har qanday bola bilan til topisha oladi. Bolalarni tug'ilganidan boshlab kuzatadi.",
      "12345", "09:00", "15:00", ["Консультация педиатра"]),
-    ("Ахмедов Тимур Бахтиёрович", "Врач УЗИ-диагностики", 11,
+    ("Ахмедов Тимур Бахтиёрович", "Врач УЗИ-диагностики", "UZI-diagnostika shifokori", 11,
      "Экспертное УЗИ на аппарате экспертного класса.",
+     "Ekspert darajadagi apparatda UZI tekshiruvi.",
      "123456", "08:00", "14:00", ["УЗИ брюшной полости", "УЗИ щитовидной железы"]),
-    ("Смирнов Андрей Игоревич", "Стоматолог-терапевт", 8,
+    ("Смирнов Андрей Игоревич", "Стоматолог-терапевт", "Stomatolog-terapevt", 8,
      "Безболезненное лечение, работа с микроскопом.",
+     "Og'riqsiz davolash, mikroskop bilan ishlash.",
      "23456", "10:00", "19:00", ["Профессиональная чистка зубов", "Лечение кариеса"]),
-    ("Юсупова Нигора Алишеровна", "Невролог", 14,
+    ("Юсупова Нигора Алишеровна", "Невролог", "Nevrolog", 14,
      "Лечение головных болей и болей в спине без лишних назначений.",
+     "Bosh va bel og'riqlarini ortiqcha dori-darmonlarsiz davolash.",
      "1245", "09:00", "16:00", ["Консультация невролога"]),
 ]
 
 DEMO_PAGES = [
     ("🎁 Акция: чек-ап «Здоровое сердце» −20%",
      "Консультация кардиолога + ЭКГ + биохимия крови.\n\n"
-     "Обычная цена: 530 000 сум\nПо акции: <b>424 000 сум</b>\n\nДействует до конца месяца."),
+     "Обычная цена: 530 000 сум\nПо акции: <b>424 000 сум</b>\n\nДействует до конца месяца.",
+     "🎁 Aksiya: «Sog'lom yurak» chek-api −20%",
+     "Kardiolog qabuli + EKG + qon bioximiyasi.\n\n"
+     "Oddiy narx: 530 000 so'm\nAksiyada: <b>424 000 so'm</b>\n\nOy oxirigacha amal qiladi."),
     ("🧪 Как подготовиться к анализам",
      "• Кровь сдаётся утром натощак (8–12 часов без еды).\n"
      "• Можно пить чистую воду.\n"
      "• За сутки исключите алкоголь и интенсивные нагрузки.\n"
-     "• Не курите за 1 час до сдачи."),
+     "• Не курите за 1 час до сдачи.",
+     "🧪 Tahlillarga qanday tayyorlanish kerak",
+     "• Qon ertalab och qoringa topshiriladi (8–12 soat ovqatsiz).\n"
+     "• Toza suv ichish mumkin.\n"
+     "• Bir kun oldin spirtli ichimlik va og'ir jismoniy yuklamalardan voz keching.\n"
+     "• Topshirishdan 1 soat oldin chekmang."),
     ("❓ Частые вопросы",
      "<b>Нужна ли предоплата?</b>\nНет, оплата на месте наличными или картой.\n\n"
      "<b>Можно ли перенести запись?</b>\nДа, отмените запись в разделе «Мои записи» и выберите новое время.\n\n"
-     "<b>Есть ли парковка?</b>\nДа, бесплатная парковка у входа."),
+     "<b>Есть ли парковка?</b>\nДа, бесплатная парковка у входа.",
+     "❓ Ko'p beriladigan savollar",
+     "<b>Oldindan to'lov kerakmi?</b>\nYo'q, to'lov joyida naqd yoki karta orqali.\n\n"
+     "<b>Yozuvni ko'chirish mumkinmi?</b>\nHa, «Mening yozuvlarim» bo'limida yozuvni bekor qiling va yangi vaqtni tanlang.\n\n"
+     "<b>Avtoturargoh bormi?</b>\nHa, kirish oldida bepul avtoturargoh bor."),
 ]
 
 
@@ -149,11 +207,13 @@ async def init_db() -> None:
     _db.row_factory = aiosqlite.Row
     await _db.execute("PRAGMA foreign_keys = ON")
     await _db.executescript(SCHEMA)
+    await _migrate()
     for k, v in DEFAULT_SETTINGS.items():
         await _db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
     cur = await _db.execute("SELECT COUNT(*) FROM categories")
     if (await cur.fetchone())[0] == 0:
         await _seed_demo()
+    await _fill_demo_translations()
     await _db.commit()
 
 
@@ -162,26 +222,65 @@ async def close_db() -> None:
         await _db.close()
 
 
+async def _migrate() -> None:
+    for table, columns in MIGRATIONS.items():
+        cur = await db().execute(f"PRAGMA table_info({table})")
+        existing = {r["name"] for r in await cur.fetchall()}
+        for col in columns:
+            if col.split()[0] not in existing:
+                await db().execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+
+
 async def _seed_demo() -> None:
     ids: dict[str, int] = {}
-    for sort, (cat, services) in enumerate(DEMO.items()):
-        cur = await db().execute("INSERT INTO categories(name, sort) VALUES (?, ?)", (cat, sort))
-        for name, price, dur, desc in services:
+    for sort, ((cat, cat_uz), services) in enumerate(DEMO.items()):
+        cur = await db().execute("INSERT INTO categories(name, name_uz, sort) VALUES (?, ?, ?)", (cat, cat_uz, sort))
+        for name, name_uz, price, dur, desc, desc_uz in services:
             c = await db().execute(
-                "INSERT INTO services(category_id, name, price, duration, description) VALUES (?,?,?,?,?)",
-                (cur.lastrowid, name, price, dur, desc),
+                "INSERT INTO services(category_id, name, name_uz, price, duration, description, description_uz) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (cur.lastrowid, name, name_uz, price, dur, desc, desc_uz),
             )
             ids[name] = c.lastrowid
-    for name, spec, exp, desc, days, ws, we, svcs in DEMO_DOCTORS:
+    for name, spec, spec_uz, exp, desc, desc_uz, days, ws, we, svcs in DEMO_DOCTORS:
         cur = await db().execute(
-            "INSERT INTO doctors(name, specialty, experience, description, work_days, work_start, work_end)"
-            " VALUES (?,?,?,?,?,?,?)",
-            (name, spec, exp, desc, days, ws, we),
+            "INSERT INTO doctors(name, specialty, specialty_uz, experience, description, description_uz, "
+            "work_days, work_start, work_end) VALUES (?,?,?,?,?,?,?,?,?)",
+            (name, spec, spec_uz, exp, desc, desc_uz, days, ws, we),
         )
         for s in svcs:
             await db().execute("INSERT INTO doctor_services VALUES (?, ?)", (cur.lastrowid, ids[s]))
-    for title, text in DEMO_PAGES:
-        await db().execute("INSERT INTO info_pages(title, text) VALUES (?, ?)", (title, text))
+    for title, text, title_uz, text_uz in DEMO_PAGES:
+        await db().execute("INSERT INTO info_pages(title, text, title_uz, text_uz) VALUES (?, ?, ?, ?)",
+                           (title, text, title_uz, text_uz))
+
+
+async def _fill_demo_translations() -> None:
+    """Databases from the Russian-only version: add Uzbek texts to untouched demo records."""
+    q = "UPDATE {t} SET {set} WHERE {key} = ? AND COALESCE({probe}, '') = ''"
+    for (cat, cat_uz), services in DEMO.items():
+        await db().execute(q.format(t="categories", set="name_uz = ?", key="name", probe="name_uz"), (cat_uz, cat))
+        for name, name_uz, _, _, desc, desc_uz in services:
+            await db().execute(q.format(t="services", set="name_uz = ?, description_uz = ?", key="name",
+                                        probe="name_uz"), (name_uz, desc_uz, name))
+    for name, _, spec_uz, _, _, desc_uz, *_ in DEMO_DOCTORS:
+        await db().execute(q.format(t="doctors", set="specialty_uz = ?, description_uz = ?", key="name",
+                                    probe="specialty_uz"), (spec_uz, desc_uz, name))
+    for title, _, title_uz, text_uz in DEMO_PAGES:
+        await db().execute(q.format(t="info_pages", set="title_uz = ?, text_uz = ?", key="title",
+                                    probe="title_uz"), (title_uz, text_uz, title))
+
+
+def loc(row: Any, field: str, lang: str) -> str:
+    """Localized value of a content field: the Uzbek version if present, otherwise Russian."""
+    if lang == "uz":
+        try:
+            value = row[f"{field}_uz"]
+        except (IndexError, KeyError):
+            value = None
+        if value:
+            return value
+    return row[field] or ""
 
 
 # ---------- generic helpers ----------
@@ -207,8 +306,14 @@ async def scalar(sql: str, *args: Any) -> Any:
 
 
 # ---------- settings ----------
-async def get_settings() -> dict[str, str]:
-    return {r["key"]: r["value"] for r in await fetchall("SELECT key, value FROM settings")}
+async def get_settings(lang: str = "ru") -> dict[str, str]:
+    """Clinic settings; for lang="uz" translatable keys use their Uzbek version when it is filled in."""
+    s = {r["key"]: r["value"] for r in await fetchall("SELECT key, value FROM settings")}
+    if lang == "uz":
+        for key in TRANSLATABLE_SETTINGS:
+            if s.get(f"{key}_uz"):
+                s[key] = s[f"{key}_uz"]
+    return s
 
 
 async def set_setting(key: str, value: str) -> None:
@@ -238,6 +343,20 @@ async def upsert_user(user_id: int, full_name: str, username: str | None) -> Non
         "ON CONFLICT(user_id) DO UPDATE SET full_name = excluded.full_name, username = excluded.username",
         user_id, full_name, username, now().isoformat(timespec="seconds"),
     )
+
+
+async def user_lang(user_id: int) -> str | None:
+    if user_id not in _lang_cache:
+        row = await fetchone("SELECT lang FROM users WHERE user_id = ?", user_id)
+        if not row or not row["lang"]:
+            return None
+        _lang_cache[user_id] = row["lang"]
+    return _lang_cache[user_id]
+
+
+async def set_user_lang(user_id: int, lang: str) -> None:
+    await execute("UPDATE users SET lang = ? WHERE user_id = ?", lang, user_id)
+    _lang_cache[user_id] = lang
 
 
 async def save_patient(user_id: int, name: str, phone: str) -> None:
@@ -290,8 +409,9 @@ def appt_datetime(row: aiosqlite.Row) -> datetime:
 async def due_reminders() -> list[aiosqlite.Row]:
     """Appointments that need a reminder now: 24h before (or 2h before for short-notice bookings)."""
     rows = await fetchall(
-        "SELECT a.*, d.name AS doctor, s.name AS service FROM appointments a "
+        "SELECT a.*, d.name AS doctor, s.name AS service, s.name_uz AS service_uz, u.lang FROM appointments a "
         "LEFT JOIN doctors d ON d.id = a.doctor_id LEFT JOIN services s ON s.id = a.service_id "
+        "LEFT JOIN users u ON u.user_id = a.user_id "
         "WHERE a.status IN ('new', 'confirmed') AND a.reminded = 0"
     )
     result, cur = [], now()

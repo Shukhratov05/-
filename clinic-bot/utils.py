@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from html import escape
 
+from aiogram import F
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import BaseFilter
 from aiogram.types import (
@@ -16,54 +17,51 @@ from aiogram.types import (
 )
 
 import db
+from i18n import MONTHS, WEEKDAYS, both, t
 
-WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля",
-          "августа", "сентября", "октября", "ноября", "декабря"]
+MENU_KEYS = ("b_services", "b_doctors", "b_book", "b_my", "b_about", "b_contacts", "b_info", "b_lang", "b_admin")
+MENU_BUTTONS = set().union(*(both(k) for k in MENU_KEYS))
+STATUSES = ("new", "confirmed", "cancelled", "done", "noshow")
 
-STATUS = {
-    "new": "🕓 Ожидает подтверждения",
-    "confirmed": "✅ Подтверждена",
-    "cancelled": "❌ Отменена",
-    "done": "🏁 Приём состоялся",
-    "noshow": "🚫 Не пришёл",
-}
 
-# Main menu buttons
-B_SERVICES = "🩺 Услуги и цены"
-B_DOCTORS = "👨‍⚕️ Врачи"
-B_BOOK = "📅 Записаться на приём"
-B_MY = "🗓 Мои записи"
-B_ABOUT = "🏥 О клинике"
-B_CONTACTS = "📍 Контакты"
-B_INFO = "🎁 Акции и полезное"
-B_ADMIN = "⚙️ Админ-панель"
-MENU_BUTTONS = {B_SERVICES, B_DOCTORS, B_BOOK, B_MY, B_ABOUT, B_CONTACTS, B_INFO, B_ADMIN}
+def menu(key: str):
+    """Filter for a main-menu button in any language."""
+    return F.text.in_(both(key))
+
+
+def status(lang: str, value: str) -> str:
+    return t(lang, f"st_{value}") if value in STATUSES else value
 
 
 def h(text: object) -> str:
-    return escape(str(text or ""))
+    return escape(str(text or ""), quote=False)
 
 
 def money(value: int, currency: str) -> str:
-    return f"{int(value):,}".replace(",", " ") + f" {currency}"
+    return f"{int(value or 0):,}".replace(",", " ") + f" {currency}"
 
 
-def human_date(date: str) -> str:
+def human_date(date: str, lang: str = "ru") -> str:
     d = datetime.strptime(date, "%Y-%m-%d")
-    return f"{WEEKDAYS[d.weekday()]}, {d.day} {MONTHS[d.month - 1]}"
+    wd = WEEKDAYS[lang if lang == "uz" else "ru"][d.weekday()]
+    if lang == "uz":
+        return f"{wd}, {d.day}-{MONTHS['uz'][d.month - 1]}"
+    return f"{wd}, {d.day} {MONTHS['ru'][d.month - 1]}"
 
 
-def short_date(d: datetime) -> str:
-    return f"{WEEKDAYS[d.weekday()]} {d.day:02d}.{d.month:02d}"
+def short_date(d: datetime, lang: str = "ru") -> str:
+    return f"{WEEKDAYS[lang if lang == 'uz' else 'ru'][d.weekday()]} {d.day:02d}.{d.month:02d}"
 
 
-def days_text(days: str) -> str:
-    return ", ".join(WEEKDAYS[int(c) - 1] for c in sorted(set(days)) if c in "1234567") or "—"
+def days_text(days: str, lang: str = "ru") -> str:
+    names = WEEKDAYS[lang if lang == "uz" else "ru"]
+    return ", ".join(names[int(c) - 1] for c in sorted(set(days or "")) if c in "1234567") or "—"
 
 
-def years(n: int) -> str:
+def years(n: int, lang: str = "ru") -> str:
     n = int(n or 0)
+    if lang == "uz":
+        return f"{n} yil"
     if n % 10 == 1 and n % 100 != 11:
         word = "год"
     elif n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
@@ -78,8 +76,8 @@ def kb(*rows: list[tuple[str, str]]) -> InlineKeyboardMarkup:
     keyboard = []
     for row in rows:
         keyboard.append([
-            InlineKeyboardButton(text=t, url=c) if c.startswith("http") else InlineKeyboardButton(text=t, callback_data=c)
-            for t, c in row
+            InlineKeyboardButton(text=t_, url=c) if c.startswith("http") else InlineKeyboardButton(text=t_, callback_data=c)
+            for t_, c in row
         ])
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
@@ -88,16 +86,20 @@ def grid(buttons: list[tuple[str, str]], cols: int = 2) -> list[list[tuple[str, 
     return [buttons[i:i + cols] for i in range(0, len(buttons), cols)]
 
 
-def main_menu(admin: bool = False) -> ReplyKeyboardMarkup:
+def lang_kb() -> InlineKeyboardMarkup:
+    return kb([("🇷🇺 Русский", "lang:ru"), ("🇺🇿 O'zbekcha", "lang:uz")])
+
+
+def main_menu(lang: str, admin: bool = False) -> ReplyKeyboardMarkup:
+    b = lambda key: KeyboardButton(text=t(lang, key))  # noqa: E731
     rows = [
-        [KeyboardButton(text=B_BOOK)],
-        [KeyboardButton(text=B_SERVICES), KeyboardButton(text=B_DOCTORS)],
-        [KeyboardButton(text=B_MY), KeyboardButton(text=B_INFO)],
-        [KeyboardButton(text=B_ABOUT), KeyboardButton(text=B_CONTACTS)],
+        [b("b_book")],
+        [b("b_services"), b("b_doctors")],
+        [b("b_my"), b("b_info")],
+        [b("b_about"), b("b_contacts")],
+        [b("b_lang")] + ([b("b_admin")] if admin else []),
     ]
-    if admin:
-        rows.append([KeyboardButton(text=B_ADMIN)])
-    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, input_field_placeholder="Выберите раздел…")
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, input_field_placeholder=t(lang, "placeholder"))
 
 
 class IsAdmin(BaseFilter):
