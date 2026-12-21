@@ -16,13 +16,14 @@ from datetime import date
 import anthropic
 
 AI_MODEL = os.getenv("AI_MODEL", "claude-opus-5-5")
-AI_DAILY_LIMIT = int(os.getenv("AI_DAILY_LIMIT", "20"))  # requests per patient per day
 # Models that accept server-side refusal fallbacks ("fallbacks": "default").
 _FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-fable-5-2"}
 
 log = logging.getLogger("ai")
 _client: anthropic.AsyncAnthropic | None = None
-_usage: dict[int, tuple[date, int]] = {}
+# answers to identical complaints are reused for the day: a repeat costs nothing
+_cache: dict[tuple, "Suggestion"] = {}
+_cache_day: date | None = None
 
 
 @dataclass
@@ -44,15 +45,22 @@ def client() -> anthropic.AsyncAnthropic:
     return _client
 
 
-def allow(user_id: int, today: date) -> bool:
-    """Per-patient daily limit, so one person can't run up the clinic's API bill."""
-    day, n = _usage.get(user_id, (today, 0))
-    if day != today:
-        n = 0
-    if n >= AI_DAILY_LIMIT:
-        return False
-    _usage[user_id] = (today, n + 1)
-    return True
+def _cache_key(text: str, lang: str, doctors: list[dict]) -> tuple:
+    norm = " ".join(re.sub(r"[^\w\s']", " ", text.lower()).split())
+    return lang, norm, tuple(d["id"] for d in doctors)
+
+
+def cache_get(text: str, lang: str, doctors: list[dict], today: date) -> "Suggestion | None":
+    global _cache_day
+    if _cache_day != today:
+        _cache.clear()
+        _cache_day = today
+    return _cache.get(_cache_key(text, lang, doctors))
+
+
+def cache_put(text: str, lang: str, doctors: list[dict], sug: "Suggestion") -> None:
+    if len(_cache) < 5000:
+        _cache[_cache_key(text, lang, doctors)] = sug
 
 
 # --------------------------------------------------------------------------- Claude
@@ -190,8 +198,9 @@ def by_keywords(text: str, lang: str, doctors: list[dict]) -> Suggestion:
     return Suggestion([], msgs[2], emergency)
 
 
-async def suggest(text: str, lang: str, doctors: list[dict]) -> Suggestion:
-    if ai_enabled() and doctors:
+async def suggest(text: str, lang: str, doctors: list[dict], use_ai: bool = True) -> Suggestion:
+    """use_ai=False (limit reached, AI switched off) gives the free keyword matching."""
+    if use_ai and ai_enabled() and doctors:
         result = await ask_claude(text, lang, doctors)
         if result is not None:
             return result

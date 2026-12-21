@@ -560,3 +560,38 @@ T.update({
     "ai_limit": ("На сегодня лимит подсказок исчерпан. Выберите врача в разделе «👨‍⚕️ Врачи» или задайте вопрос администратору.",
                  "Bugungi maslahatlar limiti tugadi. «👨‍⚕️ Shifokorlar» bo'limidan tanlang yoki administratorga savol bering."),
 })
+
+
+# ====================================================================== AI limits
+T.update({
+    "ai_left": ("\n\n🤖 ИИ-подсказок на сегодня осталось: {n}", "\n\n🤖 Bugun qolgan AI-maslahatlar: {n}"),
+    "ai_limit_note": ("\n\n<i>🤖 Лимит ИИ-подсказок на сегодня исчерпан — врач подобран по ключевым словам. "
+                      "Завтра ИИ снова будет доступен.</i>",
+                      "\n\n<i>🤖 Bugungi AI-maslahatlar limiti tugadi — shifokor kalit so'zlar bo'yicha tanlandi. "
+                      "Ertaga AI yana ishlaydi.</i>"),
+    "a_btn_ai": ("🤖 ИИ и лимиты", "🤖 AI va limitlar"),
+    "a_ai_title": ("🤖 <b>ИИ-подбор врача</b>\n\n{status}\n\n"
+                   "👤 Лимит на пациента в день: <b>{user_limit}</b>\n🏥 Лимит клиники в день: <b>{total_limit}</b>\n\n"
+                   "📊 ИИ-запросов сегодня: <b>{today}</b> из {total_limit}\n📅 За месяц: <b>{month}</b>\n\n"
+                   "<i>Повторные одинаковые жалобы берутся из кэша и не тратят лимит. "
+                   "Когда лимит исчерпан, бот бесплатно подбирает врача по ключевым словам.</i>",
+                   "🤖 <b>AI orqali shifokor tanlash</b>\n\n{status}\n\n"
+                   "👤 Bir bemor uchun kunlik limit: <b>{user_limit}</b>\n🏥 Klinikaning kunlik limiti: <b>{total_limit}</b>\n\n"
+                   "📊 Bugungi AI so'rovlar: <b>{today}</b> / {total_limit}\n📅 Oy davomida: <b>{month}</b>\n\n"
+                   "<i>Bir xil shikoyatlar keshdan olinadi va limitni sarflamaydi. "
+                   "Limit tugaganda bot shifokorni kalit so'zlar bo'yicha bepul tanlaydi.</i>"),
+    "a_ai_on": ("✅ ИИ включён", "✅ AI yoqilgan"),
+    "a_ai_off": ("⏸ ИИ выключен — подбор только по ключевым словам (бесплатно)",
+                 "⏸ AI o'chirilgan — faqat kalit so'zlar bo'yicha tanlash (bepul)"),
+    "a_ai_nokey": ("⚠️ Ключ ANTHROPIC_API_KEY не задан — работает бесплатный подбор по ключевым словам",
+                   "⚠️ ANTHROPIC_API_KEY kaliti berilmagan — bepul kalit so'zlar bo'yicha tanlash ishlaydi"),
+    "a_ai_toggle_off": ("⏸ Выключить ИИ", "⏸ AI ni o'chirish"),
+    "a_ai_toggle_on": ("▶️ Включить ИИ", "▶️ AI ni yoqish"),
+    "a_ai_b_user": ("👤 Лимит на пациента", "👤 Bemor limiti"),
+    "a_ai_b_total": ("🏥 Лимит клиники", "🏥 Klinika limiti"),
+    "f_ai_user_limit": ("Сколько ИИ-подсказок в день можно одному пациенту (число, 0 — без ИИ)",
+                        "Bir bemorga kuniga nechta AI-maslahat mumkin (raqam, 0 — AI siz)"),
+    "f_ai_total_limit": ("Сколько ИИ-запросов в день всего на клинику (число) — потолок расходов",
+                         "Klinika uchun kuniga jami nechta AI so'rov (raqam) — xarajatlar chegarasi"),
+    "a_ai_stats": ("\n🤖 ИИ-запросов: сегодня {today}, за месяц {month}", "\n🤖 AI so'rovlar: bugun {today}, oy davomida {month}"),
+})

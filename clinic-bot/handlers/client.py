@@ -457,9 +457,6 @@ def short_name(full: str) -> str:
 
 @router.message(AiPick.text, F.text, NOT_MENU)
 async def ai_text(message: Message, bot: Bot, lang: str) -> None:
-    if not ai.allow(message.from_user.id, db.now().date()):
-        await message.answer(t(lang, "ai_limit"), reply_markup=kb([(t(lang, "b_doctors"), "docs")], [(t(lang, "b_ask"), "ask")]))
-        return
     rows = await db.fetchall("SELECT * FROM doctors WHERE active = 1 ORDER BY id")
     doctors = []
     for d in rows:
@@ -467,9 +464,27 @@ async def ai_text(message: Message, bot: Bot, lang: str) -> None:
                                  "WHERE ds.doctor_id = ? AND s.active = 1", d["id"])
         doctors.append({"id": d["id"], "name": d["name"], "specialty": d["specialty"],
                         "specialty_uz": d["specialty_uz"], "services": [x["name"] for x in svcs]})
-    await bot.send_chat_action(message.chat.id, "typing")
-    wait = await message.answer(t(lang, "ai_thinking"))
-    sug = await ai.suggest(message.text.strip(), lang, doctors)
+    complaint, uid = message.text.strip(), message.from_user.id
+    today = db.now().date()
+    day = today.isoformat()
+    settings = await db.get_settings()
+    ai_available = ai.ai_enabled() and settings.get("ai_on") == "1"
+    user_limit = int(settings.get("ai_user_limit") or 0)
+    limited = False
+    sug = ai.cache_get(complaint, lang, doctors, today) if ai_available else None  # repeats are free
+    if sug is None:
+        use_ai = ai_available and await db.ai_consume(uid, day, user_limit, int(settings.get("ai_total_limit") or 0))
+        limited = ai_available and not use_ai
+        if use_ai:
+            await bot.send_chat_action(message.chat.id, "typing")
+        wait = await message.answer(t(lang, "ai_thinking"))
+        sug = await ai.suggest(complaint, lang, doctors, use_ai=use_ai)
+        if sug.source == "ai":
+            ai.cache_put(complaint, lang, doctors, sug)
+        elif use_ai:
+            await db.ai_refund(uid, day)  # the AI did not answer: don't count it
+    else:
+        wait = await message.answer(t(lang, "ai_thinking"))
     text = (t(lang, "ai_emergency") if sug.emergency else "") + h(sug.reply)
     buttons = []
     if sug.doctor_ids:
@@ -481,6 +496,10 @@ async def ai_text(message: Message, bot: Bot, lang: str) -> None:
             lines.append(f"• <b>{h(loc(d, 'specialty', lang))}</b> — {h(d['name'])}" + (f" · ⭐ {avg}" if n else ""))
             buttons.append([(f"📅 {loc(d, 'specialty', lang)} · {short_name(d['name'])}", f"bd:{did}")])
         text += t(lang, "ai_doctors") + "\n".join(lines) + t(lang, "ai_disclaimer")
+    if limited:
+        text += t(lang, "ai_limit_note")
+    elif ai_available:
+        text += t(lang, "ai_left", n=max(user_limit - await db.ai_used(day, uid), 0))
     buttons.append([(t(lang, "ai_again"), "ai"), (t(lang, "b_doctors"), "docs")])
     try:
         await wait.edit_text(text, reply_markup=kb(*buttons))

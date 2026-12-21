@@ -13,6 +13,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
+import ai
 import db
 from config import ADMIN_IDS, SLOT_MINUTES
 from db import loc
@@ -60,6 +61,7 @@ FIELDS = {
         "hours": ("f_hours", "hours"),
     },
     "cat": {"name": ("f_cat_name", "text"), "name_uz": ("f_cat_name_uz", "text_opt")},
+    "aiset": {"ai_user_limit": ("f_ai_user_limit", "int"), "ai_total_limit": ("f_ai_total_limit", "int")},
     "page": {
         "title": ("f_title", "text"),
         "title_uz": ("f_title_uz", "text_opt"),
@@ -171,6 +173,7 @@ async def home_screen(lang: str) -> tuple[str, object]:
         [(t(lang, "a_btn_services"), "a:sv"), (t(lang, "a_btn_doctors"), "a:dl")],
         [(t(lang, "a_btn_clinic"), "a:set"), (t(lang, "a_btn_pages"), "a:pg")],
         [(t(lang, "a_btn_broadcast"), "a:bc"), (t(lang, "a_btn_admins"), "a:ad")],
+        [(t(lang, "a_btn_ai"), "a:ai")],
     )
 
 
@@ -411,6 +414,10 @@ async def statistics(call: CallbackQuery, lang: str) -> None:
              t(lang, "a_month", n=sum(by_status.values()))]
     lines += [f"{status(lang, k)}: {by_status.get(k, 0)}" for k in STATUSES]
     lines += [t(lang, "a_expected", v=money(expected, cur)), t(lang, "a_earned", v=money(earned, cur))]
+    ai_today = await db.ai_used(now.strftime("%Y-%m-%d"))
+    ai_month = await db.scalar("SELECT COALESCE(SUM(n), 0) FROM ai_usage WHERE substr(day, 1, 7) = ?", month)
+    if ai_month:
+        lines.append(t(lang, "a_ai_stats", today=ai_today, month=ai_month))
     avg, n_reviews = await db.doctor_rating()
     if n_reviews:
         lines.append(t(lang, "a_rating", avg=avg, n=n_reviews))
@@ -792,11 +799,13 @@ async def entity_screen(entity: str, eid: int, lang: str) -> tuple[str, object, 
         return (*await category_screen(eid, lang), None)
     if entity == "page":
         return (*await page_card(eid, lang), None)
+    if entity == "aiset":
+        return (*await ai_screen(lang), None)
     return (*await settings_screen(lang), None)
 
 
 async def current_value(entity: str, eid: int, field: str, lang: str) -> str:
-    if entity == "set":
+    if entity in ("set", "aiset"):
         return (await db.get_settings()).get(field, "")
     if field == "hours":
         r = await db.fetchone("SELECT work_start, work_end FROM doctors WHERE id = ?", eid)
@@ -848,8 +857,8 @@ async def edit_cancel(call: CallbackQuery, state: FSMContext, lang: str) -> None
 
 
 async def save_field(entity: str, eid: int, field: str, value) -> None:
-    if entity == "set":
-        await db.set_setting(field, value)
+    if entity in ("set", "aiset"):
+        await db.set_setting(field, str(value))
     elif field == "hours":
         await db.execute("UPDATE doctors SET work_start = ?, work_end = ? WHERE id = ?", value[0], value[1], eid)
     else:
@@ -981,6 +990,36 @@ async def broadcast_send(call: CallbackQuery, state: FSMContext, bot: Bot, lang:
             fail += 1
         await asyncio.sleep(0.05)  # stay within Telegram limits
     await call.message.answer(t(lang, "a_bc_done", ok=ok, fail=fail), reply_markup=kb(back_home(lang)))
+
+
+# --------------------------------------------------------------------------- AI limits
+async def ai_screen(lang: str) -> tuple[str, object]:
+    s = await db.get_settings()
+    now = db.now()
+    on = s.get("ai_on") == "1"
+    status_ = t(lang, "a_ai_nokey") if not ai.ai_enabled() else t(lang, "a_ai_on" if on else "a_ai_off")
+    month = await db.scalar("SELECT COALESCE(SUM(n), 0) FROM ai_usage WHERE substr(day, 1, 7) = ?", now.strftime("%Y-%m"))
+    text = t(lang, "a_ai_title", status=status_, user_limit=s.get("ai_user_limit"), total_limit=s.get("ai_total_limit"),
+             today=await db.ai_used(now.strftime("%Y-%m-%d")), month=month)
+    return text, kb(
+        [(t(lang, "a_ai_toggle_off" if on else "a_ai_toggle_on"), "a:aitg")],
+        [(t(lang, "a_ai_b_user"), "a:e:aiset:0:ai_user_limit"), (t(lang, "a_ai_b_total"), "a:e:aiset:0:ai_total_limit")],
+        back_home(lang),
+    )
+
+
+@router.callback_query(F.data == "a:ai")
+async def ai_settings(call: CallbackQuery, lang: str) -> None:
+    text, markup = await ai_screen(lang)
+    await show(call, text, markup)
+
+
+@router.callback_query(F.data == "a:aitg")
+async def ai_toggle(call: CallbackQuery, lang: str) -> None:
+    on = (await db.get_settings()).get("ai_on") == "1"
+    await db.set_setting("ai_on", "0" if on else "1")
+    text, markup = await ai_screen(lang)
+    await show(call, text, markup)
 
 
 # --------------------------------------------------------------------------- answering questions

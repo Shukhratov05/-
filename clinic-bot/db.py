@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS info_pages (
     id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL,
     title_uz TEXT DEFAULT '', text_uz TEXT DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS ai_usage (
+    user_id INTEGER, day TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (user_id, day)
+);
 CREATE TABLE IF NOT EXISTS reviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT, appointment_id INTEGER UNIQUE, user_id INTEGER,
     doctor_id INTEGER, rating INTEGER, text TEXT DEFAULT '', created_at TEXT
@@ -99,6 +102,9 @@ DEFAULT_SETTINGS = {
     "currency_uz": "so'm",
     "welcome": "Здравствуйте! 👋 Я помогу узнать цены, выбрать врача и записаться на приём за 1 минуту.",
     "location": "41.311081,69.240562",
+    "ai_on": "1",
+    "ai_user_limit": "3",
+    "ai_total_limit": "100",
     "last_summary": "",
     "welcome_uz": "Assalomu alaykum! 👋 Narxlarni bilish, shifokor tanlash va 1 daqiqada qabulga yozilishga yordam beraman.",
 }
@@ -434,6 +440,26 @@ async def doctor_rating(doctor_id: int | None = None) -> tuple[str, int]:
     where, args = ("WHERE doctor_id = ?", (doctor_id,)) if doctor_id else ("", ())
     row = await fetchone(f"SELECT AVG(rating) AS avg, COUNT(*) AS n FROM reviews {where}", *args)
     return (f"{row['avg']:.1f}" if row["n"] else "—"), row["n"]
+
+
+async def ai_used(day: str, user_id: int | None = None) -> int:
+    if user_id is None:
+        return await scalar("SELECT COALESCE(SUM(n), 0) FROM ai_usage WHERE day = ?", day)
+    return await scalar("SELECT COALESCE(SUM(n), 0) FROM ai_usage WHERE day = ? AND user_id = ?", day, user_id)
+
+
+async def ai_consume(user_id: int, day: str, user_limit: int, total_limit: int) -> bool:
+    """Take one AI request from the patient's and the clinic's daily allowance; False if either is used up."""
+    if await ai_used(day, user_id) >= user_limit or await ai_used(day) >= total_limit:
+        return False
+    await execute("INSERT INTO ai_usage(user_id, day, n) VALUES (?, ?, 1) "
+                  "ON CONFLICT(user_id, day) DO UPDATE SET n = n + 1", user_id, day)
+    return True
+
+
+async def ai_refund(user_id: int, day: str) -> None:
+    """Give the request back when the AI did not answer (error, refusal): the patient paid nothing."""
+    await execute("UPDATE ai_usage SET n = MAX(n - 1, 0) WHERE user_id = ? AND day = ?", user_id, day)
 
 
 def stars(n: int) -> str:
