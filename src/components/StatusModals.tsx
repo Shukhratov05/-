@@ -38,7 +38,7 @@ export function PauseModal({
         <div>
           <h2 className="font-display text-2xl font-bold">Пауза</h2>
           <p className="text-xs theme-muted mt-1">
-            Нажмите Esc или «Продолжить», чтобы вернуться к доске.
+            Нажмите «Продолжить», чтобы вернуться к доске.
           </p>
         </div>
 

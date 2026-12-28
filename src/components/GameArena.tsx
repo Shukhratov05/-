@@ -1187,11 +1187,11 @@ export function GameArena({
       // Steps grow with the street's price: 5%, 10% and 25% (in 50s)
       const step = (k: number) => Math.max(50, Math.round((auctionTile.price * k) / 50) * 50);
       const bidOptions = [
-        { label: auction.highestBidderId === null ? `Ставка ${minBid}` : `+${minBid - auction.currentBid} (${minBid})`, amount: minBid },
+        { label: `Ставка ${minBid}`, amount: minBid },
         ...[0.1, 0.25]
           .map((k) => auction.currentBid + step(k))
           .filter((amount) => amount > minBid)
-          .map((amount) => ({ label: `+${amount - auction.currentBid}`, amount })),
+          .map((amount) => ({ label: `${amount}`, amount })),
       ];
       return (
         <div
@@ -1981,7 +1981,7 @@ export function GameArena({
                       <div
                         key={d.id}
                         data-testid="floating-cash-delta"
-                        className={`pointer-events-none absolute -top-2 right-0.5 z-40 font-mono-num text-[9.5px] font-black px-1.5 py-0.5 rounded-md bg-black/80 border shadow-lg whitespace-nowrap animate-cash-drop ${
+                        className={`pointer-events-none absolute -bottom-3 left-1/2 -translate-x-1/2 z-40 font-mono-num text-[9.5px] font-black px-1.5 py-0.5 rounded-md bg-black/80 border shadow-lg whitespace-nowrap animate-cash-drop ${
                           d.amount > 0
                             ? 'text-emerald-300 border-emerald-400/50'
                             : 'text-rose-300 border-rose-400/50'

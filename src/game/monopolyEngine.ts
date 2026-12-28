@@ -1265,7 +1265,8 @@ function startAuction(state: MonopolyGameState, tile: BoardTile, player: GamePla
     highestBidderId: null,
     activeBidderIds: orderedBidders,
     turnBidderIndex: 0,
-    minIncrement: 50,
+    // the smallest raise grows with the price: 5% (in 50s), so bids on a 3000 street move by 150
+    minIncrement: Math.max(50, Math.round((tile.price * 0.05) / 50) * 50),
     bidsCount: 0,
   };
   state.auction = auction;

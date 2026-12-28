@@ -1571,7 +1571,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       {/* Dedicated HUD & In-Board Overlay Layer strictly above WebGL canvas */}
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
         {/* Solid (no backdrop-blur over WebGL) camera preset controls */}
-        <div className="pointer-events-auto absolute bottom-2 right-2 sm:bottom-auto sm:top-2 flex items-center gap-1 theme-surface p-1 shadow-lg">
+        <div className="pointer-events-auto absolute top-2 right-2 flex items-center gap-1 theme-surface p-1 shadow-lg">
           <button
             type="button"
             onClick={() => applyCameraPreset('overview')}
