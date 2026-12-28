@@ -24,6 +24,7 @@ import {
   buildHouse,
   buyCurrentProperty,
   botActionDelayMs,
+  botProposeTrade,
   chooseBotAction,
   computeMatchRewards,
   createInitialGameState,
@@ -929,6 +930,7 @@ function scheduleBotStepForRoom(code: string) {
       next = placeAuctionBid(next, action.playerId, action.amount);
     else if (action.type === 'auction_pass') next = passAuction(next, action.playerId);
     else if (action.type === 'trade_accept') next = acceptTrade(next, action.playerId);
+    else if (action.type === 'trade_propose') next = botProposeTrade(next, action.playerId);
     else if (action.type === 'trade_decline') next = declineTrade(next, action.playerId);
     else if (action.type === 'build') next = buildHouse(next, action.tileId);
     else if (action.type === 'end_turn') next = endTurn(next);

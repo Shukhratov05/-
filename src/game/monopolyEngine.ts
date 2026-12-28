@@ -2028,9 +2028,76 @@ export type BotActionType =
   | { type: 'auction_bid'; playerId: string; amount: number }
   | { type: 'auction_pass'; playerId: string }
   | { type: 'trade_accept'; playerId: string }
+  | { type: 'trade_propose'; playerId: string }
   | { type: 'trade_decline'; playerId: string }
   | { type: 'build'; tileId: number }
   | { type: 'end_turn' };
+
+/**
+ * A trade a bot wants to make: it owns all but one street of a colour
+ * group and the last one belongs to someone else. It offers cash (and a
+ * street that helps the other player, if it has a spare one). Each offer
+ * for the same street is made at most once every 4 rounds.
+ */
+export function findBotTradeProposal(state: MonopolyGameState, botId: string): ProposeTradeInput | null {
+  const bot = state.players.find((p) => p.id === botId && !p.bankrupt);
+  if (!bot || state.pendingTrade) return null;
+  const tiles = getBoardTiles(state.editionId);
+  const groups = new Map<string, BoardTile[]>();
+  for (const t of tiles) {
+    if (t.kind === 'property' && t.group) groups.set(t.group, [...(groups.get(t.group) ?? []), t]);
+  }
+  const attempts = state.botTradeAttempts ?? {};
+  for (const groupTiles of groups.values()) {
+    const missing = groupTiles.filter((t) => state.ownership[t.id]?.ownerId !== botId);
+    if (missing.length !== 1) continue;
+    const target = missing[0];
+    const own = state.ownership[target.id];
+    if (!own || own.houses > 0) continue;
+    const holder = state.players.find((p) => p.id === own.ownerId && !p.bankrupt);
+    if (!holder) continue;
+    const last = attempts[`${botId}:${target.id}`];
+    if (last !== undefined && state.turnNumber - last < 4) continue;
+
+    // A spare street of the bot that sits in a group where the holder has a foothold
+    const sweetener = Object.entries(state.ownership)
+      .map(([id, o]) => ({ tile: tiles[Number(id)], own: o }))
+      .find(
+        ({ tile, own: o }) =>
+          o.ownerId === botId &&
+          o.houses === 0 &&
+          tile?.kind === 'property' &&
+          tile.group &&
+          tile.group !== target.group &&
+          groupTiles.every((g) => g.id !== tile.id) &&
+          tiles.some((g) => g.group === tile.group && state.ownership[g.id]?.ownerId === holder.id)
+      );
+    const base = (own.mortgaged ? 0.6 : 1) * target.price * 1.75;
+    const cash = Math.round(Math.max(0, base - (sweetener ? sweetener.tile.price : 0)) / 50) * 50;
+    const reserve = 1500;
+    if (bot.money - cash < reserve) continue;
+    return {
+      fromPlayerId: botId,
+      toPlayerId: holder.id,
+      offerTileIds: sweetener ? [sweetener.tile.id] : [],
+      requestTileIds: [target.id],
+      offerMoney: cash,
+      requestMoney: 0,
+    };
+  }
+  return null;
+}
+
+/** The bot makes its trade offer (see findBotTradeProposal) and remembers it. */
+export function botProposeTrade(prevState: MonopolyGameState, botId: string): MonopolyGameState {
+  const input = findBotTradeProposal(prevState, botId);
+  if (!input) return prevState;
+  const next = proposeTrade(prevState, input);
+  const key = `${botId}:${input.requestTileIds[0]}`;
+  const marked = next === prevState ? cloneState(prevState) : next;
+  marked.botTradeAttempts = { ...(marked.botTradeAttempts ?? {}), [key]: marked.turnNumber };
+  return marked;
+}
 
 /** Pause before a bot acts; "fast" is the speed-up toggle in bot matches. */
 export function botActionDelayMs(action: BotActionType, fast = false): number {
@@ -2115,6 +2182,9 @@ export function chooseBotAction(state: MonopolyGameState): BotActionType | null 
   }
 
   if (state.phase === 'awaiting_end_turn') {
+    if (!state.pendingTrade && findBotTradeProposal(state, player.id)) {
+      return { type: 'trade_propose', playerId: player.id };
+    }
     for (const [tileKey, own] of Object.entries(state.ownership)) {
       const tileId = Number(tileKey);
       const tile = tiles[tileId];

@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BANK_HOUSES,
+  botProposeTrade,
+  evaluateBotTradeDecision,
+  findBotTradeProposal,
   endTurn,
   getHouseRules,
   buildHouse,
@@ -148,4 +151,21 @@ test('a card that moves the token resolves the new tile (free airport can be bou
   assert.equal(s.players[0].position, 5);
   assert.equal(s.phase, 'awaiting_buy');
   assert.equal(s.pendingTileId, 5);
+});
+
+test('a bot offers to buy the last street of a colour group, once per few rounds', () => {
+  let s = makeGame();
+  s.ownership[1] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p2', houses: 0, mortgaged: false };
+  s.players[0].money = 20000;
+  const proposal = findBotTradeProposal(s, 'p1');
+  assert.ok(proposal);
+  assert.deepEqual(proposal!.requestTileIds, [3]);
+  assert.equal(proposal!.toPlayerId, 'p2');
+  s = botProposeTrade(s, 'p1');
+  assert.equal(s.pendingTrade?.fromPlayerId, 'p1');
+  // the other bot finds the offer fair and accepts it
+  assert.equal(evaluateBotTradeDecision(s, s.pendingTrade!), true);
+  s.pendingTrade = null;
+  assert.equal(findBotTradeProposal(s, 'p1'), null, 'not repeated right away');
 });

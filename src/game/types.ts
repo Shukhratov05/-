@@ -362,6 +362,8 @@ export interface MonopolyGameState {
   houseRules?: HouseRules;
   /** The match ends by net worth after this many rounds; 0 or missing = no limit. */
   maxRounds?: number;
+  /** Bot trade offers already made: `${botId}:${tileId}` -> round, so bots don't repeat them every turn. */
+  botTradeAttempts?: Record<string, number>;
   logs: GameLogEntry[];
 }
 

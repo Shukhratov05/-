@@ -10,6 +10,7 @@ import {
   buildHouse,
   buyCurrentProperty,
   botActionDelayMs,
+  botProposeTrade,
   chooseBotAction,
   createInitialGameState,
   declareBankruptcy,
@@ -762,6 +763,8 @@ export default function App() {
         setSoloGame((prev) => (prev ? payJailBail(prev) : prev));
       } else if (action.type === 'jail_card') {
         setSoloGame((prev) => (prev ? useJailFreeCard(prev) : prev));
+      } else if (action.type === 'trade_propose') {
+        setSoloGame((prev) => (prev ? botProposeTrade(prev, action.playerId) : prev));
       } else if (action.type === 'trade_accept') {
         setSoloGame((prev) => (prev ? acceptTrade(prev, action.playerId) : prev));
       } else if (action.type === 'trade_decline') {
