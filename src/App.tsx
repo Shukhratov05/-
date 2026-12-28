@@ -8,6 +8,7 @@ import {
   DEFAULT_BOT_PROFILES,
   acceptTrade,
   buildHouse,
+  buildHouseRound,
   buyCurrentProperty,
   botActionDelayMs,
   botProposeTrade,
@@ -868,6 +869,8 @@ export default function App() {
       if (action === 'jail_card') return useJailFreeCard(prev);
       if (action === 'build' && tileId !== undefined)
         return buildHouse(prev, tileId, profile.userId);
+      if (action === 'build_round' && tileId !== undefined)
+        return buildHouseRound(prev, tileId, profile.userId);
       if (action === 'sell_house' && tileId !== undefined)
         return sellHouse(prev, tileId, profile.userId);
       if (action === 'mortgage' && tileId !== undefined)

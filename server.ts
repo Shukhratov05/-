@@ -22,6 +22,7 @@ import {
   acceptTrade,
   applyAfkTimeoutAction,
   buildHouse,
+  buildHouseRound,
   buyCurrentProperty,
   botActionDelayMs,
   botProposeTrade,
@@ -2017,6 +2018,7 @@ async function startServer() {
         else if (action === 'jail_bail') next = payJailBail(gs);
         else if (action === 'jail_card') next = useJailFreeCard(gs);
         else if (action === 'build') next = buildHouse(gs, Number(msg.tileId), profile.userId);
+        else if (action === 'build_round') next = buildHouseRound(gs, Number(msg.tileId), profile.userId);
         else if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
         else if (action === 'mortgage') next = toggleMortgage(gs, Number(msg.tileId), profile.userId);
         else if (action === 'bankrupt') next = declareBankruptcy(gs, profile.userId);

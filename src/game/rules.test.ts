@@ -3,6 +3,8 @@ import { getBoardTiles } from './catalog';
 import assert from 'node:assert/strict';
 import {
   BANK_HOUSES,
+  buildHouseRound,
+  buyCurrentProperty,
   countBuildingsInUse,
   calculateRent,
   botProposeTrade,
@@ -219,4 +221,29 @@ test('breaking a hotel when the bank is short of houses keeps the 32-house limit
   assert.ok(countBuildingsInUse(s).houses <= BANK_HOUSES);
   const houseCost = getBoardTiles(s.editionId)[1].houseCost ?? 0;
   assert.equal(s.players[0].money, money + 3 * Math.floor(houseCost * 0.5), 'paid for the 3 levels sold');
+});
+
+test('a person short of cash can still buy and then mortgage to pay', () => {
+  let s = makeGame();
+  s.players[0].isBot = false;
+  s.ownership[6] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.ownership[8] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.players[0].money = 100;
+  s.players[0].position = 0;
+  s = rollDiceAndMove(s, [0, 1]);
+  assert.equal(s.phase, 'awaiting_buy', 'offered to buy, not sent to auction');
+  s = buyCurrentProperty(s);
+  assert.equal(s.ownership[1]?.ownerId, 'p1');
+  assert.equal(s.phase, 'awaiting_debt', 'now has to mortgage to cover the price');
+});
+
+test('"+1 дом на квартал" builds one level on every street of the group', () => {
+  let s = makeGame();
+  s.ownership[1] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.players[0].money = 100000;
+  s.phase = 'awaiting_end_turn';
+  s = buildHouseRound(s, 1, 'p1');
+  assert.equal(s.ownership[1].houses, 1);
+  assert.equal(s.ownership[3].houses, 1);
 });
