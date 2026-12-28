@@ -2235,7 +2235,7 @@ export function GameArena({
         <div
           role="status"
           data-testid="dock-hint"
-          className="fixed left-1/2 -translate-x-1/2 bottom-[92px] z-[70] max-w-[340px] w-[calc(100%-32px)] px-3 py-2 rounded-xl bg-slate-900/95 border border-cyan-400/40 text-[12px] text-white text-center shadow-xl"
+          className="fixed left-1/2 -translate-x-1/2 top-[118px] z-[70] max-w-[340px] w-[calc(100%-32px)] px-3 py-2 rounded-xl bg-slate-900/95 border border-cyan-400/40 text-[12px] text-white text-center shadow-xl"
         >
           {dockHint}
         </div>

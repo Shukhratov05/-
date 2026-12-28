@@ -129,7 +129,7 @@ export function GameOverModal({
     <div
       className={`${
         contained ? 'absolute' : 'fixed'
-      } inset-0 z-50 bg-black/80 flex items-center justify-center p-4`}
+      } inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-4`}
       role="dialog"
       aria-modal="true"
       aria-label="Итоги партии"
@@ -151,7 +151,8 @@ export function GameOverModal({
           ))}
         </div>
       )}
-      <div className="relative w-full max-w-md theme-surface p-6 space-y-5 text-center shadow-2xl">
+      {/* scrolls on short phones instead of cutting off the title and buttons */}
+      <div className="relative w-full max-w-md max-h-full overflow-y-auto overscroll-contain theme-surface p-4 sm:p-6 space-y-3 sm:space-y-5 text-center shadow-2xl">
         <div className="space-y-1">
           <div className="text-xs font-semibold theme-accent-text">
             {getEdition(gameState.editionId).name} ·{' '}
