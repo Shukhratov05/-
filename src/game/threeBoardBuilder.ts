@@ -1268,110 +1268,139 @@ export function buildBoardCenterSculpture(
     return group;
   }
 
-  // 8. DEFAULT: NEON CITY -> Futuristic Lit Glass Skyscraper Skyline + Skybridges + Holo Core
-  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.58, 0.18, 36), plinthMat);
-  plaza.position.y = 0.21;
+  // 8. DEFAULT: NEON CITY -> a dark glass plaza with two clusters of slim,
+  // edge-lit towers left and right and one spire in the middle. The middle
+  // and the front stay open, so the dice (front) and the edition plaque
+  // (behind) are not hidden.
+  const plazaMat = new THREE.MeshPhysicalMaterial({
+    color: '#070C18',
+    roughness: 0.38,
+    metalness: 0.35,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 0.35,
+  });
+  const roofMat = new THREE.MeshPhysicalMaterial({
+    color: '#0B1426',
+    roughness: 0.35,
+    metalness: 0.7,
+    envMapIntensity: 0.4,
+  });
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.5, 0.16, 72), plazaMat);
+  plaza.position.y = 0.2;
   plaza.receiveShadow = true;
   group.add(plaza);
 
-  const neonRing = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.048, 12, 48), accentMat);
-  neonRing.rotation.x = Math.PI / 2;
-  neonRing.position.y = 0.3;
-  group.add(neonRing);
+  const edgeMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 1.35,
+    roughness: 0.3,
+  });
+  const dimEdgeMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 0.45,
+    roughness: 0.4,
+  });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.37, 0.018, 8, 96), edgeMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.285;
+  group.add(rim);
+  const etch = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.01, 6, 96), dimEdgeMat);
+  etch.rotation.x = Math.PI / 2;
+  etch.position.y = 0.282;
+  group.add(etch);
 
-  const innerRing = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.032, 10, 40), metalMat);
-  innerRing.rotation.x = Math.PI / 2;
-  innerRing.position.y = 0.305;
-  group.add(innerRing);
-
-  // Procedural illuminated skyscraper glass facade texture
+  // Faint window grid: lit glass, not a wall of bright squares
   const winCanvas = document.createElement('canvas');
-  winCanvas.width = 128;
+  winCanvas.width = 64;
   winCanvas.height = 256;
   const wctx = winCanvas.getContext('2d')!;
-  wctx.fillStyle = '#09162B';
-  wctx.fillRect(0, 0, 128, 256);
-  for (let row = 0; row < 16; row++) {
-    for (let col = 0; col < 6; col++) {
-      const lit = (row * 7 + col * 13) % 5 !== 0;
-      if (!lit) continue;
-      const warm = (row + col * 3) % 7 === 0;
-      wctx.fillStyle = warm ? '#FDE047' : '#38BDF8';
-      wctx.fillRect(8 + col * 19, 8 + row * 15, 12, 9);
+  wctx.fillStyle = '#05080F';
+  wctx.fillRect(0, 0, 64, 256);
+  for (let row = 0; row < 32; row++) {
+    for (let col = 0; col < 4; col++) {
+      const r = (row * 37 + col * 11) % 9;
+      if (r > 3) continue;
+      wctx.fillStyle = r === 0 ? '#FCD34D' : '#7DD3FC';
+      wctx.globalAlpha = r === 0 ? 0.8 : 0.45;
+      wctx.fillRect(6 + col * 14, 4 + row * 8, 9, 3);
     }
   }
+  wctx.globalAlpha = 1;
   const winTex = new THREE.CanvasTexture(winCanvas);
   winTex.colorSpace = THREE.SRGBColorSpace;
-  winTex.wrapS = THREE.RepeatWrapping;
-  winTex.wrapT = THREE.RepeatWrapping;
-
-  const towerGlassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#14233B',
     map: winTex,
-    emissive: '#0EA5E9',
+    emissive: '#FFFFFF',
     emissiveMap: winTex,
-    emissiveIntensity: 0.72,
-    roughness: 0.14,
-    metalness: 0.72,
-    clearcoat: 0.95,
+    emissiveIntensity: 0.55,
+    roughness: 0.08,
+    metalness: 0.8,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 0.6,
   });
 
-  // Stepped central skyscraper + spire mast
-  const coreBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.35, 0.92), towerGlassMat);
-  coreBase.position.y = 0.96;
-  coreBase.castShadow = true;
-  group.add(coreBase);
+  const baseY = 0.28;
+  const addTower = (x: number, z: number, w: number, h: number, d = w) => {
+    // sides: lit glass; top and bottom: dark roof
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [glassMat, glassMat, roofMat, roofMat, glassMat, glassMat]);
+    body.position.set(x, baseY + h / 2, z);
+    body.castShadow = true;
+    group.add(body);
+    // light strips up the four corners
+    const strip = new THREE.BoxGeometry(0.016, h, 0.016);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const e = new THREE.Mesh(strip, dimEdgeMat);
+      e.position.set(x + (sx * w) / 2, baseY + h / 2, z + (sz * d) / 2);
+      group.add(e);
+    }
+    // a set-back crown with a lit edge
+    const crownH = Math.min(0.22, h * 0.12);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, crownH, d * 0.72), roofMat);
+    crown.position.set(x, baseY + h + crownH / 2, z);
+    group.add(crown);
+    const roofLine = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, 0.018, d * 0.74), edgeMat);
+    roofLine.position.set(x, baseY + h + crownH, z);
+    group.add(roofLine);
+    return baseY + h + crownH;
+  };
 
-  const coreUpper = new THREE.Mesh(new THREE.BoxGeometry(0.66, 1.15, 0.66), towerGlassMat);
-  coreUpper.position.y = 2.05;
-  coreUpper.castShadow = true;
-  group.add(coreUpper);
-
-  for (const [bandY, bw] of [
-    [0.72, 0.98],
-    [1.36, 0.98],
-    [2.12, 0.72],
-    [2.6, 0.7],
-  ]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.055, bw), accentMat);
-    band.position.y = bandY;
-    group.add(band);
-  }
-
-  const spireMast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.075, 0.75, 12), metalMat);
-  spireMast.position.y = 2.95;
-  group.add(spireMast);
-
-  const sideOffsets: Array<[number, number, number, number]> = [
-    [-0.96, 1.32, -0.46, 0.48],
-    [0.98, 1.56, 0.4, 0.5],
-    [-0.52, 1.02, 0.94, 0.44],
-    [0.62, 1.18, -0.88, 0.44],
+  // Left and right clusters, taller toward the back
+  const cluster: Array<[number, number, number, number]> = [
+    [-1.55, -0.9, 0.36, 1.55],
+    [-1.0, -1.35, 0.3, 1.2],
+    [-1.75, -0.15, 0.3, 0.85],
+    [-1.15, -0.45, 0.26, 0.62],
+    [-0.62, -1.55, 0.24, 0.8],
   ];
-  for (const [sx, sh, sz, sw] of sideOffsets) {
-    const sub = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sw), towerGlassMat);
-    sub.position.set(sx, sh / 2 + 0.28, sz);
-    sub.castShadow = true;
-    group.add(sub);
-
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.05, 0.05, sw + 0.05), accentMat);
-    cap.position.set(sx, sh + 0.3, sz);
-    group.add(cap);
+  for (const [x, z, w, h] of cluster) {
+    addTower(x, z, w, h);
+    addTower(-x * 0.98, z + 0.05, w * 0.94, h * 1.08);
   }
 
-  // Twin illuminated glass skybridges connecting central tower to flanking towers
-  const bridge1 = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.09, 0.16), accentMat);
-  bridge1.position.set(0, 1.24, 0);
-  bridge1.rotation.y = 0.42;
-  group.add(bridge1);
-
-  const bridge2 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.14), metalMat);
-  bridge2.position.set(0, 0.92, 0);
-  bridge2.rotation.y = -1.02;
-  group.add(bridge2);
-
-  const holoGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), accentMat);
-  holoGem.position.y = 3.42;
-  group.add(holoGem);
+  // Central spire: slim tower, tapered needle, a beacon and a hovering halo
+  const spireTop = addTower(0, -0.55, 0.3, 1.75);
+  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.13, 0.75, 4), glassMat);
+  needle.rotation.y = Math.PI / 4;
+  needle.position.set(0, spireTop + 0.375, -0.55);
+  group.add(needle);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.45, 6), metalMat);
+  mast.position.set(0, spireTop + 0.95, -0.55);
+  group.add(mast);
+  const beacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 16, 12),
+    new THREE.MeshStandardMaterial({ color: '#FFFFFF', emissive: accentHex, emissiveIntensity: 2.2 })
+  );
+  beacon.position.set(0, spireTop + 1.2, -0.55);
+  group.add(beacon);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.008, 6, 64), edgeMat);
+  halo.rotation.set(Math.PI / 2 - 0.25, 0, 0.15);
+  halo.position.set(0, spireTop + 0.2, -0.55);
+  group.add(halo);
 
   return group;
 }
