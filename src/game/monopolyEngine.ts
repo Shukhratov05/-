@@ -787,6 +787,13 @@ function resolveLanding(
         beneficiaryId: cardNetCash > 0 ? player.id : undefined,
         amount: Math.abs(cardNetCash) || undefined,
       });
+      // The card moves the token: the new tile takes effect (buy, rent, tax...),
+      // except Start (salary already paid above) and another card tile.
+      const target = tiles[card.moveTo];
+      if (target && target.kind !== 'chance' && target.kind !== 'treasury' && target.kind !== 'corner_go') {
+        resolveLanding(state, player, diceSum);
+        return;
+      }
     } else if (card.moveSteps) {
       const nextPos = (player.position + card.moveSteps + BOARD_SIZE) % BOARD_SIZE;
       if (player.position + card.moveSteps >= BOARD_SIZE) {

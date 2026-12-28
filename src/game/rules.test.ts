@@ -138,3 +138,14 @@ test('the match ends by net worth after the round limit', () => {
   assert.ok(s.winnerId);
   assert.equal(s.endedEarly, false, 'a full-length match still counts for rankings');
 });
+
+test('a card that moves the token resolves the new tile (free airport can be bought)', () => {
+  let s = makeGame();
+  s.players[0].position = 4;
+  s.players[0].money = 50000;
+  // tile 7 is Chance; card index 10 = "Срочный рейс в аэропорт" (moveTo 5)
+  s = rollDiceAndMove(s, [1, 2], 10);
+  assert.equal(s.players[0].position, 5);
+  assert.equal(s.phase, 'awaiting_buy');
+  assert.equal(s.pendingTileId, 5);
+});
