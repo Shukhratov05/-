@@ -1051,6 +1051,19 @@ export function GameArena({
     if (isMyTurn && gameState.phase === 'awaiting_end_turn' && !canBuildSomewhere) coachWants.push('end_turn');
   }
   const [coachTip, setCoachTip] = useState<CoachTipId | null>(null);
+  // Phone turn panel height, measured, so the board above it never pushes it under the bottom menu
+  const turnPanelRef = useRef<HTMLDivElement | null>(null);
+  const [turnPanelPx, setTurnPanelPx] = useState(0);
+  useEffect(() => {
+    const el = turnPanelRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      setTurnPanelPx((prev) => (Math.abs(prev - h) > 2 ? h : prev));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
   // Phones held upright: the tip is part of the turn panel, not a layer over the board
   const coachInline = !isLandscape && viewport.w < 1024;
   const coachShownRef = useRef({ matchId: gameState.id, count: 0 });
@@ -1993,10 +2006,11 @@ export function GameArena({
                   (gameState.phase === 'awaiting_buy' && isMyTurn) ||
                   Boolean(coachTip && coachInline)
                 }
+                turnPanelPx={turnPanelPx || undefined}
               />
 
               {/* Mobile portrait turn panel: who moves, what to do, one big action button */}
-              <div className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
+              <div ref={turnPanelRef} className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
                 <div className="flex items-center gap-2 px-0.5">
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0 shadow-[0_0_8px_currentColor]"
