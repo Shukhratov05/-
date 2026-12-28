@@ -10,6 +10,7 @@ import {
   buildHouse,
   buildHouseRound,
   buyCurrentProperty,
+  cancelCreditPurchase,
   botActionDelayMs,
   botProposeTrade,
   chooseBotAction,
@@ -239,6 +240,8 @@ export default function App() {
     const combo = activeGameState?.lastCombo;
     if (!combo || combo.timestamp === lastComboTimestampRef.current) return;
     lastComboTimestampRef.current = combo.timestamp;
+    // A lucky seven comes up about once a round: chronicle only, no banner over the board
+    if (combo.type === 'lucky_seven') return;
     setActiveCombo(combo);
     soundFX.rareCombo(combo.type);
     hapticImpact('heavy');
@@ -876,6 +879,7 @@ export default function App() {
       if (action === 'mortgage' && tileId !== undefined)
         return toggleMortgage(prev, tileId, profile.userId);
       if (action === 'bankrupt') return declareBankruptcy(prev, profile.userId);
+      if (action === 'cancel_purchase') return cancelCreditPurchase(prev, profile.userId);
       if (action === 'trade_propose' && trade)
         return proposeTrade(prev, { ...trade, fromPlayerId: profile.userId });
       if (action === 'trade_accept') return acceptTrade(prev, profile.userId);
@@ -1118,6 +1122,7 @@ export default function App() {
             onToggleMortgage={(tileId) => {
               dispatchAction('mortgage', tileId);
             }}
+            onCancelPurchase={() => dispatchAction('cancel_purchase')}
             onDeclareBankruptcy={() => {
               dispatchAction('bankrupt');
             }}

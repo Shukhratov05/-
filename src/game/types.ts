@@ -345,6 +345,8 @@ export interface MonopolyGameState {
   auction: AuctionState | null;
   pendingTrade?: TradeOffer | null;
   debtorId?: string | null;
+  /** The debt comes from buying this street on credit: it can still be called off (street goes to auction). */
+  purchaseDebtTileId?: number | null;
   /** Player the debtor owes (rent, card payment); null when the debt is to the bank. */
   creditorId?: string | null;
   fastStart?: boolean;

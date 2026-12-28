@@ -142,9 +142,9 @@ function travelFacing(tile: { id: number; side: string }): number {
 
 /** Bigger tokens when alone on a tile, smaller when they have to share */
 function tokenScaleForCount(count: number): number {
-  if (count <= 1) return 1.34;
-  if (count === 2) return 1.08;
-  return 0.9;
+  if (count <= 1) return 1.5;
+  if (count === 2) return 1.18;
+  return 0.96;
 }
 
 function getSlotOffset(indexInTile: number, totalInTile: number): [number, number] {
@@ -1446,8 +1446,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     if (cameraPresetRef.current === 'follow') {
       const active = gameState.players[gameState.currentPlayerIndex];
-      if (active?.isBot || (active && gameStateRef.current.phase === 'awaiting_roll')) {
-        // Bots' turns and the moment before a roll: the whole board; the close-up follows the token after a roll
+      if (active?.isBot) {
+        // Bots' turns: the whole board; a person's turn: the close-up on their token
         const pose = compute3DCameraPreset(ctx.camera.aspect, 'overview');
         ctx.cameraGoalPos = new THREE.Vector3(...pose.position);
         ctx.cameraGoalTarget = new THREE.Vector3(...pose.target);

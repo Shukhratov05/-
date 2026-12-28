@@ -124,6 +124,7 @@ export function GameArena({
   onSellHouse,
   onToggleMortgage,
   onDeclareBankruptcy,
+  onCancelPurchase,
   onProposeTrade,
   onAcceptTrade,
   onDeclineTrade,
@@ -166,6 +167,8 @@ export function GameArena({
   onSellHouse: (tileId: number) => void;
   onToggleMortgage: (tileId: number) => void;
   onDeclareBankruptcy: () => void;
+  /** Call off a purchase made on credit (street goes to auction). */
+  onCancelPurchase?: () => void;
   onProposeTrade: (input: Omit<ProposeTradeInput, 'fromPlayerId'>) => void;
   onAcceptTrade: () => void;
   onDeclineTrade: () => void;
@@ -1070,18 +1073,22 @@ export function GameArena({
   ) => {
     if (gameState.phase === 'awaiting_debt') {
       const debtor = gameState.players.find((p) => p.id === gameState.debtorId);
+      // Bought on credit: collect the money, or call the purchase off
+      const creditBuy = gameState.purchaseDebtTileId != null ? tiles[gameState.purchaseDebtTileId] : null;
       if (isDebtRecovery) {
         return (
           <div
             data-testid="debt-recovery-bar"
-            className={`rounded-xl border border-rose-500/60 bg-rose-950/90 shadow-xl ${
+            className={`rounded-xl border shadow-xl ${creditBuy ? 'border-amber-400/60 bg-[#1F1606]/95' : 'border-rose-500/60 bg-rose-950/90'} ${
               compactLandscape ? 'p-2 space-y-1.5 max-w-[380px] w-full' : 'p-3 space-y-2 w-full'
             }`}
           >
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-rose-200 inline-flex items-center gap-1.5 truncate">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                Погасите долг: {myCash.toLocaleString('ru-RU')} {cur}
+              <span className={`font-bold inline-flex items-center gap-1.5 truncate ${creditBuy ? 'text-amber-200' : 'text-rose-200'}`}>
+                <AlertTriangle className={`w-3.5 h-3.5 shrink-0 ${creditBuy ? 'text-amber-400' : 'text-rose-400'}`} />
+                {creditBuy
+                  ? `Соберите ${Math.abs(myCash).toLocaleString('ru-RU')} ${cur} для «${creditBuy.shortName}»`
+                  : `Погасите долг: ${myCash.toLocaleString('ru-RU')} ${cur}`}
               </span>
               {renderTimerBadge()}
             </div>
@@ -1104,13 +1111,24 @@ export function GameArena({
                   Заложить
                 </button>
               )}
-              <button
-                type="button"
-                onClick={onDeclareBankruptcy}
-                className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-rose-600/30 hover:bg-rose-600/45 border border-rose-400/50 text-rose-100 text-[11px] font-semibold whitespace-nowrap"
-              >
-                Сдаться
-              </button>
+              {creditBuy && onCancelPurchase ? (
+                <button
+                  type="button"
+                  onClick={onCancelPurchase}
+                  data-testid="cancel-credit-purchase"
+                  className="px-2.5 py-1.5 min-h-[44px] btn-theme-surface text-[11px] font-semibold whitespace-nowrap"
+                >
+                  Отказаться → аукцион
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onDeclareBankruptcy}
+                  className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-rose-600/30 hover:bg-rose-600/45 border border-rose-400/50 text-rose-100 text-[11px] font-semibold whitespace-nowrap"
+                >
+                  Сдаться
+                </button>
+              )}
             </div>
           </div>
         );
@@ -1362,7 +1380,7 @@ export function GameArena({
               onClick={onBuy}
               className="btn-theme-primary flex-1 sm:flex-none px-4 py-2 min-h-[44px] font-display text-xs sm:text-sm font-bold whitespace-nowrap"
             >
-              Купить
+              {pendingTile.price > myCash ? `Купить · заложить ${pendingTile.price - myCash}` : 'Купить'}
             </button>
             <button
               type="button"
@@ -1911,7 +1929,7 @@ export function GameArena({
                       <div
                         key={d.id}
                         data-testid="floating-cash-delta"
-                        className={`pointer-events-none absolute top-full mt-0.5 left-1/2 -translate-x-1/2 z-40 font-mono-num text-[10px] font-black px-1.5 py-0.5 rounded-md bg-black/80 border shadow-lg whitespace-nowrap animate-cash-drop ${
+                        className={`pointer-events-none absolute -top-2 right-0.5 z-40 font-mono-num text-[9.5px] font-black px-1.5 py-0.5 rounded-md bg-black/80 border shadow-lg whitespace-nowrap animate-cash-drop ${
                           d.amount > 0
                             ? 'text-emerald-300 border-emerald-400/50'
                             : 'text-rose-300 border-rose-400/50'
@@ -2000,7 +2018,7 @@ export function GameArena({
                           ? 'Дубль · Бросайте ещё раз!'
                           : 'Бросок кубиков'
                         : gameState.phase === 'awaiting_buy' && pendingTile
-                        ? `Сделка: ${pendingTile.name}`
+                        ? `Покупка: ${pendingTile.name}`
                         : 'Завершение хода'}
                     </div>
                   </div>

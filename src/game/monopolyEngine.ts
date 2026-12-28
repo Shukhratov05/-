@@ -510,6 +510,7 @@ function finalizePlayerBankruptcy(
   if (state.debtorId === player.id) {
     state.debtorId = null;
     state.creditorId = null;
+    state.purchaseDebtTileId = null;
   }
   if (
     state.pendingTrade &&
@@ -629,6 +630,7 @@ function handleBankruptcyCheck(
     if (state.debtorId === player.id) {
       state.debtorId = null;
       state.creditorId = null;
+      state.purchaseDebtTileId = null;
       if (state.phase === 'awaiting_debt') {
         finishActionPhase(state);
       }
@@ -1029,6 +1031,37 @@ export function rollDiceAndMove(
   return state;
 }
 
+/**
+ * Calls off a purchase made on credit (see buyCurrentProperty): the money
+ * comes back, the street goes to auction as in the board game. Only while
+ * that purchase is the debt, before anything else happened.
+ */
+export function cancelCreditPurchase(prevState: MonopolyGameState, playerId: string): MonopolyGameState {
+  const tileId = prevState.purchaseDebtTileId;
+  if (prevState.phase !== 'awaiting_debt' || prevState.debtorId !== playerId || tileId == null) return prevState;
+  const state = cloneState(prevState);
+  const tiles = getBoardTiles(state.editionId);
+  const tile = tiles[tileId];
+  const player = state.players.find((p) => p.id === playerId);
+  const own = state.ownership[tileId];
+  if (!tile || !player || !own || own.ownerId !== playerId || own.houses > 0) return prevState;
+  // The price comes back; if the new street itself was mortgaged meanwhile, keep the half already paid out
+  player.money += own.mortgaged ? tile.price - Math.floor(tile.price * 0.5) : tile.price;
+  delete state.ownership[tileId];
+  player.matchStats.propertiesBought = Math.max(0, player.matchStats.propertiesBought - 1);
+  state.debtorId = null;
+  state.creditorId = null;
+  state.purchaseDebtTileId = null;
+  state.phase = 'awaiting_end_turn';
+  pushLog(state, `${player.name} отказался от покупки «${tile.name}» — улица уходит на аукцион.`, 'info');
+  startAuction(state, tile, player, `Ставок на «${tile.name}» нет.`);
+  if (player.money < 0) {
+    // mortgages made meanwhile stay; if still short, it is a real debt now
+    handleBankruptcyCheck(state, player);
+  }
+  return state;
+}
+
 export function buyCurrentProperty(prevState: MonopolyGameState): MonopolyGameState {
   if (prevState.phase !== 'awaiting_buy' || prevState.pendingTileId === null) {
     return prevState;
@@ -1066,6 +1099,7 @@ export function buyCurrentProperty(prevState: MonopolyGameState): MonopolyGameSt
   if (player.money < 0) {
     pushLog(state, `Не хватает ${short} ${cur}: заложите улицы или продайте дома, чтобы оплатить покупку.`, 'alert');
     handleBankruptcyCheck(state, player);
+    if (state.phase === 'awaiting_debt') state.purchaseDebtTileId = tile.id;
     if (state.phase === 'awaiting_debt' || state.phase === 'game_over') return state;
   }
   finishActionPhase(state);
@@ -1462,6 +1496,7 @@ export function sellHouse(
   if (isDebtOwner && actor.money >= 0) {
     state.debtorId = null;
     state.creditorId = null;
+    state.purchaseDebtTileId = null;
     pushLog(state, `✅ ${actor.name} погасил долг и остался в игре!`, 'combo');
     finishActionPhase(state);
   }
@@ -1499,6 +1534,7 @@ export function toggleMortgage(
     if (isDebtOwner && actor.money >= 0) {
       state.debtorId = null;
       state.creditorId = null;
+      state.purchaseDebtTileId = null;
       pushLog(state, `✅ ${actor.name} погасил долг и остался в игре!`, 'combo');
       finishActionPhase(state);
     }
@@ -1718,6 +1754,7 @@ export function acceptTrade(
     if (debtor && debtor.money >= 0) {
       state.debtorId = null;
       state.creditorId = null;
+      state.purchaseDebtTileId = null;
       finishActionPhase(state);
     }
   }
@@ -1800,14 +1837,17 @@ export function evaluateBotTradeDecision(
     const t = tiles[tid];
     if (t?.kind === 'property' && t.group) {
       const rest = tiles.filter((g) => g.kind === 'property' && g.group === t.group && g.id !== tid);
-      if (rest.every((g) => state.ownership[g.id]?.ownerId === humanId)) baseVal *= 1.6;
+      if (rest.every((g) => state.ownership[g.id]?.ownerId === humanId)) baseVal *= 1.45;
     }
+    // Even a plain street is not sold below 115% of its value
+    baseVal *= 1.15;
     // Extra reluctance if giving this street hands opponent a complete monopoly
     botGive += baseVal;
   }
 
   if (botGive <= 0) return botGain > 0;
-  return botGain >= botGive * 0.92;
+  // No discounts: a bot only trades when it gets at least what it gives
+  return botGain >= botGive;
 }
 
 export function applyAfkTimeoutAction(prevState: MonopolyGameState): MonopolyGameState {
@@ -1838,6 +1878,7 @@ export function applyAfkTimeoutAction(prevState: MonopolyGameState): MonopolyGam
       } else {
         next.debtorId = null;
         next.creditorId = null;
+        next.purchaseDebtTileId = null;
         next.phase = 'awaiting_end_turn';
         pushLog(
           next,
@@ -2152,9 +2193,9 @@ export function findBotTradeProposal(state: MonopolyGameState, botId: string): P
           groupTiles.every((g) => g.id !== tile.id) &&
           tiles.some((g) => g.group === tile.group && state.ownership[g.id]?.ownerId === holder.id)
       );
-    const base = (own.mortgaged ? 0.6 : 1) * target.price * 2.75;
+    const base = (own.mortgaged ? 0.6 : 1) * target.price * 2.8;
     const cash = Math.round(Math.max(0, base - (sweetener ? sweetener.tile.price : 0)) / 50) * 50;
-    const reserve = 1500;
+    const reserve = 1000;
     if (bot.money - cash < reserve) continue;
     return {
       fromPlayerId: botId,

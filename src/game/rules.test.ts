@@ -3,6 +3,7 @@ import { getBoardTiles } from './catalog';
 import assert from 'node:assert/strict';
 import {
   BANK_HOUSES,
+  cancelCreditPurchase,
   buildHouseRound,
   buyCurrentProperty,
   countBuildingsInUse,
@@ -246,4 +247,20 @@ test('"+1 дом на квартал" builds one level on every street of the gr
   s = buildHouseRound(s, 1, 'p1');
   assert.equal(s.ownership[1].houses, 1);
   assert.equal(s.ownership[3].houses, 1);
+});
+
+test('a purchase on credit can be called off: money back, street to auction', () => {
+  let s = makeGame();
+  s.players[0].isBot = false;
+  s.ownership[6] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.players[0].money = 100;
+  s.players[0].position = 0;
+  s = rollDiceAndMove(s, [0, 1]);
+  s = buyCurrentProperty(s);
+  assert.equal(s.purchaseDebtTileId, 1);
+  s = cancelCreditPurchase(s, 'p1');
+  assert.equal(s.players[0].money, 100);
+  assert.equal(s.ownership[1], undefined);
+  assert.equal(s.purchaseDebtTileId, null);
+  assert.ok(s.phase === 'awaiting_auction' || s.phase === 'awaiting_end_turn');
 });

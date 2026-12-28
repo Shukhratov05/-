@@ -24,6 +24,7 @@ import {
   buildHouse,
   buildHouseRound,
   buyCurrentProperty,
+  cancelCreditPurchase,
   botActionDelayMs,
   botProposeTrade,
   chooseBotAction,
@@ -1961,10 +1962,11 @@ async function startServer() {
         if (
           gs.phase === 'awaiting_debt' &&
           gs.debtorId === profile.userId &&
-          (action === 'sell_house' || action === 'mortgage' || action === 'bankrupt')
+          (action === 'sell_house' || action === 'mortgage' || action === 'bankrupt' || action === 'cancel_purchase')
         ) {
           let next = gs;
-          if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
+          if (action === 'cancel_purchase') next = cancelCreditPurchase(gs, profile.userId);
+          else if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
           else if (action === 'mortgage') next = toggleMortgage(gs, Number(msg.tileId), profile.userId);
           else if (action === 'bankrupt') next = declareBankruptcy(gs, profile.userId);
           room.gameState = next;

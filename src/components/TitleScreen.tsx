@@ -140,7 +140,7 @@ export function TitleScreen({
                 {profile.displayName}
               </div>
               <div className="text-xs theme-muted">
-                Общий бот · Мафия / Крокодил / Дурак
+                Побед над ботами: {profile.botWins ?? 0}
               </div>
             </div>
           </button>
