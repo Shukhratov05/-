@@ -1,5 +1,5 @@
 import { Lightbulb, X } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 /**
  * One-time tips for new players, shown when the situation first comes up
@@ -109,40 +109,31 @@ export function CoachTipCard({
   onTurnOff: () => void;
 }) {
   const tip = COACH_TIPS[tipId];
+  // Gone by itself after a while: a tip should never sit on the board
+  useEffect(() => {
+    const t = setTimeout(onDismiss, 8000);
+    return () => clearTimeout(t);
+  }, [tipId, onDismiss]);
   return (
     <div
       role="status"
       data-testid="coach-tip"
       data-tip={tipId}
-      className="fixed z-40 left-3 right-3 bottom-[200px] sm:bottom-auto sm:left-auto sm:right-6 sm:top-24 sm:w-[360px] [@media(max-height:520px)]:top-2 [@media(max-height:520px)]:bottom-auto theme-surface border border-[var(--t-accent)]/60 rounded-xl shadow-2xl p-3 animate-pop-in"
+      className="fixed z-40 left-3 right-3 bottom-[196px] sm:bottom-auto sm:left-auto sm:right-6 sm:top-24 sm:w-[340px] [@media(max-height:520px)]:top-auto [@media(max-height:520px)]:bottom-2 [@media(max-height:520px)]:left-auto [@media(max-height:520px)]:w-[320px] theme-surface border border-[var(--t-accent)]/50 rounded-lg shadow-xl px-2.5 py-1.5 animate-pop-in"
     >
-      <div className="flex items-start gap-2.5">
-        <Lightbulb className="w-5 h-5 shrink-0 mt-0.5 theme-accent-text" />
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-bold text-white">{tip.title}</div>
-          <p className="text-xs theme-muted leading-snug mt-0.5">{tip.text}</p>
-          <div className="flex items-center gap-2 mt-2">
-            <button
-              type="button"
-              onClick={onDismiss}
-              className="btn-theme-primary px-4 min-h-[40px] text-xs font-bold"
-            >
-              Понятно
-            </button>
-            <button
-              type="button"
-              onClick={onTurnOff}
-              className="px-2 min-h-[40px] text-[11px] theme-muted hover:text-white underline underline-offset-2"
-            >
-              Без подсказок
-            </button>
-          </div>
-        </div>
+      <div className="flex items-center gap-2">
+        <Lightbulb className="w-4 h-4 shrink-0 theme-accent-text" />
+        <p className="min-w-0 flex-1 text-[11px] leading-snug theme-muted">
+          <span className="font-bold text-white">{tip.title}.</span> {tip.text}{' '}
+          <button type="button" onClick={onTurnOff} className="underline underline-offset-2 hover:text-white">
+            Без подсказок
+          </button>
+        </p>
         <button
           type="button"
           onClick={onDismiss}
           aria-label="Закрыть подсказку"
-          className="w-9 h-9 -mr-1 -mt-1 flex items-center justify-center rounded-lg theme-muted hover:text-white shrink-0"
+          className="w-10 h-10 flex items-center justify-center rounded-lg theme-muted hover:text-white shrink-0"
         >
           <X className="w-4 h-4" />
         </button>

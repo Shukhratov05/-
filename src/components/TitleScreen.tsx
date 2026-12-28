@@ -300,6 +300,14 @@ export function TitleScreen({
                   ))}
                 </div>
               </div>
+              <p className="col-span-2 text-[11px] theme-muted leading-snug" data-testid="rules-caption">
+                {matchRules.classicRules
+                  ? 'Классика: как в настольной игре, без бонусов.'
+                  : 'Неон: джекпот на стоянке, +500 за точный Старт, бонусы за кубики.'}{' '}
+                {matchRules.maxRounds
+                  ? `После ${matchRules.maxRounds} раундов побеждает самый богатый.`
+                  : 'Играем до последнего игрока.'}
+              </p>
             </div>
           )}
 

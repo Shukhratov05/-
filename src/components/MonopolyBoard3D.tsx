@@ -58,10 +58,10 @@ type CameraPreset = 'overview' | 'follow' | 'top';
  */
 function followCameraPose(c: THREE.Vector3, aspect: number): { target: THREE.Vector3; position: THREE.Vector3 } {
   const narrow = aspect < 1;
-  const k = narrow ? 0.97 : 0.85;
+  const k = narrow ? 0.9 : 0.85;
   return {
     target: new THREE.Vector3(c.x * k, 0.2, c.z * k),
-    position: new THREE.Vector3(c.x * (k + 0.05), narrow ? 7 : 6.2, c.z * (k + 0.05) + (narrow ? 5.4 : 4.8)),
+    position: new THREE.Vector3(c.x * (k + 0.03), narrow ? 10 : 6.2, c.z * (k + 0.03) + (narrow ? 7.6 : 4.8)),
   };
 }
 

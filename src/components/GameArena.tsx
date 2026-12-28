@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CoachTipCard, useCoachTips, type CoachTipId } from './CoachTips';
 import {
   AlertTriangle,
@@ -1041,13 +1041,24 @@ export function GameArena({
     if (isMyTurn && gameState.phase === 'awaiting_end_turn' && !canBuildSomewhere) coachWants.push('end_turn');
   }
   const [coachTip, setCoachTip] = useState<CoachTipId | null>(null);
+  const coachShownRef = useRef({ matchId: gameState.id, count: 0 });
+  const dismissCoachTip = useCallback(() => setCoachTip(null), []);
   const coachWantsKey = coachWants.join(',');
   useEffect(() => {
     // keep the shown tip while its situation lasts; otherwise show the next new one
     if (coachTip && coachWants.includes(coachTip)) return;
-    const next = coachWants.find((id) => coach.isPending(id)) ?? null;
+    // at most 3 tips per match, so the first game is not a lecture
+    const perMatch = coachShownRef.current;
+    if (perMatch.matchId !== gameState.id) {
+      perMatch.matchId = gameState.id;
+      perMatch.count = 0;
+    }
+    const next = perMatch.count < 3 ? coachWants.find((id) => coach.isPending(id)) ?? null : null;
     setCoachTip(next);
-    if (next) coach.markSeen(next);
+    if (next) {
+      coach.markSeen(next);
+      perMatch.count += 1;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coachWantsKey]);
 
@@ -1122,18 +1133,15 @@ export function GameArena({
         auction.highestBidderId === null
           ? auction.currentBid
           : auction.currentBid + auction.minIncrement;
-      const bidOptions =
-        auction.highestBidderId === null
-          ? [
-              { label: `${minBid}`, amount: minBid },
-              { label: `${minBid + 100}`, amount: minBid + 100 },
-              { label: `${minBid + 250}`, amount: minBid + 250 },
-            ]
-          : [
-              { label: `+50 (${minBid})`, amount: minBid },
-              { label: `+100`, amount: auction.currentBid + 100 },
-              { label: `+250`, amount: auction.currentBid + 250 },
-            ];
+      // Steps grow with the street's price: 5%, 10% and 25% (in 50s)
+      const step = (k: number) => Math.max(50, Math.round((auctionTile.price * k) / 50) * 50);
+      const bidOptions = [
+        { label: auction.highestBidderId === null ? `${minBid}` : `+${minBid - auction.currentBid} (${minBid})`, amount: minBid },
+        ...[0.1, 0.25]
+          .map((k) => auction.currentBid + step(k))
+          .filter((amount) => amount > minBid)
+          .map((amount) => ({ label: `+${amount - auction.currentBid}`, amount })),
+      ];
       return (
         <div
           className={`rounded-xl border border-amber-400/50 bg-[#0A1020]/95 shadow-xl ${
@@ -1418,7 +1426,7 @@ export function GameArena({
       {coachTip && (
         <CoachTipCard
           tipId={coachTip}
-          onDismiss={() => setCoachTip(null)}
+          onDismiss={dismissCoachTip}
           onTurnOff={() => {
             coach.turnOff();
             setCoachTip(null);
@@ -1853,13 +1861,14 @@ export function GameArena({
                       <div
                         key={d.id}
                         data-testid="floating-cash-delta"
-                        className={`pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 z-40 font-mono-num text-[10px] font-black px-1.5 py-0.5 rounded-md shadow-xl whitespace-nowrap animate-cash-float ${
+                        className={`pointer-events-none absolute top-full mt-0.5 left-1/2 -translate-x-1/2 z-40 font-mono-num text-[10px] font-black px-1.5 py-0.5 rounded-md bg-black/80 border shadow-lg whitespace-nowrap animate-cash-drop ${
                           d.amount > 0
-                            ? 'bg-emerald-500/95 text-slate-950'
-                            : 'bg-rose-500/95 text-white'
+                            ? 'text-emerald-300 border-emerald-400/50'
+                            : 'text-rose-300 border-rose-400/50'
                         }`}
                       >
-                        {d.amount > 0 ? `+${d.amount.toLocaleString('ru-RU')}` : d.amount.toLocaleString('ru-RU')} {cur}
+                        {/* below the chip, so it never covers the balance itself */}
+                        {d.amount > 0 ? `▲ +${d.amount.toLocaleString('ru-RU')}` : `▼ ${d.amount.toLocaleString('ru-RU')}`} {cur}
                       </div>
                     ))}
                   </div>
@@ -1887,6 +1896,7 @@ export function GameArena({
                 canRollDice={isMyTurn && gameState.phase === 'awaiting_roll'}
                 onRoll={onRoll}
                 onOpenChronicle={() => openDrawerToTab('log')}
+                tallTurnPanel={gameState.phase === 'awaiting_auction' || gameState.phase === 'awaiting_debt'}
               />
 
               {/* Mobile portrait turn panel: who moves, what to do, one big action button */}
@@ -2071,7 +2081,7 @@ export function GameArena({
       {rollToast && !activeCombo && (
         <div
           className={`${
-            landscapeRotated ? 'absolute top-10' : 'fixed top-[96px] lg:top-[108px]'
+            landscapeRotated ? 'absolute top-10' : 'fixed top-[150px] sm:top-[96px] lg:top-[108px]'
           } inset-x-0 z-40 flex justify-center pointer-events-none px-3`}
           data-testid="dice-roll-popup"
           role="status"

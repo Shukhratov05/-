@@ -119,6 +119,7 @@ export function MonopolyBoard({
   canRollDice = false,
   onRoll,
   onOpenChronicle,
+  tallTurnPanel = false,
 }: {
   gameState: MonopolyGameState;
   boardSkinId: string;
@@ -134,6 +135,8 @@ export function MonopolyBoard({
   canRollDice?: boolean;
   onRoll?: () => void;
   onOpenChronicle?: () => void;
+  /** The turn panel under the board is taller (auction, debt): leave it room on phones. */
+  tallTurnPanel?: boolean;
 }) {
   const skinItem = getShopItemById(boardSkinId);
   const uiTheme = getUiTheme(uiThemeId);
@@ -572,7 +575,9 @@ export function MonopolyBoard({
           className={
             landscapeMode
               ? 'w-full flex-1 min-h-0'
-              : 'w-full h-[calc(100dvh-330px)] min-h-[300px] max-h-[130vw] sm:max-h-none sm:h-[68vh] lg:h-[75vh] max-h-[820px]'
+              : `w-full ${
+                  tallTurnPanel ? 'h-[calc(100dvh-400px)] min-h-[240px]' : 'h-[calc(100dvh-330px)] min-h-[300px]'
+                } max-h-[130vw] sm:max-h-none sm:h-[68vh] lg:h-[75vh] max-h-[820px]`
           }
           data-testid="monopoly-board-3d"
         >

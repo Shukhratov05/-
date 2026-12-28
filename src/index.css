@@ -583,3 +583,14 @@
   box-shadow: none;
   cursor: not-allowed;
 }
+
+/* Money change under a player chip: drops in, then fades */
+@keyframes cash-drop {
+  0% { transform: translateY(-6px); opacity: 0; }
+  15% { transform: translateY(0); opacity: 1; }
+  80% { transform: translateY(2px); opacity: 1; }
+  100% { transform: translateY(6px); opacity: 0; }
+}
+.animate-cash-drop {
+  animation: cash-drop 1800ms ease-out forwards;
+}
