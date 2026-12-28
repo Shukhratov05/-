@@ -134,7 +134,24 @@ export function GameOverModal({
       aria-modal="true"
       aria-label="Итоги партии"
     >
-      <div className="w-full max-w-md theme-surface p-6 space-y-5 text-center shadow-2xl">
+      {localWon && (
+        // celebration: a short burst of confetti behind the card
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          {Array.from({ length: 36 }, (_, i) => (
+            <span
+              key={i}
+              className="confetti-piece"
+              style={{
+                left: `${(i * 37) % 100}%`,
+                backgroundColor: ['#22D3EE', '#F472B6', '#FACC15', '#A3E635', '#C084FC'][i % 5],
+                animationDelay: `${(i % 9) * 0.12}s`,
+                animationDuration: `${2.2 + (i % 5) * 0.35}s`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+      <div className="relative w-full max-w-md theme-surface p-6 space-y-5 text-center shadow-2xl">
         <div className="space-y-1">
           <div className="text-xs font-semibold theme-accent-text">
             {getEdition(gameState.editionId).name} ·{' '}
@@ -180,6 +197,15 @@ export function GameOverModal({
                   ) : null
                 )}
               </svg>
+              {/* legend: who is which line */}
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[10px] theme-muted">
+                {series.map(({ p }) => (
+                  <span key={p.id} className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-[3px] rounded-full" style={{ backgroundColor: p.color }} />
+                    {p.name}
+                  </span>
+                ))}
+              </div>
             </div>
           );
         })()}
@@ -219,9 +245,14 @@ export function GameOverModal({
           </div>
           <div className="p-3 theme-surface-deep">
             <div className="text-[11px] theme-muted">Рейтинг</div>
-            <div className="font-mono-num text-lg font-bold theme-accent-text mt-1 inline-flex items-center gap-1">
-              <Trophy className="w-4 h-4" />+{reward.rankedPointsEarned}
-            </div>
+            {reward.rankedPointsEarned > 0 ? (
+              <div className="font-mono-num text-lg font-bold theme-accent-text mt-1 inline-flex items-center gap-1">
+                <Trophy className="w-4 h-4" />+{reward.rankedPointsEarned}
+              </div>
+            ) : (
+              // bot matches don't count for the leaderboard: say so instead of a bare +0
+              <div className="text-[11px] leading-tight theme-muted mt-1">только в игре с друзьями</div>
+            )}
           </div>
           <div className="p-3 theme-surface-deep">
             <div className="text-[11px] theme-muted">Капитал</div>

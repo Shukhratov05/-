@@ -101,7 +101,7 @@ export function PropertyQuickActionModal({
     },
     mortgage: {
       title: 'Заложить недвижимость',
-      subtitle: 'Получите +50% от цены города наличными (без домов)',
+      subtitle: 'Банк даёт половину цены улицы; рента с неё не берётся, пока не выкупите',
       icon: Landmark,
       emptyText: 'У вас пока нет свободных активов для залога.',
     },

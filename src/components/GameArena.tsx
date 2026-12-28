@@ -199,6 +199,13 @@ export function GameArena({
   const [chatInput, setChatInput] = useState('');
   const [orientationMode, setOrientationMode] = useState<'portrait' | 'landscape'>('portrait');
   const [rollToast, setRollToast] = useState<RollToastData | null>(null);
+  // short explanation when a dimmed dock button is tapped
+  const [dockHint, setDockHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!dockHint) return;
+    const t = window.setTimeout(() => setDockHint(null), 2600);
+    return () => clearTimeout(t);
+  }, [dockHint]);
   const lastSeenRollSeqRef = useRef<number>(gameState.lastDiceRollSeq ?? 0);
   const prevBalancesRef = useRef<Record<string, number>>({});
   const prevMatchIdRef = useRef<string>(gameState.id);
@@ -1476,9 +1483,15 @@ export function GameArena({
       active: canBuildAny || canSellHouseAny,
       badge: actionHints.buildableTileIds.length,
       highlightBadge: actionHints.buildableTileIds.length > 0,
-      // nothing to build or sell yet: the button stays dim and does nothing
+      // nothing to build or sell yet: say why instead of doing nothing
       onClick: () => {
         if (canBuildAny || canSellHouseAny) setQuickActionModal('build');
+        else
+          setDockHint(
+            actionHints.monopolyGroups.length === 0
+              ? 'Строить можно, когда у вас весь квартал одного цвета'
+              : 'Сейчас строить нельзя: не хватает денег или домов в банке'
+          );
       },
     },
     {
@@ -1741,14 +1754,13 @@ export function GameArena({
                             />
                           )}
                         </div>
-                        <div className="text-[9.5px] font-semibold text-white truncate">
-                          {p.name}
-                          {Boolean(gameState.maxRounds) && !p.bankrupt && (
-                            <span className="ml-1 font-mono-num theme-muted font-normal" title="Капитал">
-                              · кап. {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
-                            </span>
-                          )}
-                        </div>
+                        <div className="text-[9.5px] font-semibold text-white truncate">{p.name}</div>
+                        {/* capital on its own line: inline it was cut to «кап. 1…» */}
+                        {Boolean(gameState.maxRounds) && !p.bankrupt && (
+                          <div className="text-[9px] font-mono-num theme-muted leading-tight" title="Капитал">
+                            кап. {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
+                          </div>
+                        )}
                       </div>
                       <div className="shrink-0">
                         <TokenSprite tokenId={p.equipped.token} color={p.color} size={13} />
@@ -2039,6 +2051,13 @@ export function GameArena({
                       className="block w-full text-left text-[10.5px] theme-muted truncate leading-tight mt-0.5"
                     >
                       {latestLog?.text || `Ход ${gameState.turnNumber}`}
+                      {/* mini-feed: two earlier events, so you see what bots did without opening the menu */}
+                      {(gameState.phase === 'awaiting_roll' || !isMyTurn) &&
+                        gameState.logs.slice(1, 3).map((l) => (
+                          <span key={l.id} className="block truncate opacity-60">
+                            {l.text}
+                          </span>
+                        ))}
                     </button>
                   </div>
                   {gameState.lastDice && (
@@ -2212,6 +2231,16 @@ export function GameArena({
           ===================================================================== */}
 
       {/* 1. Upright Dice Roll & Chance/Treasury Card Result Toast */}
+      {dockHint && (
+        <div
+          role="status"
+          data-testid="dock-hint"
+          className="fixed left-1/2 -translate-x-1/2 bottom-[92px] z-[70] max-w-[340px] w-[calc(100%-32px)] px-3 py-2 rounded-xl bg-slate-900/95 border border-cyan-400/40 text-[12px] text-white text-center shadow-xl"
+        >
+          {dockHint}
+        </div>
+      )}
+
       {rollToast && !activeCombo && (
         <div
           className={`${

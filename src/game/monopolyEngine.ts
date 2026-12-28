@@ -1240,7 +1240,8 @@ function startAuction(state: MonopolyGameState, tile: BoardTile, player: GamePla
     finishActionPhase(state);
     return;
   }
-  const minStartBid = Math.max(50, Math.round((tile.price * 0.5) / 50) * 50);
+  // Board game: bidding may start at any price; we open at 10% so auctions stay short
+  const minStartBid = Math.max(50, Math.round((tile.price * 0.1) / 50) * 50);
   // Build bidder order starting from the next player after the decliner so everyone gets a fair bid
   const orderedBidders: string[] = [];
   const total = state.players.length;

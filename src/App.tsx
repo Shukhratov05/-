@@ -132,9 +132,10 @@ export default function App() {
   // Bot matches: bots act faster (remembered between matches)
   const [botsFast, setBotsFast] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('neon_bots_fast') === '1';
+      // fast bots by default (jury: ×1 felt slow); an explicit choice of ×1 is kept
+      return localStorage.getItem('neon_bots_fast') !== '0';
     } catch {
-      return false;
+      return true;
     }
   });
   const [matchRules, setMatchRules] = useState<MatchRules>(() => {
