@@ -200,7 +200,7 @@ function loadStore(): PersistedStore {
           p.ownedItems.unshift('theme_dynasty');
         }
         if (!p.equipped.theme) {
-          p.equipped.theme = 'theme_dynasty';
+          p.equipped.theme = 'theme_cyberpunk';
         }
       }
       const rawRooms = parsed.rooms ?? {};

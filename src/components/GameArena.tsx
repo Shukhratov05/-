@@ -1445,8 +1445,8 @@ export function GameArena({
                     onClick={act.onClick}
                     className={`relative w-full px-2.5 py-2 min-h-[38px] rounded-xl border flex items-center justify-between gap-1.5 text-left transition-all active:scale-95 ${
                       act.active
-                        ? 'tab-theme-active shadow-md'
-                        : 'btn-theme-surface opacity-70 hover:opacity-100'
+                        ? 'dock-action-available'
+                        : 'btn-theme-surface opacity-60 hover:opacity-100'
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
@@ -1938,8 +1938,8 @@ export function GameArena({
                         onClick={act.onClick}
                         className={`relative py-1.5 px-1 rounded-lg border flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
                           act.active
-                            ? 'tab-theme-active'
-                            : 'btn-theme-surface opacity-70 hover:opacity-100'
+                            ? 'dock-action-available'
+                            : 'btn-theme-surface opacity-60 hover:opacity-100'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
@@ -1985,8 +1985,8 @@ export function GameArena({
                     onClick={act.onClick}
                     className={`relative py-1.5 px-1 min-h-[48px] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
                       act.active
-                        ? 'tab-theme-active'
-                        : 'bg-[#080C17]/80 border-white/10 text-slate-300 opacity-75 hover:opacity-100'
+                        ? 'dock-action-available'
+                        : 'bg-[#080C17]/80 border-white/10 text-slate-400 opacity-60 hover:opacity-100'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -2013,7 +2013,7 @@ export function GameArena({
                 type="button"
                 onClick={() => openDrawerToTab(dockTab)}
                 aria-label="Открыть хронику, игроков и чат"
-                className="py-1.5 px-1 min-h-[48px] rounded-xl btn-theme-primary flex flex-col items-center justify-center gap-0.5 shadow-md active:scale-95"
+                className="py-1.5 px-1 min-h-[48px] rounded-xl border dock-action-available flex flex-col items-center justify-center gap-0.5 active:scale-95"
               >
                 <List className="w-4 h-4 shrink-0" />
                 <span className="text-[9px] font-bold leading-none">Меню</span>

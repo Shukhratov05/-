@@ -3,7 +3,7 @@ import { Dice3DView } from './ShopToken3DPreview';
 import { TelegramDiceCube } from './TelegramDiceCube';
 
 export function ThemedMonopolyLogo({
-  themeId = 'theme_dynasty',
+  themeId = 'theme_cyberpunk',
   className = 'w-full max-w-md',
 }: {
   themeId?: string;
@@ -17,7 +17,7 @@ export function ThemedMonopolyLogo({
         xmlns="http://www.w3.org/2000/svg"
         className={className}
         role="img"
-        aria-label="Императорская Монополия"
+        aria-label="Неон Монополия"
       >
         <defs>
           <linearGradient id="dynGold" x1="0" y1="0" x2="480" y2="120" gradientUnits="userSpaceOnUse">
@@ -53,7 +53,7 @@ export function ThemedMonopolyLogo({
           fontSize="14"
           letterSpacing="5.5"
         >
-          ИМПЕРАТОРСКАЯ
+          НЕОН
         </text>
         <text
           x="92"
@@ -81,7 +81,7 @@ export function ThemedMonopolyLogo({
         xmlns="http://www.w3.org/2000/svg"
         className={className}
         role="img"
-        aria-label="Королевская Монополия"
+        aria-label="Неон Монополия"
       >
         <defs>
           <linearGradient id="medBronze" x1="0" y1="0" x2="480" y2="120" gradientUnits="userSpaceOnUse">
@@ -122,7 +122,7 @@ export function ThemedMonopolyLogo({
           fontSize="14"
           letterSpacing="5.5"
         >
-          КОРОЛЕВСКАЯ
+          НЕОН
         </text>
         <text
           x="90"
@@ -149,7 +149,7 @@ export function ThemedMonopolyLogo({
         xmlns="http://www.w3.org/2000/svg"
         className={className}
         role="img"
-        aria-label="Токио Аниме Монополия"
+        aria-label="Неон Монополия"
       >
         <g>
           <polygon
@@ -174,7 +174,7 @@ export function ThemedMonopolyLogo({
           fontSize="18"
           letterSpacing="4"
         >
-          ТОКИО · АНИМЕ
+          НЕОН
         </text>
         <text
           x="91"
@@ -215,7 +215,7 @@ export function ThemedMonopolyLogo({
         xmlns="http://www.w3.org/2000/svg"
         className={className}
         role="img"
-        aria-label="Стимпанк Монополия"
+        aria-label="Неон Монополия"
       >
         <defs>
           <linearGradient id="spBrass" x1="0" y1="0" x2="480" y2="120" gradientUnits="userSpaceOnUse">
@@ -242,7 +242,7 @@ export function ThemedMonopolyLogo({
           fontSize="14"
           letterSpacing="5.5"
         >
-          ВИКТОРИАНСКИЙ СТИМПАНК
+          НЕОН
         </text>
         <text
           x="90"
@@ -270,7 +270,7 @@ export function ThemedMonopolyLogo({
         xmlns="http://www.w3.org/2000/svg"
         className={className}
         role="img"
-        aria-label="Ар-Деко Нуар Монополия"
+        aria-label="Неон Монополия"
       >
         <defs>
           <linearGradient id="noirGold" x1="0" y1="0" x2="480" y2="120" gradientUnits="userSpaceOnUse">
@@ -293,7 +293,7 @@ export function ThemedMonopolyLogo({
           fontSize="13.5"
           letterSpacing="6.5"
         >
-          АР-ДЕКО · НУАР
+          НЕОН
         </text>
         <text
           x="90"
@@ -319,7 +319,7 @@ export function ThemedMonopolyLogo({
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       role="img"
-      aria-label="Киберпанк Монополия"
+      aria-label="Неон Монополия"
     >
       <defs>
         <linearGradient id="nmCyanGold" x1="0" y1="0" x2="460" y2="120" gradientUnits="userSpaceOnUse">
@@ -358,7 +358,7 @@ export function ThemedMonopolyLogo({
         fontSize="18"
         letterSpacing="4.5"
       >
-        КИБЕРПАНК 2099
+        НЕОН
       </text>
       <text
         x="82"

@@ -184,8 +184,8 @@ export function TitleScreen({
           />
 
           <p className="text-sm sm:text-base theme-muted leading-relaxed max-w-lg">
-            Официальная 3D-доска на 40 клеток с фото городов, объёмными фигурками,
-            6 мирами оформления и общим кошельком Telegram-бота.
+            3D-доска на 40 клеток с фото городов и объёмными фигурками.
+            Играйте с ботами или с друзьями прямо в Telegram.
           </p>
 
           {/* Official Monopoly Edition Selector */}
@@ -193,9 +193,9 @@ export function TitleScreen({
             <div className="flex items-center justify-between gap-2 text-xs font-semibold theme-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Globe2 className="w-3.5 h-3.5 theme-accent-text" />
-                Официальная версия (40 клеток)
+                Версия поля
               </span>
-              <span className="text-[11px]">{activeTheme.eraTag}</span>
+              <span className="text-[11px]">Стиль: {activeTheme.shortName}</span>
             </div>
             <div
               className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 theme-surface"

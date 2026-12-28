@@ -418,7 +418,7 @@ export function HubOverlay({
   const isEquipped = (item: ShopItem) => {
     if (item.category === 'emoji') return false;
     if (item.category === 'theme') {
-      return (profile.equipped.theme || 'theme_dynasty') === item.id;
+      return (profile.equipped.theme || 'theme_cyberpunk') === item.id;
     }
     return profile.equipped[item.category] === item.id;
   };

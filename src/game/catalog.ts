@@ -573,7 +573,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     id: 'board_emerald_classic',
     category: 'board',
     name: 'Изумруд Классик',
-    description: 'Официальная зелёная классика в 3D-дереве с латунными кантами и куполом банка.',
+    description: 'Зелёная классика в 3D-дереве с латунными кантами и куполом банка.',
     price: 450,
     rarity: 'rare',
     accentHex: '#10B981',

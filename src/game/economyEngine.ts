@@ -32,6 +32,8 @@ export function createDefaultProfile(
     botWins: 0,
     botGames: 0,
     ownedItems: [
+      // Neon is the house style, matching the default board
+      'theme_cyberpunk',
       'theme_dynasty',
       'board_neon_city',
       'token_crystal',
@@ -41,7 +43,7 @@ export function createDefaultProfile(
       'emoji_stonks',
     ],
     equipped: {
-      theme: 'theme_dynasty',
+      theme: 'theme_cyberpunk',
       board: 'board_neon_city',
       token: 'token_crystal',
       dice: 'dice_plasma',
