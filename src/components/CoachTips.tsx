@@ -104,8 +104,11 @@ export function CoachTipCard({
   onDismiss,
   onTurnOff,
   raised = false,
+  inline = false,
 }: {
   tipId: CoachTipId;
+  /** Part of the turn panel (phones held upright) instead of floating over the board. */
+  inline?: boolean;
   /** The turn panel under the board is taller (buy, auction): sit higher on phones. */
   raised?: boolean;
   onDismiss: () => void;
@@ -122,8 +125,8 @@ export function CoachTipCard({
       role="status"
       data-testid="coach-tip"
       data-tip={tipId}
-      style={{ ['--coach-bottom' as string]: raised ? '300px' : '216px' }}
-      className="fixed z-40 left-3 right-3 bottom-[var(--coach-bottom,216px)] sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[380px] sm:bottom-28 [@media(max-height:520px)]:left-[176px] [@media(max-height:520px)]:translate-x-0 [@media(max-height:520px)]:bottom-[76px] [@media(max-height:520px)]:w-[300px] theme-surface border border-[var(--t-accent)]/50 rounded-lg shadow-xl px-2.5 py-1.5 animate-pop-in"
+      style={inline ? undefined : { ['--coach-bottom' as string]: raised ? '300px' : '216px' }}
+      className={inline ? 'theme-surface-deep border border-[var(--t-accent)]/40 rounded-lg px-2.5 py-1 animate-pop-in' : 'fixed z-40 left-3 right-3 bottom-[var(--coach-bottom,216px)] sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[380px] sm:bottom-28 [@media(max-height:520px)]:left-[176px] [@media(max-height:520px)]:translate-x-0 [@media(max-height:520px)]:bottom-[76px] [@media(max-height:520px)]:w-[300px] theme-surface border border-[var(--t-accent)]/50 rounded-lg shadow-xl px-2.5 py-1.5 animate-pop-in'}
     >
       <div className="flex items-center gap-2">
         <Lightbulb className="w-4 h-4 shrink-0 theme-accent-text" />

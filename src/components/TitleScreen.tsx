@@ -57,6 +57,7 @@ export function TitleScreen({
   onOpenHub: (tab: HubTab, category?: ShopCategory) => void;
 }) {
   const [bgFailed, setBgFailed] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const currentEdition = getEdition(selectedEdition);
   const activeTheme = getUiTheme(profile?.equipped.theme);
 
@@ -190,6 +191,28 @@ export function TitleScreen({
             Играйте с ботами или с друзьями прямо в Telegram.
           </p>
 
+          {/* Match settings folded into one line; "Изменить" opens them */}
+          <div className="w-full max-w-lg">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((v) => !v)}
+              aria-expanded={settingsOpen}
+              data-testid="match-settings-toggle"
+              className="w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-lg btn-theme-surface text-xs"
+            >
+              <span className="truncate text-left">
+                <span className="theme-muted">Партия: </span>
+                <span className="font-semibold text-white">
+                  {currentEdition.shortName}
+                  {matchRules ? ` · ${matchRules.classicRules ? 'Классика' : 'Неон'} · ${matchRules.maxRounds ? `${matchRules.maxRounds} раундов` : 'без лимита'}` : ''}
+                  {fastStart ? ' · быстрый старт' : ''}
+                </span>
+              </span>
+              <span className="theme-accent-text font-semibold shrink-0">{settingsOpen ? 'Свернуть' : 'Изменить'}</span>
+            </button>
+          </div>
+          {settingsOpen && (
+            <>
           {/* Official Monopoly Edition Selector */}
           <div className="w-full max-w-lg space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-semibold theme-muted">
@@ -309,6 +332,9 @@ export function TitleScreen({
                   : 'Играем до последнего игрока.'}
               </p>
             </div>
+          )}
+
+            </>
           )}
 
           {/* Seamless Rejoin Banner for Active Multiplayer Room */}

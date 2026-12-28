@@ -264,3 +264,13 @@ test('a purchase on credit can be called off: money back, street to auction', ()
   assert.equal(s.purchaseDebtTileId, null);
   assert.ok(s.phase === 'awaiting_auction' || s.phase === 'awaiting_end_turn');
 });
+
+test('the chronicle speaks of Леди Неон in the feminine', () => {
+  let s = makeGame();
+  s.players[1].name = 'Леди Неон';
+  s.currentPlayerIndex = 1;
+  s.players[1].position = 0;
+  s = rollDiceAndMove(s, [0, 1]);
+  s = buyCurrentProperty(s);
+  assert.match(s.logs[0].text, /Леди Неон приобрела/);
+});

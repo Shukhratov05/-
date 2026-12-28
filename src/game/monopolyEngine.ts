@@ -459,12 +459,46 @@ function cloneState(state: MonopolyGameState): MonopolyGameState {
   };
 }
 
+/** Bots with a feminine name; the chronicle speaks of them in the feminine. */
+const FEMININE_BOT_NAMES = new Set(['Леди Неон']);
+
+/** Past-tense verbs used in the chronicle, masculine -> feminine. */
+const FEMININE_VERB_MAP: Record<string, string> = {
+  приобрёл: 'приобрела',
+  ушёл: 'ушла',
+  прошёл: 'прошла',
+  вышел: 'вышла',
+  отправлен: 'отправлена',
+  обанкротился: 'обанкротилась',
+  отказался: 'отказалась',
+};
+for (const v of [
+  'заплатил', 'оплатил', 'получил', 'прибыл', 'выбросил', 'построил', 'продал', 'заложил', 'выкупил',
+  'выставил', 'предложил', 'забрал', 'открыл', 'поднял', 'стал', 'собрал', 'погасил', 'заглянул',
+  'выиграл', 'встал', 'принял', 'отклонил', 'сделал', 'пропустил', 'бросил', 'отдал', 'остановился',
+]) {
+  FEMININE_VERB_MAP[v] = v.endsWith('ся') ? `${v.slice(0, -2)}ась` : `${v}а`;
+}
+// Cyrillic-aware word match (\b does not see Cyrillic letters)
+const FEMININE_VERB_RE = new RegExp(`(?<!\\p{L})(${Object.keys(FEMININE_VERB_MAP).join('|')})(?!\\p{L})`, 'gu');
+
 function pushLog(
   state: MonopolyGameState,
   text: string,
   tone: 'info' | 'cash' | 'combo' | 'alert' = 'info'
 ) {
-  state.logs = [makeLog(text, tone), ...state.logs].slice(0, 30);
+  // "Леди Неон заплатила", not "заплатил": fix verb endings for the subject that opens the line
+  const subject = state.players.find((p) => text.startsWith(p.name) || text.startsWith(`⚠️ ${p.name}`) || text.startsWith(`✅ ${p.name}`));
+  let line = text;
+  if (subject && FEMININE_BOT_NAMES.has(subject.name)) {
+    // only the clause right after the name, up to the first sentence end
+    const at = line.indexOf(subject.name) + subject.name.length;
+    const end = line.slice(at).search(/[.!]/);
+    const cut = end === -1 ? line.length : at + end;
+    const clause = line.slice(at, cut).replace(FEMININE_VERB_RE, (w) => FEMININE_VERB_MAP[w] ?? w);
+    line = line.slice(0, at) + clause + line.slice(cut);
+  }
+  state.logs = [makeLog(line, tone), ...state.logs].slice(0, 30);
 }
 
 export function getMaxRecoverableCash(

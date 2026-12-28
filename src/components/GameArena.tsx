@@ -1051,6 +1051,8 @@ export function GameArena({
     if (isMyTurn && gameState.phase === 'awaiting_end_turn' && !canBuildSomewhere) coachWants.push('end_turn');
   }
   const [coachTip, setCoachTip] = useState<CoachTipId | null>(null);
+  // Phones held upright: the tip is part of the turn panel, not a layer over the board
+  const coachInline = !isLandscape && viewport.w < 1024;
   const coachShownRef = useRef({ matchId: gameState.id, count: 0 });
   const dismissCoachTip = useCallback(() => setCoachTip(null), []);
   const coachWantsKey = coachWants.join(',');
@@ -1457,7 +1459,10 @@ export function GameArena({
       active: canBuildAny || canSellHouseAny,
       badge: actionHints.buildableTileIds.length,
       highlightBadge: actionHints.buildableTileIds.length > 0,
-      onClick: () => setQuickActionModal('build'),
+      // nothing to build or sell yet: the button stays dim and does nothing
+      onClick: () => {
+        if (canBuildAny || canSellHouseAny) setQuickActionModal('build');
+      },
     },
     {
       id: 'sell' as const,
@@ -1495,7 +1500,7 @@ export function GameArena({
       data-orientation-mode={orientationMode}
       data-landscape-rotated={String(landscapeRotated)}
     >
-      {coachTip && (
+      {coachTip && !coachInline && (
         <CoachTipCard
           tipId={coachTip}
           raised={['awaiting_buy', 'awaiting_auction', 'awaiting_debt'].includes(gameState.phase)}
@@ -1985,7 +1990,8 @@ export function GameArena({
                 tallTurnPanel={
                   gameState.phase === 'awaiting_auction' ||
                   gameState.phase === 'awaiting_debt' ||
-                  (gameState.phase === 'awaiting_buy' && isMyTurn)
+                  (gameState.phase === 'awaiting_buy' && isMyTurn) ||
+                  Boolean(coachTip && coachInline)
                 }
               />
 
@@ -1997,8 +2003,17 @@ export function GameArena({
                     style={{ backgroundColor: activePlayer.color, color: activePlayer.color }}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-bold text-white truncate leading-tight">
-                      {isMyTurn ? 'Ваш ход' : `Ходит ${activePlayer.name}`} · {turnTitle}
+                    {/* Whose turn, large and in the player's colour; then what is happening */}
+                    <div className="text-[13px] font-extrabold truncate leading-tight" data-testid="turn-owner">
+                      {isMyTurn ? (
+                        <span className="text-white">Ваш ход</span>
+                      ) : (
+                        <>
+                          <span className="text-white/80 font-bold">Ходит </span>
+                          <span style={{ color: activePlayer.color }}>{activePlayer.name}</span>
+                        </>
+                      )}
+                      <span className="theme-muted font-semibold text-[11px]"> · {turnTitle}</span>
                     </div>
                     <button
                       type="button"
@@ -2014,6 +2029,17 @@ export function GameArena({
                     </span>
                   )}
                 </div>
+                {coachTip && coachInline && (
+                  <CoachTipCard
+                    inline
+                    tipId={coachTip}
+                    onDismiss={dismissCoachTip}
+                    onTurnOff={() => {
+                      coach.turnOff();
+                      setCoachTip(null);
+                    }}
+                  />
+                )}
                 {renderPrimaryTurnControls(false, false)}
               </div>
             </div>
