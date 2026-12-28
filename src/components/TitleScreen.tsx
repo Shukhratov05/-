@@ -222,6 +222,17 @@ export function TitleScreen({
               </span>
               <span className="theme-accent-text font-semibold shrink-0">{settingsOpen ? 'Свернуть' : 'Изменить'}</span>
             </button>
+            {/* the default house rules, said plainly before the first match */}
+            {matchRules && !settingsOpen && (
+              <p className="mt-1 text-[11px] theme-muted leading-snug text-left px-1" data-testid="rules-summary">
+                {matchRules.classicRules
+                  ? 'Правила настольной игры, без бонусов.'
+                  : 'Неон: джекпот на стоянке, бонусы за дубли и точный Старт.'}{' '}
+                {matchRules.maxRounds
+                  ? `После ${matchRules.maxRounds} раундов побеждает самый богатый.`
+                  : 'Играем до последнего игрока.'}
+              </p>
+            )}
           </div>
           {settingsOpen && (
             <>

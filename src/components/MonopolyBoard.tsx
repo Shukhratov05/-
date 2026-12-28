@@ -830,10 +830,10 @@ export function MonopolyBoard({
                 const nameLen = tile.shortName.length;
                 const nameSizeClass =
                   nameLen >= 10
-                    ? 'text-[7.5px] sm:text-[8.5px]'
+                    ? 'text-[9px] sm:text-[9.5px]'
                     : nameLen >= 7
-                    ? 'text-[8.5px] sm:text-[9.5px]'
-                    : 'text-[9.5px] sm:text-[10.5px]';
+                    ? 'text-[10px] sm:text-[10.5px]'
+                    : 'text-[11px] sm:text-[11.5px]';
 
                 const amountText =
                   tile.price > 0
@@ -869,6 +869,8 @@ export function MonopolyBoard({
                           : owner
                           ? owner.color
                           : 'rgba(71, 85, 105, 0.72)',
+                      // owned: a thick ring in the owner's colour, readable on the zoomed-out map
+                      borderWidth: owner && !isSelected && !isPending ? 3 : undefined,
                       boxShadow: isActiveHere
                         ? `inset 0 0 12px ${activePlayer.color}66`
                         : isMonopoly && owner
@@ -902,17 +904,17 @@ export function MonopolyBoard({
 
                     {/* Top District Color Bar + Houses/Hotel/Monopoly Indicator */}
                     <div
-                      className="relative z-10 w-full h-[6px] sm:h-[8px] rounded-[2px] shrink-0 flex items-center justify-end gap-0.5 px-0.5"
+                      className={`relative z-10 w-full ${own && own.houses > 0 ? 'h-[12px]' : 'h-[6px] sm:h-[8px]'} rounded-[2px] shrink-0 flex items-center justify-end gap-0.5 px-0.5`}
                       style={{ backgroundColor: accent }}
                     >
                       {own && own.houses > 0 && own.houses < 5 && (
-                        <span className="text-[7px] leading-none font-black text-slate-950 font-mono-num">
-                          {own.houses}д
+                        <span className="text-[10px] leading-none font-black text-slate-950 font-mono-num">
+                          🏠{own.houses}
                         </span>
                       )}
                       {own && own.houses === 5 && (
-                        <span className="text-[7px] leading-none font-black text-slate-950">
-                          H★
+                        <span className="text-[10px] leading-none font-black text-slate-950">
+                          🏨
                         </span>
                       )}
                       {isMonopoly && own && own.houses === 0 && !own.mortgaged && (
@@ -951,7 +953,7 @@ export function MonopolyBoard({
                       </span>
                       {amountText && (
                         <span
-                          className={`font-mono-num text-[7.5px] sm:text-[9px] leading-[1.1] font-bold whitespace-nowrap mt-[1px] ${
+                          className={`font-mono-num text-[9.5px] sm:text-[10px] leading-[1.1] font-bold whitespace-nowrap mt-[1px] ${
                             tile.kind === 'tax'
                               ? 'text-rose-300'
                               : tile.kind === 'corner_go'

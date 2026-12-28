@@ -1737,7 +1737,8 @@ export function createTileFaceTexture(
   const pad = 14;
   // A wide colour band: the group reads from across the board
   const headerH = tile.group || tile.kind === 'station' || tile.kind === 'utility' ? 92 : 0;
-  const footerH = 168;
+  // a tall nameplate: name and price must read from the overview camera on a phone
+  const footerH = 224;
 
   // 1. Draw real city photograph cleanly
   if (tile.photo) {
@@ -1876,25 +1877,25 @@ export function createTileFaceTexture(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const nameText = tile.shortName;
-  const nameFontSize = nameText.length > 12 ? 50 : nameText.length > 9 ? 58 : 68;
+  const nameFontSize = nameText.length > 12 ? 62 : nameText.length > 9 ? 72 : 84;
   ctx.font = `800 ${nameFontSize}px "Manrope", system-ui, sans-serif`;
   ctx.fillStyle = nameTextColor;
-  ctx.fillText(nameText, size / 2, footerY + 58, size - 36);
+  ctx.fillText(nameText, size / 2, footerY + 70, size - 30);
 
-  ctx.font = '700 46px "JetBrains Mono", system-ui, monospace';
+  ctx.font = '800 60px "JetBrains Mono", system-ui, monospace';
   if (tile.price > 0) {
     ctx.fillStyle = ownerColor || priceDefaultColor;
-    ctx.fillText(`${tile.price} ${currencySymbol}`, size / 2, footerY + 122, size - 44);
+    ctx.fillText(`${tile.price} ${currencySymbol}`, size / 2, footerY + 160, size - 36);
   } else if (tile.taxAmount) {
     ctx.fillStyle = isLightBoard ? '#BE123C' : '#FB7185';
-    ctx.fillText(`-${tile.taxAmount} ${currencySymbol}`, size / 2, footerY + 122, size - 44);
+    ctx.fillText(`-${tile.taxAmount} ${currencySymbol}`, size / 2, footerY + 160, size - 36);
   } else if (tile.kind === 'corner_go') {
     ctx.fillStyle = isLightBoard ? '#047857' : '#34D399';
-    ctx.fillText('+ЗАРПЛАТА', size / 2, footerY + 122, size - 44);
+    ctx.fillText('+ЗАРПЛАТА', size / 2, footerY + 160, size - 36);
   } else {
     ctx.fillStyle = subTextColor;
     ctx.font = '700 32px "Manrope", system-ui, sans-serif';
-    ctx.fillText(tile.name, size / 2, footerY + 122, size - 44);
+    ctx.fillText(tile.name, size / 2, footerY + 160, size - 36);
   }
 
   // 5. Crisp tile frame + owner highlight border
@@ -1905,10 +1906,11 @@ export function createTileFaceTexture(
   // 6. Houses / Hotel badge if built
   if (houses > 0) {
     ctx.fillStyle = houses === 5 ? '#F43F5E' : '#10B981';
-    ctx.fillRect(size - 120, pad + headerH + 14, 98, 48);
+    // a large badge: the number of houses reads from the overview camera
+    ctx.fillRect(size - 190, pad + headerH + 12, 168, 84);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 30px "Manrope", system-ui, sans-serif';
-    ctx.fillText(houses === 5 ? 'H★' : `${houses}Д`, size - 71, pad + headerH + 39);
+    ctx.font = '900 58px "Manrope", system-ui, sans-serif';
+    ctx.fillText(houses === 5 ? 'ОТЕЛЬ' : `${houses} ДОМ`, size - 106, pad + headerH + 56, 160);
   }
 
   // 7. Mortgage diagonal stamp
