@@ -2130,6 +2130,11 @@ export function botProposeTrade(prevState: MonopolyGameState, botId: string): Mo
   return marked;
 }
 
+/** Cash a bot keeps in hand for rents: 15% of the edition's starting money, at least 2 000. */
+function botCashReserve(state: MonopolyGameState): number {
+  return Math.max(2000, Math.round(getEdition(state.editionId).startingMoney * 0.15));
+}
+
 /** Pause before a bot acts; "fast" is the speed-up toggle in bot matches. */
 export function botActionDelayMs(action: BotActionType, fast = false): number {
   const quick =
@@ -2173,7 +2178,7 @@ export function chooseBotAction(state: MonopolyGameState): BotActionType | null 
 
     if (
       tile &&
-      bidder.money >= minRequired + 450 &&
+      bidder.money - minRequired >= botCashReserve(state) &&
       minRequired <= maxWilling
     ) {
       const bump = minRequired + 100 <= maxWilling && bidder.money >= minRequired + 900 ? 50 : 0;
@@ -2206,7 +2211,13 @@ export function chooseBotAction(state: MonopolyGameState): BotActionType | null 
 
   if (state.phase === 'awaiting_buy' && state.pendingTileId !== null) {
     const tile = tiles[state.pendingTileId];
-    if (tile && player.money >= tile.price + 400) {
+    // Keep a cash cushion for rents; a street that builds toward a colour group is worth dipping into it
+    const helpsGroup =
+      tile?.kind === 'property' &&
+      tile.group &&
+      tiles.some((t) => t.group === tile.group && state.ownership[t.id]?.ownerId === player.id);
+    const reserve = botCashReserve(state) * (helpsGroup ? 0.5 : 1);
+    if (tile && player.money - tile.price >= reserve) {
       return { type: 'buy' };
     }
     return { type: 'decline' };
@@ -2223,7 +2234,7 @@ export function chooseBotAction(state: MonopolyGameState): BotActionType | null 
         tile &&
         own.ownerId === player.id &&
         tile.houseCost &&
-        player.money >= tile.houseCost + 1000 &&
+        player.money - tile.houseCost >= botCashReserve(state) * 1.2 &&
         !getBuildBlockReason(state, tileId, player.id)
       ) {
         return { type: 'build', tileId };

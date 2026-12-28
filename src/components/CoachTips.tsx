@@ -119,7 +119,7 @@ export function CoachTipCard({
       role="status"
       data-testid="coach-tip"
       data-tip={tipId}
-      className="fixed z-40 left-3 right-3 bottom-[196px] sm:bottom-auto sm:left-auto sm:right-6 sm:top-24 sm:w-[340px] [@media(max-height:520px)]:top-auto [@media(max-height:520px)]:bottom-2 [@media(max-height:520px)]:left-auto [@media(max-height:520px)]:w-[320px] theme-surface border border-[var(--t-accent)]/50 rounded-lg shadow-xl px-2.5 py-1.5 animate-pop-in"
+      className="fixed z-40 left-3 right-3 bottom-[196px] sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[380px] sm:bottom-28 [@media(max-height:520px)]:left-[176px] [@media(max-height:520px)]:translate-x-0 [@media(max-height:520px)]:bottom-[76px] [@media(max-height:520px)]:w-[300px] theme-surface border border-[var(--t-accent)]/50 rounded-lg shadow-xl px-2.5 py-1.5 animate-pop-in"
     >
       <div className="flex items-center gap-2">
         <Lightbulb className="w-4 h-4 shrink-0 theme-accent-text" />
