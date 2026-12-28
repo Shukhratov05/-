@@ -598,10 +598,10 @@ export function HubOverlay({
                       </div>
 
                       <div className="min-w-0 flex-1 px-0.5">
-                        <h3 className="font-display text-[13px] sm:text-base font-bold leading-tight truncate">
+                        <h3 className="font-display text-[13px] sm:text-base font-bold leading-tight line-clamp-2">
                           {item.name}
                         </h3>
-                        <p className="text-[10.5px] sm:text-xs theme-muted mt-0.5 leading-snug line-clamp-2">
+                        <p className="text-[10.5px] sm:text-xs theme-muted mt-0.5 leading-snug line-clamp-4 sm:line-clamp-3" title={item.description}>
                           {item.description}
                         </p>
                         {item.effectLabel && (

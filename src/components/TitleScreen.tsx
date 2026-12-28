@@ -177,13 +177,15 @@ export function TitleScreen({
 
       {/* Left-Third Asymmetric Title Lockup, Official Edition Picker & Themed Controls */}
       <div className="relative z-10 flex-1 flex items-center px-5 sm:px-10 lg:px-16 py-6">
-        <div className="w-full max-w-2xl flex flex-col items-start gap-5">
+        <div className="w-full max-w-2xl flex flex-col items-start gap-5 [@media(max-height:520px)]:gap-3">
+          {/* Short screens (phone held sideways): logo, then the play buttons
+              first, settings below, so "Играть" is never off-screen */}
           <ThemedMonopolyLogo
             themeId={activeTheme.id}
-            className="w-full max-w-[360px] sm:max-w-[440px] h-auto"
+            className="w-full max-w-[360px] sm:max-w-[440px] [@media(max-height:520px)]:max-w-[260px] h-auto [@media(max-height:520px)]:-order-2"
           />
 
-          <p className="text-sm sm:text-base theme-muted leading-relaxed max-w-lg">
+          <p className="text-sm sm:text-base theme-muted leading-relaxed max-w-lg [@media(max-height:520px)]:hidden">
             3D-доска на 40 клеток с фото городов и объёмными фигурками.
             Играйте с ботами или с друзьями прямо в Telegram.
           </p>
@@ -335,7 +337,7 @@ export function TitleScreen({
           )}
 
           {/* Core World-Styled Menu Actions */}
-          <div className="w-full sm:w-auto flex flex-col sm:flex-row flex-wrap gap-3 pt-1">
+          <div className="w-full sm:w-auto flex flex-col sm:flex-row flex-wrap gap-3 pt-1 [@media(max-height:520px)]:-order-1">
             {savedSoloTurn && onResumeSolo && (
               <button
                 type="button"
