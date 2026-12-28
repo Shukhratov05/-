@@ -30,6 +30,7 @@ import {
   createPopIn,
   createRingBurst,
   createSparkles,
+  createTextStamp,
 } from '../game/boardFx';
 import type { Board3DTheme, MonopolyGameState } from '../game/types';
 import { soundFX } from '../utils/sound';
@@ -1251,11 +1252,12 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
       for (let i = 0; i < count; i++) {
         const bldg = build3DBuilding(isHotel, ownerColor);
-        const targetScale = isHotel ? 0.95 : 1.05;
+        // Big enough to read from the overview camera
+        const targetScale = isHotel ? 1.35 : 1.32;
         bldg.scale.setScalar(targetScale);
         bldg.rotation.y = facing;
         const isNew = prevHouses !== null && (isHotel ? before < 5 : i >= before || before >= 5);
-        const spread = (i - (count - 1) / 2) * 0.24;
+        const spread = (i - (count - 1) / 2) * 0.3;
         let bx = center.x;
         let bz = center.z;
         if (tile.side === 'bottom') {
@@ -1484,6 +1486,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         ctx.fx.add(createRingBurst(owner.color, pos, { maxRadius: 1.25, duration: 0.95 }), delay);
         ctx.fx.add(createRingBurst('#FFFFFF', pos, { maxRadius: 0.9, duration: 0.7, thickness: 0.06 }), delay + 0.12);
         ctx.fx.add(createSparkles(owner.color, pos, 20), delay);
+        ctx.fx.add(createTextStamp('КУПЛЕНО', owner.color, pos), delay + 0.05);
       }
     }
     prevOwnersRef.current = next;

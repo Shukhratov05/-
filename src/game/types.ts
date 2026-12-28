@@ -371,6 +371,8 @@ export interface MonopolyGameState {
   maxRounds?: number;
   /** Bot strength for this match (missing = normal). */
   botLevel?: BotLevel;
+  /** Net worth of each player at the start of every round (for the final chart). */
+  worthHistory?: Record<string, number[]>;
   /** Bot trade offers already made: `${botId}:${tileId}` -> round, so bots don't repeat them every turn. */
   botTradeAttempts?: Record<string, number>;
   /** Set only while a card's "double rent" landing resolves. */

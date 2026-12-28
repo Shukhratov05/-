@@ -2130,6 +2130,12 @@ export function endTurn(prevState: MonopolyGameState): MonopolyGameState {
 
   if (nextIdx <= state.currentPlayerIndex) {
     state.turnNumber += 1;
+    // one point per round per player for the final net-worth chart
+    const history = { ...(state.worthHistory ?? {}) };
+    for (const p of state.players) {
+      history[p.id] = [...(history[p.id] ?? []), calculateNetWorth(state, p.id)].slice(-120);
+    }
+    state.worthHistory = history;
     if (state.maxRounds && state.turnNumber > state.maxRounds) {
       pushLog(state, `Сыграно ${state.maxRounds} раундов — подводим итоги по капиталу.`, 'info');
       // A full-length match, not a forfeit: it still counts for the rankings

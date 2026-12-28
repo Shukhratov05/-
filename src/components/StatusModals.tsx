@@ -151,6 +151,39 @@ export function GameOverModal({
           <p className="text-xs theme-muted">{reason}</p>
         </div>
 
+        {/* Net worth by round */}
+        {gameState.worthHistory && Object.values(gameState.worthHistory).some((h) => h.length > 1) && (() => {
+          const series = gameState.players.map((p) => ({ p, h: gameState.worthHistory?.[p.id] ?? [] }));
+          const len = Math.max(...series.map((x) => x.h.length));
+          const all = series.flatMap((x) => x.h);
+          const max = Math.max(1, ...all);
+          const min = Math.min(...all) * 0.9; // stretch the lines over the chart height
+          const W = 320;
+          const H = 90;
+          const pt = (i: number, v: number) =>
+            `${((i / Math.max(1, len - 1)) * W).toFixed(1)},${(H - ((v - min) / Math.max(1, max - min)) * (H - 6) - 3).toFixed(1)}`;
+          return (
+            <div className="theme-surface-deep rounded-lg p-2" data-testid="worth-chart">
+              <div className="text-[10px] theme-muted text-left mb-1">Капитал по раундам</div>
+              <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[90px]" role="img" aria-label="График капитала игроков по раундам">
+                {series.map(({ p, h }) =>
+                  h.length > 1 ? (
+                    <polyline
+                      key={p.id}
+                      points={h.map((v, i) => pt(i, v)).join(' ')}
+                      fill="none"
+                      stroke={p.color}
+                      strokeWidth={p.id === localPlayerId ? 2.6 : 1.6}
+                      strokeLinejoin="round"
+                      opacity={p.bankrupt ? 0.45 : 1}
+                    />
+                  ) : null
+                )}
+              </svg>
+            </div>
+          );
+        })()}
+
         {/* Final standings */}
         <ol className="space-y-1.5 text-left" data-testid="final-standings">
           {standings.map(({ p, worth }, i) => (
@@ -205,7 +238,25 @@ export function GameOverModal({
             onClick={onPlayAgain}
             className="btn-theme-primary flex-1 py-3 min-h-[46px] font-display text-base font-bold whitespace-nowrap"
           >
-            Играть снова
+            Реванш
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const place = standings.findIndex(({ p }) => p.id === localPlayerId) + 1;
+              const text = localWon
+                ? `Я выиграл партию в «Неон Монополию» с капиталом ${netWorth.toLocaleString('ru-RU')} ${cur}! Сыграем?`
+                : `Я занял ${place}-е место в «Неон Монополии». Сыграем?`;
+              const url = window.location.origin;
+              const tg = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
+              const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+              if (tg?.openTelegramLink) tg.openTelegramLink(share);
+              else if (navigator.share) navigator.share({ text, url }).catch(() => {});
+              else window.open(share, '_blank', 'noopener');
+            }}
+            className="btn-theme-surface py-3 px-5 min-h-[46px] text-sm font-semibold whitespace-nowrap"
+          >
+            Поделиться
           </button>
           <button
             type="button"

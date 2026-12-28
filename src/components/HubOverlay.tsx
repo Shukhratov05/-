@@ -447,6 +447,17 @@ export function HubOverlay({
                   <Coins className="w-3.5 h-3.5" />
                   {profile.coins.toLocaleString('ru-RU')}
                 </span>
+                {/* Where coins come from: games, quests, the daily bonus (never real money) */}
+                <button
+                  type="button"
+                  onClick={() => setTab('quests')}
+                  title="Монеты дают за партии, задания и ежедневный бонус. За реальные деньги они не продаются."
+                  aria-label="Как получить монеты"
+                  data-testid="get-coins"
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-[var(--t-accent)]/60 theme-accent-text font-bold leading-none"
+                >
+                  +
+                </button>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 text-sky-300 font-mono-num font-semibold">
                   <Snowflake className="w-3.5 h-3.5" />
@@ -526,8 +537,11 @@ export function HubOverlay({
                   <h2 className="font-display text-xl sm:text-2xl font-bold">
                     Магазин стилей и косметики
                   </h2>
-                  <p className="hidden sm:block text-sm theme-muted mt-0.5">
-                    Темы оформления всего меню и кнопок, 3D-доски, объёмные фигурки, кубики, рамки и стикеры за общие коины бота.
+                  <p className="text-xs sm:text-sm theme-muted mt-0.5">
+                    Всё покупается за монеты: их дают за партии, задания и ежедневный бонус.{' '}
+                    <button type="button" onClick={() => setTab('quests')} className="theme-accent-text underline underline-offset-2">
+                      Получить монеты
+                    </button>
                   </p>
                 </div>
 
