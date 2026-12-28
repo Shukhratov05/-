@@ -16,6 +16,8 @@ import {
   hasFullMonopoly,
   getBuildBlockReason,
   getSellBlockReason,
+  groupHasBuildings,
+  canManageAssetsNow,
 } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TileOwnership } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
@@ -34,6 +36,7 @@ export function PropertyQuickActionModal({
   isMyTurn,
   contained = false,
   onBuildHouse,
+  onBuildRound,
   onSellHouse,
   onToggleMortgage,
   onInspectTile,
@@ -45,6 +48,8 @@ export function PropertyQuickActionModal({
   isMyTurn: boolean;
   contained?: boolean;
   onBuildHouse: (tileId: number) => void;
+  /** One house on every street of the colour group of tileId. */
+  onBuildRound?: (tileId: number) => void;
   onSellHouse?: (tileId: number) => void;
   onToggleMortgage: (tileId: number) => void;
   onInspectTile: (tileId: number) => void;
@@ -58,7 +63,9 @@ export function PropertyQuickActionModal({
   const myMoney = localPlayer?.money ?? 0;
   const isDebtRecovery =
     gameState.phase === 'awaiting_debt' && gameState.debtorId === localPlayerId;
-  const canManageAssets = isMyTurn || isDebtRecovery;
+  // between turns too (board-game rule), as long as no auction or someone else's debt is running
+  const canManageAssets = canManageAssetsNow(gameState, localPlayerId);
+  const assetsTurn = canManageAssets && !isDebtRecovery;
   const hints = getPlayerActionHints(gameState, localPlayerId);
 
   const myEntries: OwnedTileEntry[] = Object.entries(gameState.ownership)
@@ -69,7 +76,12 @@ export function PropertyQuickActionModal({
 
   const filteredEntries = myEntries.filter(({ tile, own }) => {
     if (mode === 'build') {
-      return tile.kind === 'property' && Boolean(tile.houseCost);
+      // Only full colour groups (or streets that still have buildings to sell)
+      return (
+        tile.kind === 'property' &&
+        Boolean(tile.houseCost) &&
+        (hasFullMonopoly(gameState, localPlayerId, tile) || own.houses > 0)
+      );
     }
     if (mode === 'mortgage') {
       return !own.mortgaged;
@@ -89,7 +101,7 @@ export function PropertyQuickActionModal({
     },
     mortgage: {
       title: 'Заложить недвижимость',
-      subtitle: 'Получите +50% от цены города наличными (без домов)',
+      subtitle: 'Банк даёт половину цены улицы; рента с неё не берётся, пока не выкупите',
       icon: Landmark,
       emptyText: 'У вас пока нет свободных активов для залога.',
     },
@@ -159,29 +171,64 @@ export function PropertyQuickActionModal({
               <div className="text-xs font-medium">{meta.emptyText}</div>
             </div>
           ) : (
-            filteredEntries.map(({ tile, own }) => {
+            <>
+            {mode === 'build' && onBuildRound && assetsTurn && (() => {
+              // "+1 дом на квартал" for every full colour group that can take a round
+              const groups = Array.from(
+                new Map(
+                  filteredEntries
+                    .filter(({ tile }) => tile.group && hasFullMonopoly(gameState, localPlayerId, tile))
+                    .map(({ tile }) => [tile.group as string, tile])
+                ).values()
+              );
+              if (groups.length === 0) return null;
+              return (
+                <div className="flex flex-wrap gap-1.5 pb-1" data-testid="build-round">
+                  {groups.map((t) => {
+                    const groupTiles = tiles.filter((g) => g.kind === 'property' && g.group === t.group);
+                    const canAny = groupTiles.some((g) => !getBuildBlockReason(gameState, g.id, localPlayerId));
+                    return (
+                      <button
+                        key={t.group}
+                        type="button"
+                        disabled={!canAny}
+                        onClick={() => onBuildRound(t.id)}
+                        className="btn-theme-primary px-3 min-h-[44px] text-[11px] font-bold inline-flex items-center gap-1.5"
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-sm"
+                          style={{ backgroundColor: t.group ? DISTRICT_COLORS[t.group].hex : '#94A3B8' }}
+                        />
+                        +1 дом на квартал ({groupTiles.length * (t.houseCost ?? 0)} {cur})
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+            {filteredEntries.map(({ tile, own }) => {
               const stripeHex = tile.group
                 ? DISTRICT_COLORS[tile.group].hex
                 : tile.kind === 'station'
-                ? '#38BDF8'
+                ? '#E2E8F0'
                 : '#A3E635';
               const isMono = hasFullMonopoly(gameState, localPlayerId, tile);
               const groupProg = tile.group ? hints.colorGroupProgress[tile.group] : null;
               const houseCost = tile.houseCost ?? 0;
               const sellRefund = Math.floor(houseCost * 0.5);
               const canBuild =
-                isMyTurn &&
+                assetsTurn &&
                 !isDebtRecovery &&
                 !getBuildBlockReason(gameState, tile.id, localPlayerId);
-              const buildReason = isMyTurn ? getBuildBlockReason(gameState, tile.id, localPlayerId) : null;
+              const buildReason = assetsTurn ? getBuildBlockReason(gameState, tile.id, localPlayerId) : null;
               const canSellHouse =
                 canManageAssets &&
                 Boolean(onSellHouse) &&
                 !getSellBlockReason(gameState, tile.id, localPlayerId);
               const mortgageGain = Math.floor(tile.price * 0.5);
               const redeemCost = Math.floor(tile.price * 0.55);
-              const canMortgage = canManageAssets && !own.mortgaged && own.houses === 0;
-              const canRedeem = isMyTurn && !isDebtRecovery && own.mortgaged && myMoney >= redeemCost;
+              const canMortgage = canManageAssets && !own.mortgaged && !groupHasBuildings(gameState, tile.id);
+              const canRedeem = assetsTurn && own.mortgaged && myMoney >= redeemCost;
               const rentNow = calculateRent(gameState, tile.id, 7);
 
               return (
@@ -330,7 +377,8 @@ export function PropertyQuickActionModal({
                   </div>
                 </div>
               );
-            })
+            })}
+            </>
           )}
         </div>
       </div>

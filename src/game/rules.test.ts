@@ -3,6 +3,13 @@ import { getBoardTiles } from './catalog';
 import assert from 'node:assert/strict';
 import {
   BANK_HOUSES,
+  canManageAssetsNow,
+  groupHasBuildings,
+  proposeTrade,
+  toggleMortgage,
+  cancelCreditPurchase,
+  buildHouseRound,
+  buyCurrentProperty,
   countBuildingsInUse,
   calculateRent,
   botProposeTrade,
@@ -57,8 +64,10 @@ test('bankrupt by rent: creditor gets the streets, and no money is created', () 
   assert.equal(p1.bankrupt, true);
   assert.equal(s.ownership[6]?.ownerId, 'p2', 'street goes to the creditor');
   assert.equal(s.ownership[6]?.mortgaged, true, 'mortgage stays');
-  // p2 got exactly what p1 had (100), not the full rent
-  assert.equal(totalMoney(s), before);
+  // p2 got exactly what p1 had (100), not the full rent; the mortgaged street
+  // taken over costs p2 10% of its mortgage, paid to the bank
+  const fee = Math.round((getBoardTiles(s.editionId)[6].price * 0.5) * 0.1);
+  assert.equal(totalMoney(s), before - fee);
   assert.ok(p2.money > 0);
 });
 
@@ -219,4 +228,102 @@ test('breaking a hotel when the bank is short of houses keeps the 32-house limit
   assert.ok(countBuildingsInUse(s).houses <= BANK_HOUSES);
   const houseCost = getBoardTiles(s.editionId)[1].houseCost ?? 0;
   assert.equal(s.players[0].money, money + 3 * Math.floor(houseCost * 0.5), 'paid for the 3 levels sold');
+});
+
+test('a person short of cash can still buy and then mortgage to pay', () => {
+  let s = makeGame();
+  s.players[0].isBot = false;
+  s.ownership[6] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.ownership[8] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.players[0].money = 100;
+  s.players[0].position = 0;
+  s = rollDiceAndMove(s, [0, 1]);
+  assert.equal(s.phase, 'awaiting_buy', 'offered to buy, not sent to auction');
+  s = buyCurrentProperty(s);
+  assert.equal(s.ownership[1]?.ownerId, 'p1');
+  assert.equal(s.phase, 'awaiting_debt', 'now has to mortgage to cover the price');
+});
+
+test('"+1 дом на квартал" builds one level on every street of the group', () => {
+  let s = makeGame();
+  s.ownership[1] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.players[0].money = 100000;
+  s.phase = 'awaiting_end_turn';
+  s = buildHouseRound(s, 1, 'p1');
+  assert.equal(s.ownership[1].houses, 1);
+  assert.equal(s.ownership[3].houses, 1);
+});
+
+test('a purchase on credit can be called off: money back, street to auction', () => {
+  let s = makeGame();
+  s.players[0].isBot = false;
+  s.ownership[6] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.players[0].money = 100;
+  s.players[0].position = 0;
+  s = rollDiceAndMove(s, [0, 1]);
+  s = buyCurrentProperty(s);
+  assert.equal(s.purchaseDebtTileId, 1);
+  s = cancelCreditPurchase(s, 'p1');
+  assert.equal(s.players[0].money, 100);
+  assert.equal(s.ownership[1], undefined);
+  assert.equal(s.purchaseDebtTileId, null);
+  assert.ok(s.phase === 'awaiting_auction' || s.phase === 'awaiting_end_turn');
+});
+
+test('the chronicle speaks of Леди Неон in the feminine', () => {
+  let s = makeGame();
+  s.players[1].name = 'Леди Неон';
+  s.currentPlayerIndex = 1;
+  s.players[1].position = 0;
+  s = rollDiceAndMove(s, [0, 1]);
+  s = buyCurrentProperty(s);
+  assert.match(s.logs[0].text, /Леди Неон приобрела/);
+});
+
+test('house rules: no auctions, mortgage fee, starting money, bot level', () => {
+  let s = createInitialGameState(
+    [
+      { id: 'p1', name: 'А', isBot: true, equipped },
+      { id: 'p2', name: 'Б', isBot: true, equipped },
+    ],
+    'bots',
+    'hr_test',
+    'world',
+    { auctions: false, mortgageFee: true, startMoneyFactor: 1.5, botLevel: 'easy' }
+  );
+  assert.equal(s.players[0].money, 22500);
+  assert.equal(s.botLevel, 'easy');
+  s.players[0].money = 10;
+  s.players[0].position = 0;
+  s = rollDiceAndMove(s, [0, 1]);
+  assert.notEqual(s.phase, 'awaiting_auction', 'no auction with the house rule off');
+  assert.equal(findBotTradeProposal(s, 'p1'), null, 'easy bots do not start trades');
+});
+
+test('no mortgage or trade of a street while its colour group has buildings', () => {
+  let s = makeGame();
+  s.ownership[1] = { ownerId: 'p1', houses: 1, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.phase = 'awaiting_end_turn';
+  assert.equal(groupHasBuildings(s, 3), true);
+  assert.equal(toggleMortgage(s, 3, 'p1'), s, 'mortgage refused');
+  const offered = proposeTrade(s, { fromPlayerId: 'p1', toPlayerId: 'p2', offerTileIds: [3], requestTileIds: [], offerMoney: 0, requestMoney: 100 });
+  assert.deepEqual(offered.pendingTrade?.offerTileIds ?? [], [], 'the street is left out of the offer');
+});
+
+test('streets can be managed between turns; whole group doubles rent despite a mortgage', () => {
+  let s = makeGame();
+  s.ownership[1] = { ownerId: 'p2', houses: 0, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p2', houses: 0, mortgaged: true };
+  // p1's turn (index 0), p2 manages streets anyway
+  s.phase = 'awaiting_roll';
+  assert.equal(canManageAssetsNow(s, 'p2'), true);
+  s = toggleMortgage(s, 3, 'p2'); // redeem between turns
+  assert.equal(s.ownership[3].mortgaged, false);
+  s.ownership[3].mortgaged = true;
+  const base = getBoardTiles(s.editionId)[1].rents![0] * (s.rentMultiplier || 1);
+  assert.equal(calculateRent(s, 1, 7), base * 2, 'whole group owned: double rent even with tile 3 mortgaged');
+  s.phase = 'awaiting_auction';
+  assert.equal(canManageAssetsNow(s, 'p2'), false, 'not during an auction');
 });

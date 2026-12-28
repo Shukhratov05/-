@@ -30,6 +30,7 @@ import {
   createPopIn,
   createRingBurst,
   createSparkles,
+  createTextStamp,
 } from '../game/boardFx';
 import type { Board3DTheme, MonopolyGameState } from '../game/types';
 import { soundFX } from '../utils/sound';
@@ -58,10 +59,11 @@ type CameraPreset = 'overview' | 'follow' | 'top';
  */
 function followCameraPose(c: THREE.Vector3, aspect: number): { target: THREE.Vector3; position: THREE.Vector3 } {
   const narrow = aspect < 1;
-  const k = narrow ? 0.9 : 0.85;
+  // portrait: a wider view (about a third of the board) so you see your token and its surroundings
+  const k = narrow ? 0.82 : 0.85;
   return {
     target: new THREE.Vector3(c.x * k, 0.2, c.z * k),
-    position: new THREE.Vector3(c.x * (k + 0.03), narrow ? 10 : 6.2, c.z * (k + 0.03) + (narrow ? 7.6 : 4.8)),
+    position: new THREE.Vector3(c.x * (k + 0.03), narrow ? 13 : 6.2, c.z * (k + 0.03) + (narrow ? 9.4 : 4.8)),
   };
 }
 
@@ -142,9 +144,9 @@ function travelFacing(tile: { id: number; side: string }): number {
 
 /** Bigger tokens when alone on a tile, smaller when they have to share */
 function tokenScaleForCount(count: number): number {
-  if (count <= 1) return 1.34;
-  if (count === 2) return 1.08;
-  return 0.9;
+  if (count <= 1) return 1.75;
+  if (count === 2) return 1.18;
+  return 0.96;
 }
 
 function getSlotOffset(indexInTile: number, totalInTile: number): [number, number] {
@@ -366,12 +368,24 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     renderer.domElement.style.touchAction = 'none';
     container.appendChild(renderer.domElement);
 
+    let restoreTimer: number | null = null;
     const handleContextLost = (ev: Event) => {
       ev.preventDefault();
       setContextLost(true);
+      // The browser does not always give the context back by itself: ask for it
+      if (restoreTimer) clearTimeout(restoreTimer);
+      restoreTimer = window.setTimeout(() => {
+        try {
+          renderer.forceContextRestore();
+        } catch {
+          /* extension missing: the overlay stays */
+        }
+      }, 1200);
     };
     const handleContextRestored = () => {
+      if (restoreTimer) clearTimeout(restoreTimer);
       setContextLost(false);
+      sceneCtxRef.current?.requestRender();
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
@@ -975,6 +989,12 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           controls.target.set(...pose.target);
           controls.update();
         }
+        // setSize clears the canvas: draw at once so a resize never leaves the board black
+        try {
+          renderer.render(scene, camera);
+        } catch {
+          /* context may be lost; the watchdog below restores it */
+        }
         requestRender();
       }
     });
@@ -996,6 +1016,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+      if (restoreTimer) clearTimeout(restoreTimer);
       controls.dispose();
       envTarget.dispose();
       diceGlowTex.dispose();
@@ -1251,11 +1272,12 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
       for (let i = 0; i < count; i++) {
         const bldg = build3DBuilding(isHotel, ownerColor);
-        const targetScale = isHotel ? 0.95 : 1.05;
+        // Big enough to read from the overview camera
+        const targetScale = isHotel ? 1.35 : 1.32;
         bldg.scale.setScalar(targetScale);
         bldg.rotation.y = facing;
         const isNew = prevHouses !== null && (isHotel ? before < 5 : i >= before || before >= 5);
-        const spread = (i - (count - 1) / 2) * 0.24;
+        const spread = (i - (count - 1) / 2) * 0.3;
         let bx = center.x;
         let bz = center.z;
         if (tile.side === 'bottom') {
@@ -1447,7 +1469,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     if (cameraPresetRef.current === 'follow') {
       const active = gameState.players[gameState.currentPlayerIndex];
       if (active?.isBot) {
-        // Bots' turns: show the whole board; the close-up is for people's turns
+        // Bots' turns: the whole board; a person's turn: the close-up on their token
         const pose = compute3DCameraPreset(ctx.camera.aspect, 'overview');
         ctx.cameraGoalPos = new THREE.Vector3(...pose.position);
         ctx.cameraGoalTarget = new THREE.Vector3(...pose.target);
@@ -1484,6 +1506,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         ctx.fx.add(createRingBurst(owner.color, pos, { maxRadius: 1.25, duration: 0.95 }), delay);
         ctx.fx.add(createRingBurst('#FFFFFF', pos, { maxRadius: 0.9, duration: 0.7, thickness: 0.06 }), delay + 0.12);
         ctx.fx.add(createSparkles(owner.color, pos, 20), delay);
+        ctx.fx.add(createTextStamp('КУПЛЕНО', owner.color, pos), delay + 0.05);
       }
     }
     prevOwnersRef.current = next;
@@ -1495,15 +1518,18 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
     const tiles = getBoardTiles(gameState.editionId);
-    if (selectedTileId !== null && tiles[selectedTileId]) {
-      const c = getTileWorldCenter(tiles[selectedTileId]);
+    // The street being offered for sale is highlighted too, so the buyer sees it
+    const hlId =
+      selectedTileId ?? (gameState.phase === 'awaiting_buy' ? gameState.pendingTileId : null);
+    if (hlId !== null && tiles[hlId]) {
+      const c = getTileWorldCenter(tiles[hlId]);
       ctx.highlightMesh.position.set(c.x, BOARD_TOP_Y + 0.025, c.z);
       ctx.highlightMesh.visible = true;
     } else {
       ctx.highlightMesh.visible = false;
     }
     ctx.requestRender();
-  }, [selectedTileId, gameState.editionId]);
+  }, [selectedTileId, gameState.editionId, gameState.phase, gameState.pendingTileId]);
 
   const applyCameraPreset = (preset: CameraPreset) => {
     setCameraPreset(preset);
@@ -1592,7 +1618,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           <div
             ref={chronicleOverlayRef}
             style={{ left: '50%', top: '64%', opacity: 1 }}
-            className="pointer-events-auto absolute -translate-x-1/2 w-[56%] max-w-[235px] sm:max-w-[275px] hidden sm:block"
+            className="pointer-events-auto absolute -translate-x-1/2 w-[56%] max-w-[235px] sm:max-w-[275px] hidden sm:block [@media(max-height:520px)]:hidden"
           >
             <button
               type="button"

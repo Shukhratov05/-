@@ -345,6 +345,8 @@ export interface MonopolyGameState {
   auction: AuctionState | null;
   pendingTrade?: TradeOffer | null;
   debtorId?: string | null;
+  /** The debt comes from buying this street on credit: it can still be called off (street goes to auction). */
+  purchaseDebtTileId?: number | null;
   /** Player the debtor owes (rent, card payment); null when the debt is to the bank. */
   creditorId?: string | null;
   fastStart?: boolean;
@@ -367,6 +369,10 @@ export interface MonopolyGameState {
   houseRules?: HouseRules;
   /** The match ends by net worth after this many rounds; 0 or missing = no limit. */
   maxRounds?: number;
+  /** Bot strength for this match (missing = normal). */
+  botLevel?: BotLevel;
+  /** Net worth of each player at the start of every round (for the final chart). */
+  worthHistory?: Record<string, number[]>;
   /** Bot trade offers already made: `${botId}:${tileId}` -> round, so bots don't repeat them every turn. */
   botTradeAttempts?: Record<string, number>;
   /** Set only while a card's "double rent" landing resolves. */
@@ -436,17 +442,41 @@ export interface HouseRules {
   exactGoBonus: boolean;
   /** Cash bonuses for lucky dice (6-6, 1-1, sevens and so on). */
   diceBonuses: boolean;
+  /** Unbought streets go to auction (missing = yes). */
+  auctions?: boolean;
+  /** 10% fee on mortgaged streets received in a trade (missing = no). */
+  mortgageFee?: boolean;
 }
 
-/** Match settings picked before a game: rule set and length. */
+/** Match settings picked before a game: rule set, length, bots, house rules. */
 export interface MatchRules {
   /** Classic board-game rules (no house rules). */
   classicRules: boolean;
   /** Rounds before the match ends by net worth; 0 = no limit. */
   maxRounds: number;
+  /** Bot strength. */
+  botLevel: BotLevel;
+  /** Bots in a match against bots (1-3). */
+  botCount: number;
+  /** Unbought streets go to auction. */
+  auctions: boolean;
+  /** 10% fee when a mortgaged street changes hands in a trade. */
+  mortgageFee: boolean;
+  /** Starting money: 0.5, 1 or 1.5 of the edition's. */
+  startMoneyFactor: number;
 }
 
-export const DEFAULT_MATCH_RULES: MatchRules = { classicRules: false, maxRounds: 30 };
+export type BotLevel = 'easy' | 'normal' | 'hard';
+
+export const DEFAULT_MATCH_RULES: MatchRules = {
+  classicRules: false,
+  maxRounds: 30,
+  botLevel: 'normal',
+  botCount: 3,
+  auctions: true,
+  mortgageFee: false,
+  startMoneyFactor: 1,
+};
 
 /** Allowed round limits, shortest first (0 = no limit). */
 export const MATCH_ROUND_OPTIONS = [15, 30, 0] as const;
@@ -455,9 +485,16 @@ export const MATCH_ROUND_OPTIONS = [15, 30, 0] as const;
 export function sanitizeMatchRules(raw: unknown): MatchRules {
   const r = (raw ?? {}) as Partial<Record<keyof MatchRules, unknown>>;
   const rounds = Number(r.maxRounds);
+  const bots = Number(r.botCount);
+  const money = Number(r.startMoneyFactor);
   return {
     classicRules: r.classicRules === true,
     maxRounds: (MATCH_ROUND_OPTIONS as readonly number[]).includes(rounds) ? rounds : DEFAULT_MATCH_RULES.maxRounds,
+    botLevel: r.botLevel === 'easy' || r.botLevel === 'hard' ? r.botLevel : 'normal',
+    botCount: bots === 1 || bots === 2 ? bots : 3,
+    auctions: r.auctions !== false,
+    mortgageFee: r.mortgageFee === true,
+    startMoneyFactor: money === 0.5 || money === 1.5 ? money : 1,
   };
 }
 

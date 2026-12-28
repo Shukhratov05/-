@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { DISTRICT_COLORS, getBoardTiles } from '../game/catalog';
-import { getPlayerActionHints, type ProposeTradeInput } from '../game/monopolyEngine';
+import { getPlayerActionHints, groupHasBuildings, type ProposeTradeInput } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TradeOffer } from '../game/types';
 
 export interface TradeModalProps {
@@ -85,7 +85,7 @@ export function TradeModal({
 
   const getTradableTiles = (playerId: string): BoardTile[] =>
     Object.entries(gameState.ownership)
-      .filter(([, own]) => own.ownerId === playerId && own.houses === 0)
+      .filter(([id, own]) => own.ownerId === playerId && !groupHasBuildings(gameState, Number(id)))
       .map(([idStr]) => tiles[Number(idStr)])
       .filter((t): t is BoardTile => Boolean(t))
       .sort((a, b) => a.id - b.id);

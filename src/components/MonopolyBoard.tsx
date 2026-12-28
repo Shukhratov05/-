@@ -120,6 +120,7 @@ export function MonopolyBoard({
   onRoll,
   onOpenChronicle,
   tallTurnPanel = false,
+  turnPanelPx,
 }: {
   gameState: MonopolyGameState;
   boardSkinId: string;
@@ -137,6 +138,8 @@ export function MonopolyBoard({
   onOpenChronicle?: () => void;
   /** The turn panel under the board is taller (auction, debt): leave it room on phones. */
   tallTurnPanel?: boolean;
+  /** Measured height of the phone turn panel: the board leaves exactly that room. */
+  turnPanelPx?: number;
 }) {
   const skinItem = getShopItemById(boardSkinId);
   const uiTheme = getUiTheme(uiThemeId);
@@ -586,9 +589,15 @@ export function MonopolyBoard({
             landscapeMode
               ? 'w-full flex-1 min-h-0'
               : `w-full ${
-                  tallTurnPanel ? 'h-[calc(100dvh-400px)] min-h-[240px]' : 'h-[calc(100dvh-330px)] min-h-[300px]'
+                  turnPanelPx
+                    ? 'h-[calc(100dvh-var(--board-reserve))] min-h-[220px]'
+                    : tallTurnPanel
+                      ? 'h-[calc(100dvh-400px)] min-h-[240px]'
+                      : 'h-[calc(100dvh-330px)] min-h-[300px]'
                 } max-h-[130vw] sm:max-h-none sm:h-[68vh] lg:h-[75vh] max-h-[820px]`
           }
+          // header, view tabs and bottom menu take about 232 px; the turn panel the rest
+          style={turnPanelPx ? ({ ['--board-reserve' as string]: `${232 + turnPanelPx}px` } as React.CSSProperties) : undefined}
           data-testid="monopoly-board-3d"
         >
           <MonopolyBoard3D

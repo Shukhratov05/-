@@ -22,7 +22,10 @@ import {
   acceptTrade,
   applyAfkTimeoutAction,
   buildHouse,
+  buildHouseRound,
   buyCurrentProperty,
+  canManageAssetsNow,
+  cancelCreditPurchase,
   botActionDelayMs,
   botProposeTrade,
   chooseBotAction,
@@ -624,7 +627,7 @@ function createSoloRoomForUser(
       ready: true,
       equipped: { ...profile.equipped },
     },
-    ...DEFAULT_BOT_PROFILES.map((preset, i) => ({
+    ...DEFAULT_BOT_PROFILES.slice(0, matchRules.botCount).map((preset, i) => ({
       userId: `bot_${code}_${i + 1}`,
       displayName: preset.name,
       isBot: true,
@@ -1960,10 +1963,11 @@ async function startServer() {
         if (
           gs.phase === 'awaiting_debt' &&
           gs.debtorId === profile.userId &&
-          (action === 'sell_house' || action === 'mortgage' || action === 'bankrupt')
+          (action === 'sell_house' || action === 'mortgage' || action === 'bankrupt' || action === 'cancel_purchase')
         ) {
           let next = gs;
-          if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
+          if (action === 'cancel_purchase') next = cancelCreditPurchase(gs, profile.userId);
+          else if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
           else if (action === 'mortgage') next = toggleMortgage(gs, Number(msg.tileId), profile.userId);
           else if (action === 'bankrupt') next = declareBankruptcy(gs, profile.userId);
           room.gameState = next;
@@ -2005,6 +2009,24 @@ async function startServer() {
           return;
         }
 
+        // Managing one's own streets is allowed between turns too (board-game rule)
+        if (
+          (!active || active.id !== profile.userId) &&
+          (action === 'build' || action === 'build_round' || action === 'sell_house' || action === 'mortgage') &&
+          canManageAssetsNow(gs, profile.userId)
+        ) {
+          let next = gs;
+          if (action === 'build') next = buildHouse(gs, Number(msg.tileId), profile.userId);
+          else if (action === 'build_round') next = buildHouseRound(gs, Number(msg.tileId), profile.userId);
+          else if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
+          else next = toggleMortgage(gs, Number(msg.tileId), profile.userId);
+          room.gameState = next;
+          room.updatedAt = Date.now();
+          persistRooms();
+          broadcastRoom(room.code, { type: 'room:state', room });
+          return;
+        }
+
         if (!active || active.id !== profile.userId) {
           ws.send(JSON.stringify({ type: 'room:error', error: 'Сейчас ход другого игрока' }));
           return;
@@ -2017,6 +2039,7 @@ async function startServer() {
         else if (action === 'jail_bail') next = payJailBail(gs);
         else if (action === 'jail_card') next = useJailFreeCard(gs);
         else if (action === 'build') next = buildHouse(gs, Number(msg.tileId), profile.userId);
+        else if (action === 'build_round') next = buildHouseRound(gs, Number(msg.tileId), profile.userId);
         else if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
         else if (action === 'mortgage') next = toggleMortgage(gs, Number(msg.tileId), profile.userId);
         else if (action === 'bankrupt') next = declareBankruptcy(gs, profile.userId);

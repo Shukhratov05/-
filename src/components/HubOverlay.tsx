@@ -185,9 +185,6 @@ function ShopItemPreview({
           color={item.accentHex}
           size="xl"
         />
-        <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-slate-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
-          Рамка
-        </span>
       </div>
     );
   }
@@ -211,9 +208,6 @@ function ShopItemPreview({
       }}
     >
       <ChatEmojiSticker emojiId={item.id} size={76} />
-      <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-slate-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
-        Стикер чата
-      </span>
     </div>
   );
 }
@@ -453,6 +447,17 @@ export function HubOverlay({
                   <Coins className="w-3.5 h-3.5" />
                   {profile.coins.toLocaleString('ru-RU')}
                 </span>
+                {/* Where coins come from: games, quests, the daily bonus (never real money) */}
+                <button
+                  type="button"
+                  onClick={() => setTab('quests')}
+                  title="Монеты дают за партии, задания и ежедневный бонус. За реальные деньги они не продаются."
+                  aria-label="Как получить монеты"
+                  data-testid="get-coins"
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-[var(--t-accent)]/60 theme-accent-text font-bold leading-none"
+                >
+                  +
+                </button>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 text-sky-300 font-mono-num font-semibold">
                   <Snowflake className="w-3.5 h-3.5" />
@@ -532,8 +537,11 @@ export function HubOverlay({
                   <h2 className="font-display text-xl sm:text-2xl font-bold">
                     Магазин стилей и косметики
                   </h2>
-                  <p className="hidden sm:block text-sm theme-muted mt-0.5">
-                    Темы оформления всего меню и кнопок, 3D-доски, объёмные фигурки, кубики, рамки и стикеры за общие коины бота.
+                  <p className="text-xs sm:text-sm theme-muted mt-0.5">
+                    Всё покупается за монеты: их дают за партии, задания и ежедневный бонус.{' '}
+                    <button type="button" onClick={() => setTab('quests')} className="theme-accent-text underline underline-offset-2">
+                      Получить монеты
+                    </button>
                   </p>
                 </div>
 
@@ -544,7 +552,7 @@ export function HubOverlay({
                       key={c.id}
                       type="button"
                       onClick={() => setShopCategory(c.id)}
-                      className={`px-3 py-2 min-h-[38px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`px-3 py-2 min-h-[44px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         shopCategory === c.id
                           ? 'tab-theme-active'
                           : 'btn-theme-surface theme-muted hover:text-white'
@@ -569,11 +577,14 @@ export function HubOverlay({
                       data-item-id={item.id}
                       className="relative rounded-2xl p-2 sm:p-3 flex flex-col gap-2 border transition-all"
                       style={{
-                        background: `linear-gradient(180deg, ${rarity.hex}14 0%, rgba(8,12,23,0.92) 46%)`,
-                        borderColor: equipped ? 'var(--t-accent)' : `${rarity.hex}44`,
+                        // Rarity shows: rare items tinted, epic and seasonal ones glow
+                        background: `linear-gradient(180deg, ${rarity.hex}${item.rarity === 'standard' ? '10' : item.rarity === 'rare' ? '22' : '34'} 0%, rgba(8,12,23,0.92) 52%)`,
+                        borderColor: equipped ? 'var(--t-accent)' : `${rarity.hex}${item.rarity === 'standard' ? '33' : '88'}`,
                         boxShadow: equipped
                           ? '0 0 0 1px var(--t-accent), 0 8px 28px rgba(0,0,0,0.45)'
-                          : '0 6px 22px rgba(0,0,0,0.35)',
+                          : item.rarity === 'epic' || item.rarity === 'seasonal'
+                            ? `0 0 22px ${rarity.hex}40, 0 6px 22px rgba(0,0,0,0.35)`
+                            : '0 6px 22px rgba(0,0,0,0.35)',
                       }}
                     >
                       <div className="relative">
@@ -614,11 +625,11 @@ export function HubOverlay({
                       <div>
                         {owned ? (
                           item.category === 'emoji' ? (
-                            <div className="w-full py-2 min-h-[38px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-lime-300 rounded-lg bg-lime-400/10 border border-lime-400/30">
+                            <div className="w-full py-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-lime-300 rounded-lg bg-lime-400/10 border border-lime-400/30">
                               <Check className="w-4 h-4" /> В чате
                             </div>
                           ) : equipped ? (
-                            <div className="w-full py-2 min-h-[38px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold theme-accent-text rounded-lg border border-[var(--t-accent)]/40 bg-black/30">
+                            <div className="w-full py-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold theme-accent-text rounded-lg border border-[var(--t-accent)]/40 bg-black/30">
                               <Check className="w-4 h-4" /> Активно
                             </div>
                           ) : (
@@ -626,7 +637,7 @@ export function HubOverlay({
                               type="button"
                               disabled={busyId === item.id}
                               onClick={() => handleEquip(item)}
-                              className="w-full py-2 min-h-[38px] btn-theme-secondary text-xs font-bold whitespace-nowrap"
+                              className="w-full py-2 min-h-[44px] btn-theme-secondary text-xs font-bold whitespace-nowrap"
                             >
                               Применить
                             </button>
@@ -638,7 +649,7 @@ export function HubOverlay({
                               disabled={busyId === item.id || !canAfford}
                               onClick={() => handleBuy(item, 'coins')}
                               title={canAfford ? 'Купить' : 'Не хватает коинов'}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2 min-h-[38px] btn-theme-primary text-xs font-bold whitespace-nowrap disabled:opacity-45"
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2 min-h-[44px] btn-theme-primary text-xs font-bold whitespace-nowrap disabled:opacity-45"
                             >
                               <Coins className="w-3.5 h-3.5" />
                               <span className="font-mono-num">{item.price}</span>
@@ -651,7 +662,7 @@ export function HubOverlay({
                                   profile.seasonalPoints < item.seasonalCost
                                 }
                                 onClick={() => handleBuy(item, 'seasonal')}
-                                className="inline-flex items-center justify-center gap-1 py-2 px-2 min-h-[38px] rounded-md bg-sky-400/20 border border-sky-400/50 hover:bg-sky-400/30 disabled:opacity-40 text-sky-200 text-xs font-bold transition-colors whitespace-nowrap"
+                                className="inline-flex items-center justify-center gap-1 py-2 px-2 min-h-[44px] rounded-md bg-sky-400/20 border border-sky-400/50 hover:bg-sky-400/30 disabled:opacity-40 text-sky-200 text-xs font-bold transition-colors whitespace-nowrap"
                               >
                                 <Snowflake className="w-3.5 h-3.5" />
                                 <span className="font-mono-num">{item.seasonalCost}</span>
@@ -861,7 +872,7 @@ export function HubOverlay({
                               type="button"
                               disabled={!ready || busyId === ach.id}
                               onClick={() => handleClaimAchievement(ach.id)}
-                              className="px-4 py-2 min-h-[38px] rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap"
+                              className="px-4 py-2 min-h-[44px] rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap"
                             >
                               {ready ? 'Забрать монеты' : 'В процессе'}
                             </button>

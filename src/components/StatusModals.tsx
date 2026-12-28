@@ -134,7 +134,24 @@ export function GameOverModal({
       aria-modal="true"
       aria-label="Итоги партии"
     >
-      <div className="w-full max-w-md theme-surface p-6 space-y-5 text-center shadow-2xl">
+      {localWon && (
+        // celebration: a short burst of confetti behind the card
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          {Array.from({ length: 36 }, (_, i) => (
+            <span
+              key={i}
+              className="confetti-piece"
+              style={{
+                left: `${(i * 37) % 100}%`,
+                backgroundColor: ['#22D3EE', '#F472B6', '#FACC15', '#A3E635', '#C084FC'][i % 5],
+                animationDelay: `${(i % 9) * 0.12}s`,
+                animationDuration: `${2.2 + (i % 5) * 0.35}s`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+      <div className="relative w-full max-w-md theme-surface p-6 space-y-5 text-center shadow-2xl">
         <div className="space-y-1">
           <div className="text-xs font-semibold theme-accent-text">
             {getEdition(gameState.editionId).name} ·{' '}
@@ -151,6 +168,48 @@ export function GameOverModal({
           <p className="text-xs theme-muted">{reason}</p>
         </div>
 
+        {/* Net worth by round */}
+        {gameState.worthHistory && Object.values(gameState.worthHistory).some((h) => h.length > 1) && (() => {
+          const series = gameState.players.map((p) => ({ p, h: gameState.worthHistory?.[p.id] ?? [] }));
+          const len = Math.max(...series.map((x) => x.h.length));
+          const all = series.flatMap((x) => x.h);
+          const max = Math.max(1, ...all);
+          const min = Math.min(...all) * 0.9; // stretch the lines over the chart height
+          const W = 320;
+          const H = 90;
+          const pt = (i: number, v: number) =>
+            `${((i / Math.max(1, len - 1)) * W).toFixed(1)},${(H - ((v - min) / Math.max(1, max - min)) * (H - 6) - 3).toFixed(1)}`;
+          return (
+            <div className="theme-surface-deep rounded-lg p-2" data-testid="worth-chart">
+              <div className="text-[10px] theme-muted text-left mb-1">Капитал по раундам</div>
+              <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[90px]" role="img" aria-label="График капитала игроков по раундам">
+                {series.map(({ p, h }) =>
+                  h.length > 1 ? (
+                    <polyline
+                      key={p.id}
+                      points={h.map((v, i) => pt(i, v)).join(' ')}
+                      fill="none"
+                      stroke={p.color}
+                      strokeWidth={p.id === localPlayerId ? 2.6 : 1.6}
+                      strokeLinejoin="round"
+                      opacity={p.bankrupt ? 0.45 : 1}
+                    />
+                  ) : null
+                )}
+              </svg>
+              {/* legend: who is which line */}
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[10px] theme-muted">
+                {series.map(({ p }) => (
+                  <span key={p.id} className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-[3px] rounded-full" style={{ backgroundColor: p.color }} />
+                    {p.name}
+                  </span>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Final standings */}
         <ol className="space-y-1.5 text-left" data-testid="final-standings">
           {standings.map(({ p, worth }, i) => (
@@ -160,9 +219,15 @@ export function GameOverModal({
                 p.id === localPlayerId ? 'ring-1 ring-[var(--t-accent)]' : ''
               }`}
             >
-              <span className="w-5 font-mono-num text-sm font-bold text-white/80">{i + 1}</span>
+              <span className="w-6 text-center text-base leading-none">{['🥇', '🥈', '🥉'][i] ?? <span className="font-mono-num text-sm font-bold text-white/80">{i + 1}</span>}</span>
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
-              <span className="flex-1 min-w-0 truncate text-sm font-semibold">{p.name}</span>
+              <span className="flex-1 min-w-0">
+                <span className="block truncate text-sm font-semibold">{p.name}</span>
+                {/* what each player did: rent collected, streets bought, houses built */}
+                <span className="block text-[10px] theme-muted truncate">
+                  рента {p.matchStats.rentCollected.toLocaleString('ru-RU')} · улиц {p.matchStats.propertiesBought} · домов {p.matchStats.housesBuilt}
+                </span>
+              </span>
               <span className="font-mono-num text-sm font-bold whitespace-nowrap">
                 {p.bankrupt ? <span className="text-rose-300">банкрот</span> : `${worth.toLocaleString('ru-RU')} ${cur}`}
               </span>
@@ -180,9 +245,14 @@ export function GameOverModal({
           </div>
           <div className="p-3 theme-surface-deep">
             <div className="text-[11px] theme-muted">Рейтинг</div>
-            <div className="font-mono-num text-lg font-bold theme-accent-text mt-1 inline-flex items-center gap-1">
-              <Trophy className="w-4 h-4" />+{reward.rankedPointsEarned}
-            </div>
+            {reward.rankedPointsEarned > 0 ? (
+              <div className="font-mono-num text-lg font-bold theme-accent-text mt-1 inline-flex items-center gap-1">
+                <Trophy className="w-4 h-4" />+{reward.rankedPointsEarned}
+              </div>
+            ) : (
+              // bot matches don't count for the leaderboard: say so instead of a bare +0
+              <div className="text-[11px] leading-tight theme-muted mt-1">только в игре с друзьями</div>
+            )}
           </div>
           <div className="p-3 theme-surface-deep">
             <div className="text-[11px] theme-muted">Капитал</div>
@@ -205,7 +275,25 @@ export function GameOverModal({
             onClick={onPlayAgain}
             className="btn-theme-primary flex-1 py-3 min-h-[46px] font-display text-base font-bold whitespace-nowrap"
           >
-            Играть снова
+            Реванш
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const place = standings.findIndex(({ p }) => p.id === localPlayerId) + 1;
+              const text = localWon
+                ? `Я выиграл партию в «Неон Монополию» с капиталом ${netWorth.toLocaleString('ru-RU')} ${cur}! Сыграем?`
+                : `Я занял ${place}-е место в «Неон Монополии». Сыграем?`;
+              const url = window.location.origin;
+              const tg = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
+              const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+              if (tg?.openTelegramLink) tg.openTelegramLink(share);
+              else if (navigator.share) navigator.share({ text, url }).catch(() => {});
+              else window.open(share, '_blank', 'noopener');
+            }}
+            className="btn-theme-surface py-3 px-5 min-h-[46px] text-sm font-semibold whitespace-nowrap"
+          >
+            Поделиться
           </button>
           <button
             type="button"

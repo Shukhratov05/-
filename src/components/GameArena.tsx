@@ -47,6 +47,8 @@ import {
   type ProposeTradeInput,
   getBuildBlockReason,
   getSellBlockReason,
+  groupHasBuildings,
+  canManageAssetsNow,
 } from '../game/monopolyEngine';
 import type {
   ChatMessage,
@@ -120,9 +122,11 @@ export function GameArena({
   onPayBail,
   onUseJailCard,
   onBuildHouse,
+  onBuildRound,
   onSellHouse,
   onToggleMortgage,
   onDeclareBankruptcy,
+  onCancelPurchase,
   onProposeTrade,
   onAcceptTrade,
   onDeclineTrade,
@@ -161,9 +165,12 @@ export function GameArena({
   onPayBail: () => void;
   onUseJailCard: () => void;
   onBuildHouse: (tileId: number) => void;
+  onBuildRound?: (tileId: number) => void;
   onSellHouse: (tileId: number) => void;
   onToggleMortgage: (tileId: number) => void;
   onDeclareBankruptcy: () => void;
+  /** Call off a purchase made on credit (street goes to auction). */
+  onCancelPurchase?: () => void;
   onProposeTrade: (input: Omit<ProposeTradeInput, 'fromPlayerId'>) => void;
   onAcceptTrade: () => void;
   onDeclineTrade: () => void;
@@ -192,6 +199,13 @@ export function GameArena({
   const [chatInput, setChatInput] = useState('');
   const [orientationMode, setOrientationMode] = useState<'portrait' | 'landscape'>('portrait');
   const [rollToast, setRollToast] = useState<RollToastData | null>(null);
+  // short explanation when a dimmed dock button is tapped
+  const [dockHint, setDockHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!dockHint) return;
+    const t = window.setTimeout(() => setDockHint(null), 2600);
+    return () => clearTimeout(t);
+  }, [dockHint]);
   const lastSeenRollSeqRef = useRef<number>(gameState.lastDiceRollSeq ?? 0);
   const prevBalancesRef = useRef<Record<string, number>>({});
   const prevMatchIdRef = useRef<string>(gameState.id);
@@ -371,10 +385,15 @@ export function GameArena({
 
   useEffect(() => {
     if (!rollToast) return;
-    const ms = rollToast.card ? 3400 : 2100;
+    const ms = rollToast.card ? 3000 : 1500;
     const t = setTimeout(() => setRollToast(null), ms);
     return () => clearTimeout(t);
   }, [rollToast]);
+
+  // The banner belongs to the roll: gone as soon as the turn passes on
+  useEffect(() => {
+    setRollToast(null);
+  }, [gameState.currentPlayerIndex]);
 
   const handleToggleOrientation = () => {
     setOrientationMode((prev) => {
@@ -461,10 +480,12 @@ export function GameArena({
   );
 
   const actionHints = getPlayerActionHints(gameState, localPlayerId);
-  const canBuildAny = isMyTurn && !isDebtRecovery && actionHints.buildableTileIds.length > 0;
-  const canMortgageAny = (isMyTurn || isDebtRecovery) && actionHints.mortgageableTileIds.length > 0;
-  const canRedeemAny = isMyTurn && !isDebtRecovery && actionHints.redeemableTileIds.length > 0;
-  const canSellHouseAny = (isMyTurn || isDebtRecovery) && actionHints.sellableHouseTileIds.length > 0;
+  // Streets may be managed between turns too (board-game rule), not only on one's own turn
+  const assetsOpen = canManageAssetsNow(gameState, localPlayerId);
+  const canBuildAny = assetsOpen && !isDebtRecovery && actionHints.buildableTileIds.length > 0;
+  const canMortgageAny = assetsOpen && actionHints.mortgageableTileIds.length > 0;
+  const canRedeemAny = assetsOpen && !isDebtRecovery && actionHints.redeemableTileIds.length > 0;
+  const canSellHouseAny = assetsOpen && actionHints.sellableHouseTileIds.length > 0;
 
   const inspectedGroupTiles = inspectedTile?.group
     ? tiles.filter((t) => t.group === inspectedTile.group)
@@ -500,7 +521,7 @@ export function GameArena({
       : 0;
 
   const canBuildOnInspected = Boolean(
-    isMyTurn &&
+    assetsOpen &&
       inspectedTile &&
       inspectedOwn &&
       inspectedOwn.ownerId === localPlayerId &&
@@ -519,21 +540,21 @@ export function GameArena({
     }
     const reason = getBuildBlockReason(gameState, inspectedTile.id, localPlayerId);
     if (reason) return reason;
-    if (!isMyTurn) return 'Строительство доступно во время вашего хода';
+    if (!assetsOpen) return 'Сейчас строить нельзя (аукцион или чужой долг)';
     return null;
   })();
 
   const canToggleMortgageOnInspected = Boolean(
-    (isMyTurn || isDebtRecovery) &&
+    assetsOpen &&
       inspectedTile &&
       inspectedOwn &&
       inspectedOwn.ownerId === localPlayerId &&
       (!inspectedOwn.mortgaged
-        ? inspectedOwn.houses === 0
+        ? !groupHasBuildings(gameState, inspectedTile.id)
         : !isDebtRecovery && myCash >= Math.floor(inspectedTile.price * 0.55))
   );
   const canSellHouseOnInspected = Boolean(
-    (isMyTurn || isDebtRecovery) &&
+    assetsOpen &&
       inspectedTile &&
       inspectedTile.kind === 'property' &&
       inspectedTile.houseCost &&
@@ -780,7 +801,7 @@ export function GameArena({
                       const dotColor = tile.group
                         ? DISTRICT_COLORS[tile.group].hex
                         : tile.kind === 'station'
-                        ? '#38BDF8'
+                        ? '#E2E8F0'
                         : '#A3E635';
                       return (
                         <button
@@ -850,7 +871,7 @@ export function GameArena({
                 const stripeHex = tile.group
                   ? DISTRICT_COLORS[tile.group].hex
                   : tile.kind === 'station'
-                  ? '#38BDF8'
+                  ? '#E2E8F0'
                   : '#A3E635';
                 const rentNow = calculateRent(gameState, tile.id, 7);
                 return (
@@ -1041,6 +1062,21 @@ export function GameArena({
     if (isMyTurn && gameState.phase === 'awaiting_end_turn' && !canBuildSomewhere) coachWants.push('end_turn');
   }
   const [coachTip, setCoachTip] = useState<CoachTipId | null>(null);
+  // Phone turn panel height, measured, so the board above it never pushes it under the bottom menu
+  const turnPanelRef = useRef<HTMLDivElement | null>(null);
+  const [turnPanelPx, setTurnPanelPx] = useState(0);
+  useEffect(() => {
+    const el = turnPanelRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      setTurnPanelPx((prev) => (Math.abs(prev - h) > 2 ? h : prev));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+  // Phones held upright: the tip is part of the turn panel, not a layer over the board
+  const coachInline = !isLandscape && viewport.w < 1024;
   const coachShownRef = useRef({ matchId: gameState.id, count: 0 });
   const dismissCoachTip = useCallback(() => setCoachTip(null), []);
   const coachWantsKey = coachWants.join(',');
@@ -1068,18 +1104,22 @@ export function GameArena({
   ) => {
     if (gameState.phase === 'awaiting_debt') {
       const debtor = gameState.players.find((p) => p.id === gameState.debtorId);
+      // Bought on credit: collect the money, or call the purchase off
+      const creditBuy = gameState.purchaseDebtTileId != null ? tiles[gameState.purchaseDebtTileId] : null;
       if (isDebtRecovery) {
         return (
           <div
             data-testid="debt-recovery-bar"
-            className={`rounded-xl border border-rose-500/60 bg-rose-950/90 shadow-xl ${
+            className={`rounded-xl border shadow-xl ${creditBuy ? 'border-amber-400/60 bg-[#1F1606]/95' : 'border-rose-500/60 bg-rose-950/90'} ${
               compactLandscape ? 'p-2 space-y-1.5 max-w-[380px] w-full' : 'p-3 space-y-2 w-full'
             }`}
           >
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-rose-200 inline-flex items-center gap-1.5 truncate">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                Погасите долг: {myCash.toLocaleString('ru-RU')} {cur}
+              <span className={`font-bold inline-flex items-center gap-1.5 truncate ${creditBuy ? 'text-amber-200' : 'text-rose-200'}`}>
+                <AlertTriangle className={`w-3.5 h-3.5 shrink-0 ${creditBuy ? 'text-amber-400' : 'text-rose-400'}`} />
+                {creditBuy
+                  ? `Соберите ${Math.abs(myCash).toLocaleString('ru-RU')} ${cur} для «${creditBuy.shortName}»`
+                  : `Погасите долг: ${myCash.toLocaleString('ru-RU')} ${cur}`}
               </span>
               {renderTimerBadge()}
             </div>
@@ -1102,13 +1142,24 @@ export function GameArena({
                   Заложить
                 </button>
               )}
-              <button
-                type="button"
-                onClick={onDeclareBankruptcy}
-                className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-rose-600/30 hover:bg-rose-600/45 border border-rose-400/50 text-rose-100 text-[11px] font-semibold whitespace-nowrap"
-              >
-                Сдаться
-              </button>
+              {creditBuy && onCancelPurchase ? (
+                <button
+                  type="button"
+                  onClick={onCancelPurchase}
+                  data-testid="cancel-credit-purchase"
+                  className="px-2.5 py-1.5 min-h-[44px] btn-theme-surface text-[11px] font-semibold whitespace-nowrap"
+                >
+                  Отказаться → аукцион
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onDeclareBankruptcy}
+                  className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-rose-600/30 hover:bg-rose-600/45 border border-rose-400/50 text-rose-100 text-[11px] font-semibold whitespace-nowrap"
+                >
+                  Сдаться
+                </button>
+              )}
             </div>
           </div>
         );
@@ -1136,7 +1187,7 @@ export function GameArena({
       // Steps grow with the street's price: 5%, 10% and 25% (in 50s)
       const step = (k: number) => Math.max(50, Math.round((auctionTile.price * k) / 50) * 50);
       const bidOptions = [
-        { label: auction.highestBidderId === null ? `${minBid}` : `+${minBid - auction.currentBid} (${minBid})`, amount: minBid },
+        { label: auction.highestBidderId === null ? `Ставка ${minBid}` : `+${minBid - auction.currentBid} (${minBid})`, amount: minBid },
         ...[0.1, 0.25]
           .map((k) => auction.currentBid + step(k))
           .filter((amount) => amount > minBid)
@@ -1262,7 +1313,7 @@ export function GameArena({
             onClick={onRoll}
             className={`btn-theme-primary inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg ${
               compactLandscape
-                ? 'px-5 py-2 min-h-[40px] text-sm rounded-xl whitespace-nowrap'
+                ? 'px-5 py-2 min-h-[44px] text-sm rounded-xl whitespace-nowrap'
                 : 'flex-1 py-3 min-h-[48px] text-sm sm:text-base rounded-xl'
             }`}
           >
@@ -1275,7 +1326,7 @@ export function GameArena({
                 type="button"
                 disabled={activePlayer.money < JAIL_BAIL}
                 onClick={onPayBail}
-                className="px-2.5 py-2 min-h-[40px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
+                className="px-2.5 py-2 min-h-[44px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
               >
                 Штраф {JAIL_BAIL}
               </button>
@@ -1283,7 +1334,7 @@ export function GameArena({
                 <button
                   type="button"
                   onClick={onUseJailCard}
-                  className="px-2.5 py-2 min-h-[40px] rounded-xl bg-pink-500/20 border border-pink-500/50 text-pink-200 text-[11px] font-bold whitespace-nowrap"
+                  className="px-2.5 py-2 min-h-[44px] rounded-xl bg-pink-500/20 border border-pink-500/50 text-pink-200 text-[11px] font-bold whitespace-nowrap"
                 >
                   Пропуск
                 </button>
@@ -1315,18 +1366,65 @@ export function GameArena({
               {renderTimerBadge()}
             </div>
           </div>
+          {/* What the street is worth: rents, house cost, how far the colour group is */}
+          {(() => {
+            const mult = gameState.rentMultiplier || 1;
+            const r = pendingTile.rents;
+            const group = pendingTile.group
+              ? tiles.filter((t) => t.kind === 'property' && t.group === pendingTile.group)
+              : [];
+            const mine = group.filter((t) => gameState.ownership[t.id]?.ownerId === localPlayerId).length;
+            const others = group
+              .map((t) => gameState.ownership[t.id]?.ownerId)
+              .filter((id): id is string => Boolean(id) && id !== localPlayerId);
+            const otherNames = Array.from(new Set(others))
+              .map((id) => gameState.players.find((p) => p.id === id)?.name)
+              .filter(Boolean)
+              .join(', ');
+            const short = pendingTile.price - myCash;
+            return (
+              <div
+                className={`px-1 leading-snug theme-muted ${compactLandscape ? 'text-[10px] max-w-[260px]' : 'w-full text-[10.5px]'}`}
+                data-testid="buy-info"
+              >
+                {r && pendingTile.kind === 'property' ? (
+                  <span>
+                    Рента {Math.round(r[0] * mult)} → с домом {Math.round(r[1] * mult)} → отель{' '}
+                    {Math.round(r[5] * mult)} · дом {pendingTile.houseCost}
+                  </span>
+                ) : pendingTile.kind === 'station' && r ? (
+                  <span>
+                    Рента: {r.slice(0, 4).map((v) => Math.round(v * mult)).join(' / ')} за 1–4 аэропорта · у вас{' '}
+                    {tiles.filter((t) => t.kind === 'station' && gameState.ownership[t.id]?.ownerId === localPlayerId).length}/4
+                  </span>
+                ) : (
+                  <span>Рента: ×40 от броска, ×100 с обеими станциями энергии</span>
+                )}
+                {group.length > 0 && (
+                  <span className="block">
+                    Квартал: у вас {mine}/{group.length}
+                    {otherNames ? ` · у соперников: ${otherNames}` : ''}
+                    {mine + 1 === group.length && !otherNames ? ' · эта улица закроет квартал!' : ''}
+                  </span>
+                )}
+                {short > 0 && (
+                  <span className="block text-amber-300">Не хватает {short} {cur}: после покупки нужно будет заложить улицы.</span>
+                )}
+              </div>
+            );
+          })()}
           <div className="flex items-center gap-1.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={onBuy}
-              className="btn-theme-primary flex-1 sm:flex-none px-4 py-2 min-h-[40px] font-display text-xs sm:text-sm font-bold whitespace-nowrap"
+              className="btn-theme-primary flex-1 sm:flex-none px-4 py-2 min-h-[44px] font-display text-xs sm:text-sm font-bold whitespace-nowrap"
             >
-              Купить
+              {pendingTile.price > myCash ? `Купить · заложить ${pendingTile.price - myCash}` : 'Купить'}
             </button>
             <button
               type="button"
               onClick={onDecline}
-              className="btn-theme-surface flex-1 sm:flex-none px-3 py-2 min-h-[40px] inline-flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap"
+              className="btn-theme-surface flex-1 sm:flex-none px-3 py-2 min-h-[44px] inline-flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap"
             >
               <Gavel className="w-3.5 h-3.5" />
               Аукцион
@@ -1343,7 +1441,7 @@ export function GameArena({
           onClick={onEndTurn}
           className={`inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg rounded-xl transition-transform active:scale-95 bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-300/60 ${
             compactLandscape
-              ? 'px-6 py-2 min-h-[40px] text-sm whitespace-nowrap'
+              ? 'px-6 py-2 min-h-[44px] text-sm whitespace-nowrap'
               : 'flex-1 py-3 min-h-[48px] text-sm sm:text-base'
           }`}
         >
@@ -1385,7 +1483,16 @@ export function GameArena({
       active: canBuildAny || canSellHouseAny,
       badge: actionHints.buildableTileIds.length,
       highlightBadge: actionHints.buildableTileIds.length > 0,
-      onClick: () => setQuickActionModal('build'),
+      // nothing to build or sell yet: say why instead of doing nothing
+      onClick: () => {
+        if (canBuildAny || canSellHouseAny) setQuickActionModal('build');
+        else
+          setDockHint(
+            actionHints.monopolyGroups.length === 0
+              ? 'Строить можно, когда у вас весь квартал одного цвета'
+              : 'Сейчас строить нельзя: не хватает денег или домов в банке'
+          );
+      },
     },
     {
       id: 'sell' as const,
@@ -1423,9 +1530,10 @@ export function GameArena({
       data-orientation-mode={orientationMode}
       data-landscape-rotated={String(landscapeRotated)}
     >
-      {coachTip && (
+      {coachTip && !coachInline && (
         <CoachTipCard
           tipId={coachTip}
+          raised={['awaiting_buy', 'awaiting_auction', 'awaiting_debt'].includes(gameState.phase)}
           onDismiss={dismissCoachTip}
           onTurnOff={() => {
             coach.turnOff();
@@ -1646,9 +1754,13 @@ export function GameArena({
                             />
                           )}
                         </div>
-                        <div className="text-[9.5px] font-semibold text-white truncate">
-                          {p.name}
-                        </div>
+                        <div className="text-[9.5px] font-semibold text-white truncate">{p.name}</div>
+                        {/* capital on its own line: inline it was cut to «кап. 1…» */}
+                        {Boolean(gameState.maxRounds) && !p.bankrupt && (
+                          <div className="text-[9px] font-mono-num theme-muted leading-tight" title="Капитал">
+                            кап. {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
+                          </div>
+                        )}
                       </div>
                       <div className="shrink-0">
                         <TokenSprite tokenId={p.equipped.token} color={p.color} size={13} />
@@ -1855,13 +1967,21 @@ export function GameArena({
                         <div className="font-mono-num text-[10px] sm:text-xs font-extrabold text-amber-300 leading-tight whitespace-nowrap mt-0.5 sm:mt-0">
                           {p.money.toLocaleString('ru-RU')} {cur}
                         </div>
+                        {Boolean(gameState.maxRounds) && !p.bankrupt && (
+                          <div
+                            className="font-mono-num text-[9px] theme-muted leading-tight whitespace-nowrap"
+                            title="Капитал: наличные, улицы и дома. По нему решается победа после последнего раунда"
+                          >
+                            кап. {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
+                          </div>
+                        )}
                       </div>
                     </button>
                     {playerDeltas.map((d) => (
                       <div
                         key={d.id}
                         data-testid="floating-cash-delta"
-                        className={`pointer-events-none absolute top-full mt-0.5 left-1/2 -translate-x-1/2 z-40 font-mono-num text-[10px] font-black px-1.5 py-0.5 rounded-md bg-black/80 border shadow-lg whitespace-nowrap animate-cash-drop ${
+                        className={`pointer-events-none absolute -top-2 right-0.5 z-40 font-mono-num text-[9.5px] font-black px-1.5 py-0.5 rounded-md bg-black/80 border shadow-lg whitespace-nowrap animate-cash-drop ${
                           d.amount > 0
                             ? 'text-emerald-300 border-emerald-400/50'
                             : 'text-rose-300 border-rose-400/50'
@@ -1896,19 +2016,34 @@ export function GameArena({
                 canRollDice={isMyTurn && gameState.phase === 'awaiting_roll'}
                 onRoll={onRoll}
                 onOpenChronicle={() => openDrawerToTab('log')}
-                tallTurnPanel={gameState.phase === 'awaiting_auction' || gameState.phase === 'awaiting_debt'}
+                tallTurnPanel={
+                  gameState.phase === 'awaiting_auction' ||
+                  gameState.phase === 'awaiting_debt' ||
+                  (gameState.phase === 'awaiting_buy' && isMyTurn) ||
+                  Boolean(coachTip && coachInline)
+                }
+                turnPanelPx={turnPanelPx || undefined}
               />
 
               {/* Mobile portrait turn panel: who moves, what to do, one big action button */}
-              <div className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
+              <div ref={turnPanelRef} className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
                 <div className="flex items-center gap-2 px-0.5">
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0 shadow-[0_0_8px_currentColor]"
                     style={{ backgroundColor: activePlayer.color, color: activePlayer.color }}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-bold text-white truncate leading-tight">
-                      {isMyTurn ? 'Ваш ход' : `Ходит ${activePlayer.name}`} · {turnTitle}
+                    {/* Whose turn, large and in the player's colour; then what is happening */}
+                    <div className="text-[13px] font-extrabold truncate leading-tight" data-testid="turn-owner">
+                      {isMyTurn ? (
+                        <span className="text-white">Ваш ход</span>
+                      ) : (
+                        <>
+                          <span className="text-white/80 font-bold">Ходит </span>
+                          <span style={{ color: activePlayer.color }}>{activePlayer.name}</span>
+                        </>
+                      )}
+                      <span className="theme-muted font-semibold text-[11px]"> · {turnTitle}</span>
                     </div>
                     <button
                       type="button"
@@ -1916,6 +2051,13 @@ export function GameArena({
                       className="block w-full text-left text-[10.5px] theme-muted truncate leading-tight mt-0.5"
                     >
                       {latestLog?.text || `Ход ${gameState.turnNumber}`}
+                      {/* mini-feed: two earlier events, so you see what bots did without opening the menu */}
+                      {(gameState.phase === 'awaiting_roll' || !isMyTurn) &&
+                        gameState.logs.slice(1, 3).map((l) => (
+                          <span key={l.id} className="block truncate opacity-60">
+                            {l.text}
+                          </span>
+                        ))}
                     </button>
                   </div>
                   {gameState.lastDice && (
@@ -1924,6 +2066,17 @@ export function GameArena({
                     </span>
                   )}
                 </div>
+                {coachTip && coachInline && (
+                  <CoachTipCard
+                    inline
+                    tipId={coachTip}
+                    onDismiss={dismissCoachTip}
+                    onTurnOff={() => {
+                      coach.turnOff();
+                      setCoachTip(null);
+                    }}
+                  />
+                )}
                 {renderPrimaryTurnControls(false, false)}
               </div>
             </div>
@@ -1946,7 +2099,7 @@ export function GameArena({
                           ? 'Дубль · Бросайте ещё раз!'
                           : 'Бросок кубиков'
                         : gameState.phase === 'awaiting_buy' && pendingTile
-                        ? `Сделка: ${pendingTile.name}`
+                        ? `Покупка: ${pendingTile.name}`
                         : 'Завершение хода'}
                     </div>
                   </div>
@@ -2078,6 +2231,16 @@ export function GameArena({
           ===================================================================== */}
 
       {/* 1. Upright Dice Roll & Chance/Treasury Card Result Toast */}
+      {dockHint && (
+        <div
+          role="status"
+          data-testid="dock-hint"
+          className="fixed left-1/2 -translate-x-1/2 bottom-[92px] z-[70] max-w-[340px] w-[calc(100%-32px)] px-3 py-2 rounded-xl bg-slate-900/95 border border-cyan-400/40 text-[12px] text-white text-center shadow-xl"
+        >
+          {dockHint}
+        </div>
+      )}
+
       {rollToast && !activeCombo && (
         <div
           className={`${
@@ -2181,6 +2344,7 @@ export function GameArena({
         isMyTurn={isMyTurn}
         contained={landscapeRotated}
         onBuildHouse={onBuildHouse}
+        onBuildRound={onBuildRound}
         onSellHouse={onSellHouse}
         onToggleMortgage={onToggleMortgage}
         onInspectTile={(tileId) => setSelectedTileId(tileId)}
@@ -2446,7 +2610,7 @@ export function GameArena({
                 backgroundColor: inspectedTile.group
                   ? DISTRICT_COLORS[inspectedTile.group].hex
                   : inspectedTile.kind === 'station'
-                  ? '#38BDF8'
+                  ? '#E2E8F0'
                   : inspectedTile.kind === 'utility'
                   ? '#A3E635'
                   : '#64748B',

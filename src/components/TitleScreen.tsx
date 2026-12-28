@@ -57,6 +57,7 @@ export function TitleScreen({
   onOpenHub: (tab: HubTab, category?: ShopCategory) => void;
 }) {
   const [bgFailed, setBgFailed] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const currentEdition = getEdition(selectedEdition);
   const activeTheme = getUiTheme(profile?.equipped.theme);
 
@@ -140,7 +141,7 @@ export function TitleScreen({
                 {profile.displayName}
               </div>
               <div className="text-xs theme-muted">
-                Общий бот · Мафия / Крокодил / Дурак
+                Побед над ботами: {profile.botWins ?? 0}
               </div>
             </div>
           </button>
@@ -178,18 +179,52 @@ export function TitleScreen({
       {/* Left-Third Asymmetric Title Lockup, Official Edition Picker & Themed Controls */}
       <div className="relative z-10 flex-1 flex items-center px-5 sm:px-10 lg:px-16 py-6">
         <div className="w-full max-w-2xl flex flex-col items-start gap-5 [@media(max-height:520px)]:gap-3">
-          {/* Short screens (phone held sideways): logo, then the play buttons
-              first, settings below, so "Играть" is never off-screen */}
+          {/* Order: logo, description, play buttons, then the match settings, so
+              "Играть" is always on the first screen */}
           <ThemedMonopolyLogo
             themeId={activeTheme.id}
-            className="w-full max-w-[360px] sm:max-w-[440px] [@media(max-height:520px)]:max-w-[260px] h-auto [@media(max-height:520px)]:-order-2"
+            className="w-full max-w-[360px] sm:max-w-[440px] [@media(max-height:520px)]:max-w-[260px] h-auto -order-3"
           />
 
-          <p className="text-sm sm:text-base theme-muted leading-relaxed max-w-lg [@media(max-height:520px)]:hidden">
+          <p className="text-sm sm:text-base theme-muted leading-relaxed max-w-lg -order-2 [@media(max-height:520px)]:hidden">
             3D-доска на 40 клеток с фото городов и объёмными фигурками.
             Играйте с ботами или с друзьями прямо в Telegram.
           </p>
 
+          {/* Match settings folded into one line; "Изменить" opens them */}
+          <div className="w-full max-w-lg">
+            <button
+              type="button"
+              onClick={(e) => {
+                const opening = !settingsOpen;
+                setSettingsOpen(opening);
+                // bring the opened settings into view (they unfold below the play buttons)
+                if (opening) {
+                  const el = e.currentTarget;
+                  setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+                }
+              }}
+              aria-expanded={settingsOpen}
+              data-testid="match-settings-toggle"
+              className="w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-lg btn-theme-surface text-xs"
+            >
+              <span className="text-left leading-snug">
+                <span className="theme-muted">Партия: </span>
+                <span className="font-semibold text-white">
+                  {currentEdition.shortName}
+                  {matchRules
+                    ? ` · ${matchRules.classicRules ? 'Классика' : 'Неон'} · ${matchRules.maxRounds ? `${matchRules.maxRounds} раундов` : 'без лимита'} · ${
+                        { easy: 'боты-новички', normal: 'боты-дельцы', hard: 'боты-магнаты' }[matchRules.botLevel]
+                      } ×${matchRules.botCount}`
+                    : ''}
+                  {fastStart ? ' · быстрый старт' : ''}
+                </span>
+              </span>
+              <span className="theme-accent-text font-semibold shrink-0">{settingsOpen ? 'Свернуть' : 'Изменить'}</span>
+            </button>
+          </div>
+          {settingsOpen && (
+            <>
           {/* Official Monopoly Edition Selector */}
           <div className="w-full max-w-lg space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-semibold theme-muted">
@@ -300,6 +335,76 @@ export function TitleScreen({
                   ))}
                 </div>
               </div>
+              {(
+                [
+                  {
+                    label: 'Боты',
+                    key: 'botLevel',
+                    options: [
+                      ['easy', 'Новичок'],
+                      ['normal', 'Делец'],
+                      ['hard', 'Магнат'],
+                    ],
+                  },
+                  {
+                    label: 'Соперников',
+                    key: 'botCount',
+                    options: [
+                      [1, '1'],
+                      [2, '2'],
+                      [3, '3'],
+                    ],
+                  },
+                  {
+                    label: 'Стартовые деньги',
+                    key: 'startMoneyFactor',
+                    options: [
+                      [0.5, '×0,5'],
+                      [1, '×1'],
+                      [1.5, '×1,5'],
+                    ],
+                  },
+                  {
+                    label: 'Аукционы',
+                    key: 'auctions',
+                    options: [
+                      [true, 'Да'],
+                      [false, 'Нет'],
+                    ],
+                  },
+                  {
+                    label: 'Комиссия 10% за залог в обмене',
+                    key: 'mortgageFee',
+                    options: [
+                      [false, 'Нет'],
+                      [true, 'Да'],
+                    ],
+                  },
+                ] as const
+              ).map((row) => (
+                <div key={row.key} className="flex flex-col gap-1">
+                  <span className="theme-muted font-semibold">{row.label}</span>
+                  <div className="flex p-0.5 theme-surface rounded-md" role="radiogroup" aria-label={row.label}>
+                    {row.options.map(([value, text]) => {
+                      const active = matchRules[row.key] === value;
+                      return (
+                        <button
+                          key={String(value)}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => onChangeMatchRules({ ...matchRules, [row.key]: value })}
+                          className={`flex-1 min-h-[40px] rounded font-semibold transition-colors ${
+                            active ? 'tab-theme-active' : 'theme-muted hover:text-white'
+                          }`}
+                        >
+                          {text}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
               <p className="col-span-2 text-[11px] theme-muted leading-snug" data-testid="rules-caption">
                 {matchRules.classicRules
                   ? 'Классика: как в настольной игре, без бонусов.'
@@ -309,6 +414,9 @@ export function TitleScreen({
                   : 'Играем до последнего игрока.'}
               </p>
             </div>
+          )}
+
+            </>
           )}
 
           {/* Seamless Rejoin Banner for Active Multiplayer Room */}
@@ -345,7 +453,7 @@ export function TitleScreen({
           )}
 
           {/* Core World-Styled Menu Actions */}
-          <div className="w-full sm:w-auto flex flex-col sm:flex-row flex-wrap gap-3 pt-1 [@media(max-height:520px)]:-order-1">
+          <div className="w-full sm:w-auto flex flex-col sm:flex-row flex-wrap gap-3 pt-1 -order-1">
             {savedSoloTurn && onResumeSolo && (
               <button
                 type="button"

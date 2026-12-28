@@ -62,6 +62,50 @@ function formatAmount(amount: number): string {
 }
 
 /** "+1 200 M" (green) or "−350 M" (red) text that rises from a token and fades. */
+/** A stamp-like word over a tile ("КУПЛЕНО"), in the given colour; pops, holds, fades. */
+export function createTextStamp(text: string, color: string, position: THREE.Vector3): BoardEffect {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d')!;
+  ctx.font = '800 92px "Manrope", "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 16;
+  ctx.strokeStyle = 'rgba(2, 6, 23, 0.92)';
+  ctx.strokeText(text, 256, 82);
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 22;
+  ctx.fillText(text, 256, 82);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.renderOrder = 21;
+  const base = position.clone().add(new THREE.Vector3(0, 0.7, 0));
+  sprite.position.copy(base);
+  const duration = 1.5;
+  return {
+    object: sprite,
+    update(t) {
+      if (t >= duration) return false;
+      const p = t / duration;
+      // slam in from large, settle, then fade
+      const slam = t < 0.16 ? 1.6 - (t / 0.16) * 0.6 : 1;
+      sprite.scale.set(3.2 * slam, 1 * slam, 1);
+      mat.rotation = -0.12;
+      mat.opacity = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+      return true;
+    },
+    dispose() {
+      tex.dispose();
+      mat.dispose();
+    },
+  };
+}
+
 export function createMoneyPopup(
   amount: number,
   currencySymbol: string,
