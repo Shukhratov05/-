@@ -204,7 +204,11 @@ export function TitleScreen({
                 <span className="theme-muted">Партия: </span>
                 <span className="font-semibold text-white">
                   {currentEdition.shortName}
-                  {matchRules ? ` · ${matchRules.classicRules ? 'Классика' : 'Неон'} · ${matchRules.maxRounds ? `${matchRules.maxRounds} раундов` : 'без лимита'}` : ''}
+                  {matchRules
+                    ? ` · ${matchRules.classicRules ? 'Классика' : 'Неон'} · ${matchRules.maxRounds ? `${matchRules.maxRounds} раундов` : 'без лимита'} · ${
+                        { easy: 'боты-новички', normal: 'боты-дельцы', hard: 'боты-магнаты' }[matchRules.botLevel]
+                      } ×${matchRules.botCount}`
+                    : ''}
                   {fastStart ? ' · быстрый старт' : ''}
                 </span>
               </span>
@@ -323,6 +327,76 @@ export function TitleScreen({
                   ))}
                 </div>
               </div>
+              {(
+                [
+                  {
+                    label: 'Боты',
+                    key: 'botLevel',
+                    options: [
+                      ['easy', 'Новичок'],
+                      ['normal', 'Делец'],
+                      ['hard', 'Магнат'],
+                    ],
+                  },
+                  {
+                    label: 'Соперников',
+                    key: 'botCount',
+                    options: [
+                      [1, '1'],
+                      [2, '2'],
+                      [3, '3'],
+                    ],
+                  },
+                  {
+                    label: 'Стартовые деньги',
+                    key: 'startMoneyFactor',
+                    options: [
+                      [0.5, '×0,5'],
+                      [1, '×1'],
+                      [1.5, '×1,5'],
+                    ],
+                  },
+                  {
+                    label: 'Аукционы',
+                    key: 'auctions',
+                    options: [
+                      [true, 'Да'],
+                      [false, 'Нет'],
+                    ],
+                  },
+                  {
+                    label: 'Комиссия 10% за залог в обмене',
+                    key: 'mortgageFee',
+                    options: [
+                      [false, 'Нет'],
+                      [true, 'Да'],
+                    ],
+                  },
+                ] as const
+              ).map((row) => (
+                <div key={row.key} className="flex flex-col gap-1">
+                  <span className="theme-muted font-semibold">{row.label}</span>
+                  <div className="flex p-0.5 theme-surface rounded-md" role="radiogroup" aria-label={row.label}>
+                    {row.options.map(([value, text]) => {
+                      const active = matchRules[row.key] === value;
+                      return (
+                        <button
+                          key={String(value)}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => onChangeMatchRules({ ...matchRules, [row.key]: value })}
+                          className={`flex-1 min-h-[40px] rounded font-semibold transition-colors ${
+                            active ? 'tab-theme-active' : 'theme-muted hover:text-white'
+                          }`}
+                        >
+                          {text}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
               <p className="col-span-2 text-[11px] theme-muted leading-snug" data-testid="rules-caption">
                 {matchRules.classicRules
                   ? 'Классика: как в настольной игре, без бонусов.'

@@ -626,7 +626,7 @@ function createSoloRoomForUser(
       ready: true,
       equipped: { ...profile.equipped },
     },
-    ...DEFAULT_BOT_PROFILES.map((preset, i) => ({
+    ...DEFAULT_BOT_PROFILES.slice(0, matchRules.botCount).map((preset, i) => ({
       userId: `bot_${code}_${i + 1}`,
       displayName: preset.name,
       isBot: true,

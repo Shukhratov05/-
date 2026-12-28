@@ -15,6 +15,7 @@ import type {
   GamePlayer,
   GameSoundEffectType,
   HouseRules,
+  BotLevel,
   MonopolyEditionId,
   MonopolyGameState,
   RareComboInfo,
@@ -168,6 +169,13 @@ export interface CreateGameOptions {
   classicRules?: boolean;
   /** End by net worth after this many rounds (0 = play to the last player). */
   maxRounds?: number;
+  botLevel?: BotLevel;
+  /** Unbought streets go to auction (default yes). */
+  auctions?: boolean;
+  /** 10% fee on mortgaged streets received in a trade (default no, on in classic). */
+  mortgageFee?: boolean;
+  /** Starting money multiplier: 0.5, 1 or 1.5. */
+  startMoneyFactor?: number;
   turnTimerSec?: number;
   rng?: () => number;
 }
@@ -190,7 +198,7 @@ export function createInitialGameState(
     avatarUrl: p.avatarUrl,
     isBot: p.isBot,
     color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
-    money: edition.startingMoney,
+    money: Math.round((edition.startingMoney * (options?.startMoneyFactor ?? 1)) / 500) * 500,
     position: 0,
     inJail: false,
     jailTurns: 0,
@@ -235,9 +243,14 @@ export function createInitialGameState(
     winnerId: null,
     parkingPool: options?.classicRules ? 0 : 500,
     maxRounds: Math.max(0, Math.floor(options?.maxRounds ?? 0)),
-    houseRules: options?.classicRules
-      ? { parkingJackpot: false, exactGoBonus: false, diceBonuses: false }
-      : { parkingJackpot: true, exactGoBonus: true, diceBonuses: true },
+    botLevel: options?.botLevel ?? 'normal',
+    houseRules: {
+      ...(options?.classicRules
+        ? { parkingJackpot: false, exactGoBonus: false, diceBonuses: false }
+        : { parkingJackpot: true, exactGoBonus: true, diceBonuses: true }),
+      auctions: options?.auctions !== false,
+      mortgageFee: options?.mortgageFee ?? Boolean(options?.classicRules),
+    },
     logs: [
       makeLog(
         mode === 'friends'
@@ -1197,6 +1210,13 @@ function finalizeAuction(state: MonopolyGameState, winnerId: string | null) {
  */
 function startAuction(state: MonopolyGameState, tile: BoardTile, player: GamePlayer, noBiddersLog: string): void {
   const cur = state.currencySymbol || 'M';
+  if (getHouseRules(state).auctions === false) {
+    // House rule: no auctions, the street simply stays with the bank
+    emitSound(state, 'auction_pass', { actorId: player.id });
+    pushLog(state, noBiddersLog.replace(/, ставок нет\.$/, '.'), 'info');
+    finishActionPhase(state);
+    return;
+  }
   const minStartBid = Math.max(50, Math.round((tile.price * 0.5) / 50) * 50);
   // Build bidder order starting from the next player after the decliner so everyone gets a fair bid
   const orderedBidders: string[] = [];
@@ -1739,6 +1759,26 @@ export function acceptTrade(
   for (const tid of offer.requestTileIds) {
     state.ownership[tid].ownerId = fromPlayer.id;
   }
+  // House rule (board game): whoever receives a mortgaged street pays the bank 10% of its mortgage
+  if (getHouseRules(state).mortgageFee) {
+    const tilesAll = getBoardTiles(state.editionId);
+    const fee = (ids: number[]) =>
+      ids.reduce(
+        (sum, id) => sum + (state.ownership[id]?.mortgaged ? Math.round((tilesAll[id]?.price ?? 0) * 0.5 * 0.1) : 0),
+        0
+      );
+    const toFee = fee(offer.offerTileIds);
+    const fromFee = fee(offer.requestTileIds);
+    if (toFee) {
+      toPlayer.money -= toFee;
+      payToBank(state, toFee);
+    }
+    if (fromFee) {
+      fromPlayer.money -= fromFee;
+      payToBank(state, fromFee);
+    }
+    if (toFee || fromFee) pushLog(state, `Комиссия 10% за заложенные улицы: ${toFee + fromFee} ${state.currencySymbol || 'M'}.`, 'info');
+  }
 
   fromPlayer.money = fromPlayer.money - offer.offerMoney + offer.requestMoney;
   toPlayer.money = toPlayer.money - offer.requestMoney + offer.offerMoney;
@@ -1873,8 +1913,8 @@ export function evaluateBotTradeDecision(
       const rest = tiles.filter((g) => g.kind === 'property' && g.group === t.group && g.id !== tid);
       if (rest.every((g) => state.ownership[g.id]?.ownerId === humanId)) baseVal *= 1.45;
     }
-    // Even a plain street is not sold below 115% of its value
-    baseVal *= 1.15;
+    // Even a plain street is not sold below its value plus the level's margin (115% normally)
+    baseVal *= botTuning(state).premium;
     // Extra reluctance if giving this street hands opponent a complete monopoly
     botGive += baseVal;
   }
@@ -2211,8 +2251,10 @@ export function findBotTradeProposal(state: MonopolyGameState, botId: string): P
     if (!own || own.houses > 0) continue;
     const holder = state.players.find((p) => p.id === own.ownerId && !p.bankrupt);
     if (!holder) continue;
+    const every = botTuning(state).proposeEvery;
+    if (every === 0) return null; // easy bots never start a trade
     const last = attempts[`${botId}:${target.id}`];
-    if (last !== undefined && state.turnNumber - last < 4) continue;
+    if (last !== undefined && state.turnNumber - last < every) continue;
 
     // A spare street of the bot that sits in a group where the holder has a foothold
     const sweetener = Object.entries(state.ownership)
@@ -2227,7 +2269,8 @@ export function findBotTradeProposal(state: MonopolyGameState, botId: string): P
           groupTiles.every((g) => g.id !== tile.id) &&
           tiles.some((g) => g.group === tile.group && state.ownership[g.id]?.ownerId === holder.id)
       );
-    const base = (own.mortgaged ? 0.6 : 1) * target.price * 2.8;
+    // enough to clear the other side's premium for handing over a colour group
+    const base = (own.mortgaged ? 0.6 : 1) * target.price * 2.45 * botTuning(state).premium;
     const cash = Math.round(Math.max(0, base - (sweetener ? sweetener.tile.price : 0)) / 50) * 50;
     const reserve = 1000;
     if (bot.money - cash < reserve) continue;
@@ -2254,9 +2297,20 @@ export function botProposeTrade(prevState: MonopolyGameState, botId: string): Mo
   return marked;
 }
 
-/** Cash a bot keeps in hand for rents: 15% of the edition's starting money, at least 2 000. */
+/** How the bot level shifts its play: cash cushion, auction ceiling, trade premium. */
+const BOT_LEVEL_TUNING: Record<BotLevel, { reserve: number; auction: number; premium: number; proposeEvery: number }> = {
+  easy: { reserve: 0.5, auction: 0.8, premium: 0.85, proposeEvery: 0 },
+  normal: { reserve: 1, auction: 1, premium: 1.15, proposeEvery: 4 },
+  hard: { reserve: 1.25, auction: 1.15, premium: 1.3, proposeEvery: 2 },
+};
+
+function botTuning(state: Pick<MonopolyGameState, 'botLevel'>) {
+  return BOT_LEVEL_TUNING[state.botLevel ?? 'normal'] ?? BOT_LEVEL_TUNING.normal;
+}
+
+/** Cash a bot keeps in hand for rents: 15% of the edition's starting money, at least 2 000 (scaled by level). */
 function botCashReserve(state: MonopolyGameState): number {
-  return Math.max(2000, Math.round(getEdition(state.editionId).startingMoney * 0.15));
+  return Math.round(Math.max(2000, getEdition(state.editionId).startingMoney * 0.15) * botTuning(state).reserve);
 }
 
 /** Pause before a bot acts; "fast" is the speed-up toggle in bot matches. */
@@ -2303,7 +2357,7 @@ export function chooseBotAction(state: MonopolyGameState): BotActionType | null 
       tile?.kind === 'property' &&
       tile.group &&
       tiles.some((t) => t.group === tile.group && state.ownership[t.id]?.ownerId === bidder.id);
-    const maxWilling = tile ? Math.round(tile.price * (ownsInGroup ? 1.3 : 0.95)) : 0;
+    const maxWilling = tile ? Math.round(tile.price * (ownsInGroup ? 1.3 : 0.95) * botTuning(state).auction) : 0;
 
     if (
       tile &&

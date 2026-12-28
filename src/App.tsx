@@ -319,7 +319,7 @@ export default function App() {
             isBot: false,
             equipped: p.equipped,
           },
-          ...DEFAULT_BOT_PROFILES.map((b, i) => ({
+          ...DEFAULT_BOT_PROFILES.slice(0, matchRules.botCount).map((b, i) => ({
             id: `bot_${i + 1}`,
             name: b.name,
             isBot: true,

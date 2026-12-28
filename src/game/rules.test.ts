@@ -274,3 +274,23 @@ test('the chronicle speaks of Леди Неон in the feminine', () => {
   s = buyCurrentProperty(s);
   assert.match(s.logs[0].text, /Леди Неон приобрела/);
 });
+
+test('house rules: no auctions, mortgage fee, starting money, bot level', () => {
+  let s = createInitialGameState(
+    [
+      { id: 'p1', name: 'А', isBot: true, equipped },
+      { id: 'p2', name: 'Б', isBot: true, equipped },
+    ],
+    'bots',
+    'hr_test',
+    'world',
+    { auctions: false, mortgageFee: true, startMoneyFactor: 1.5, botLevel: 'easy' }
+  );
+  assert.equal(s.players[0].money, 22500);
+  assert.equal(s.botLevel, 'easy');
+  s.players[0].money = 10;
+  s.players[0].position = 0;
+  s = rollDiceAndMove(s, [0, 1]);
+  assert.notEqual(s.phase, 'awaiting_auction', 'no auction with the house rule off');
+  assert.equal(findBotTradeProposal(s, 'p1'), null, 'easy bots do not start trades');
+});
