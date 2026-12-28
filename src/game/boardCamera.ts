@@ -31,7 +31,7 @@ export function compute2DBoardBounds(
   const vh = Math.max(200, viewport.height);
   const boardSize = Math.max(minReadableSize, Math.min(vw, 760));
   const fitZoom = Math.min(1, Math.min(vw / boardSize, vh / boardSize));
-  const minZoom = Math.max(0.45, Math.floor(fitZoom * 20) / 20);
+  const minZoom = Math.max(0.3, Math.floor(fitZoom * 20) / 20);
   const maxZoom = 2.2;
 
   const scaledSize = boardSize * zoom;

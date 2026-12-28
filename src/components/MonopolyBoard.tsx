@@ -258,12 +258,19 @@ export function MonopolyBoard({
 
   // Open the 2D map zoomed out to the whole board (on phones too); the
   // player can still pinch or press + to look closer.
-  const fittedOnceRef = useRef(false);
+  // It re-fits when the map's size changes (the turn panel grows or shrinks),
+  // unless the player has zoomed in themselves.
+  const fittedZoomRef = useRef<number | null>(null);
   useEffect(() => {
-    if (viewMode !== 'map' || fittedOnceRef.current) return;
+    if (viewMode !== 'map') return;
     if (viewportSize.width === 640 && viewportSize.height === 640) return; // not measured yet
-    fittedOnceRef.current = true;
-    setZoom(compute2DBoardBounds(viewportSize, 1).minZoom);
+    const fit = compute2DBoardBounds(viewportSize, 1).minZoom;
+    const stillFitted = fittedZoomRef.current === null || Math.abs(zoom - fittedZoomRef.current) < 0.001;
+    if (!stillFitted) return;
+    fittedZoomRef.current = fit;
+    setZoom(fit);
+    setPan({ x: 0, y: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode, viewportSize]);
 
   // Keep pan clamped whenever viewport or zoom changes
@@ -439,7 +446,8 @@ export function MonopolyBoard({
   return (
     <div className={`flex flex-col w-full h-full ${landscapeMode ? 'gap-1.5' : 'gap-2.5'}`}>
       {/* Compact Camera & View Toolbar */}
-      <div className="flex items-center justify-between gap-1.5 px-0.5 flex-wrap shrink-0">
+      {/* one row on phones: view tabs and zoom controls share it, so the turn panel keeps its room */}
+      <div className="flex items-center justify-between gap-1 sm:gap-1.5 px-0.5 flex-nowrap shrink-0 min-w-0">
         <div
           className="inline-flex items-center p-0.5 sm:p-1 theme-surface"
           role="tablist"
@@ -453,7 +461,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-3 py-1 sm:py-1.5 min-h-[40px] sm:min-h-[36px] text-xs'
+                : 'px-2 lg:px-3 py-1 lg:py-1.5 min-h-[40px] lg:min-h-[36px] text-xs'
             } ${
               viewMode === '3d'
                 ? 'tab-theme-active'
@@ -461,7 +469,7 @@ export function MonopolyBoard({
             }`}
           >
             <Box className="w-3.5 h-3.5" />
-            {landscapeMode ? '3D' : <>3D<span className="hidden sm:inline"> Доска</span></>}
+            {landscapeMode ? '3D' : <>3D<span className="hidden lg:inline"> Доска</span></>}
           </button>
           <button
             type="button"
@@ -471,7 +479,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-3 py-1 sm:py-1.5 min-h-[40px] sm:min-h-[36px] text-xs'
+                : 'px-2 lg:px-3 py-1 lg:py-1.5 min-h-[40px] lg:min-h-[36px] text-xs'
             } ${
               viewMode === 'map'
                 ? 'tab-theme-active'
@@ -479,7 +487,7 @@ export function MonopolyBoard({
             }`}
           >
             <Grid2X2 className="w-3.5 h-3.5" />
-            {landscapeMode ? '2D' : <>2D<span className="hidden sm:inline"> Карта</span></>}
+            {landscapeMode ? '2D' : <>2D<span className="hidden lg:inline"> Карта</span></>}
           </button>
           <button
             type="button"
@@ -489,7 +497,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-3 py-1 sm:py-1.5 min-h-[40px] sm:min-h-[36px] text-xs'
+                : 'px-2 lg:px-3 py-1 lg:py-1.5 min-h-[40px] lg:min-h-[36px] text-xs'
             } ${
               viewMode === 'track'
                 ? 'tab-theme-active'
@@ -497,21 +505,22 @@ export function MonopolyBoard({
             }`}
           >
             <Rows3 className="w-3.5 h-3.5" />
-            {landscapeMode ? 'Лента' : <>Лента<span className="hidden sm:inline"> пути</span></>}
+            {landscapeMode ? 'Лента' : <>Лента<span className="hidden lg:inline"> пути</span></>}
           </button>
         </div>
         {Boolean(gameState.maxRounds) && (
           <div
-            className="ml-auto px-2.5 py-1.5 rounded-md theme-surface text-[11px] font-mono-num font-bold text-white/90 whitespace-nowrap"
+            className="ml-auto px-2 sm:px-2.5 py-1.5 rounded-md theme-surface text-[11px] font-mono-num font-bold text-white/90 whitespace-nowrap"
             title="После последнего раунда побеждает самый богатый"
             data-testid="round-counter"
           >
-            Раунд {Math.min(gameState.turnNumber, gameState.maxRounds ?? 0)}/{gameState.maxRounds}
+            {viewMode === 'map' ? <span className="hidden min-[430px]:inline">Раунд </span> : 'Раунд '}
+            {Math.min(gameState.turnNumber, gameState.maxRounds ?? 0)}/{gameState.maxRounds}
           </div>
         )}
 
         {viewMode === 'map' ? (
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -542,7 +551,7 @@ export function MonopolyBoard({
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
-            <span className="font-mono-num text-[11px] sm:text-xs text-slate-300 w-9 text-center">
+            <span className="hidden min-[400px]:inline font-mono-num text-[11px] sm:text-xs text-slate-300 w-9 text-center">
               {Math.round(zoom * 100)}%
             </span>
             <button
@@ -629,11 +638,15 @@ export function MonopolyBoard({
           } ${
             landscapeMode
               ? 'flex-1 min-h-0'
-              : 'h-[min(104vw,calc(100dvh-330px))] min-h-[300px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
+              : turnPanelPx
+                ? // phone: the map leaves exactly the turn panel's room, so «Купить» stays above the menu
+                  'h-[min(104vw,calc(100dvh-var(--board-reserve)))] min-h-[220px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
+                : 'h-[min(104vw,calc(100dvh-330px))] min-h-[300px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
           }`}
           style={{
             borderColor: theme.border,
             boxShadow: `0 0 36px ${theme.centerGlow}`,
+            ...(turnPanelPx ? ({ ['--board-reserve' as string]: `${232 + turnPanelPx}px` } as React.CSSProperties) : {}),
           }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
