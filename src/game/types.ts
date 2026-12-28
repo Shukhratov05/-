@@ -251,6 +251,9 @@ export interface EventCard {
   payEach?: number;
   jailFree?: boolean;
   goToJail?: boolean;
+  /** Repairs: pay this much for each house (levels 1-4) and each hotel the player owns. */
+  repairPerHouse?: number;
+  repairPerHotel?: number;
 }
 
 export type TurnPhase =

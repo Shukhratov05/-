@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BANK_HOUSES,
+  calculateRent,
   botProposeTrade,
   evaluateBotTradeDecision,
   findBotTradeProposal,
@@ -168,4 +169,23 @@ test('a bot offers to buy the last street of a colour group, once per few rounds
   assert.equal(evaluateBotTradeDecision(s, s.pendingTrade!), true);
   s.pendingTrade = null;
   assert.equal(findBotTradeProposal(s, 'p1'), null, 'not repeated right away');
+});
+
+test('repair card charges per house and per hotel', () => {
+  let s = makeGame();
+  s.ownership[1] = { ownerId: 'p1', houses: 2, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p1', houses: 5, mortgaged: false };
+  s.players[0].position = 4;
+  s.players[0].money = 10000;
+  // tile 7 is Chance; card index 14 = "Капитальный ремонт" (250 per house, 1000 per hotel)
+  s = rollDiceAndMove(s, [1, 2], 14);
+  assert.equal(s.players[0].money, 10000 - (2 * 250 + 1000));
+});
+
+test('utility rent follows the board game: 4x dice with one, 10x with both (x10 scale)', () => {
+  const s = makeGame();
+  s.ownership[12] = { ownerId: 'p2', houses: 0, mortgaged: false };
+  assert.equal(calculateRent(s, 12, 7), 7 * 40 * (s.rentMultiplier || 1));
+  s.ownership[28] = { ownerId: 'p2', houses: 0, mortgaged: false };
+  assert.equal(calculateRent(s, 12, 7), 7 * 100 * (s.rentMultiplier || 1));
 });

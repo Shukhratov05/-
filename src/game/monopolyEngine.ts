@@ -415,13 +415,14 @@ export function calculateRent(
   }
 
   if (tile.kind === 'utility') {
+    // Board-game rule ×10: 4× the dice with one utility, 10× with both
     const ownedUtilities = tiles.filter(
       (t) =>
         t.kind === 'utility' &&
         state.ownership[t.id]?.ownerId === own.ownerId &&
         !state.ownership[t.id]?.mortgaged
     ).length;
-    return Math.round(diceSum * (ownedUtilities >= 2 ? 120 : 60) * mult);
+    return Math.round(diceSum * (ownedUtilities >= 2 ? 100 : 40) * mult);
   }
 
   return 0;
@@ -746,6 +747,19 @@ function resolveLanding(
       cardNetCash += card.cashDelta;
       if (card.cashDelta < 0) {
         payToBank(state, Math.abs(card.cashDelta));
+      }
+    }
+    if (card.repairPerHouse || card.repairPerHotel) {
+      let cost = 0;
+      for (const o of Object.values(state.ownership)) {
+        if (o.ownerId !== player.id || o.houses <= 0) continue;
+        cost += o.houses >= 5 ? card.repairPerHotel ?? 0 : o.houses * (card.repairPerHouse ?? 0);
+      }
+      if (cost > 0) {
+        player.money -= cost;
+        cardNetCash -= cost;
+        payToBank(state, cost);
+        pushLog(state, `${player.name} оплатил ремонт зданий: -${cost} ${cur}.`, 'alert');
       }
     }
     if (card.jailFree) {

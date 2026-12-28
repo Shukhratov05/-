@@ -173,13 +173,14 @@ export const CHANCE_CARDS: EventCard[] = [
   { id: 'c12', deck: 'chance', title: 'Венчурный грант', description: 'Инвесторы поддержали ваш проект: +1 250.', cashDelta: 1250 },
   { id: 'c13', deck: 'chance', title: 'Корпоративный банкет', description: 'Угостите соперников: выплатите по 200 каждому игроку.', payEach: 200 },
   { id: 'c14', deck: 'chance', title: 'Туристический сезон', description: 'Поток туристов принёс вам +750 прибыли.', cashDelta: 750 },
+  { id: 'c15', deck: 'chance', title: 'Капитальный ремонт', description: 'Ремонт ваших зданий: 250 за каждый дом и 1 000 за отель.', repairPerHouse: 250, repairPerHotel: 1000 },
 ];
 
 export const TREASURY_CARDS: EventCard[] = [
   { id: 't1', deck: 'treasury', title: 'Победа в турнире Бота', description: 'Бонус от экосистемы Мафии и Дурака: +1 200.', cashDelta: 1200 },
   { id: 't2', deck: 'treasury', title: 'Налоговый вычет', description: 'Казначейство вернуло переплату: +900.', cashDelta: 900 },
   { id: 't3', deck: 'treasury', title: 'Абонентская плата', description: 'Выплатите по 250 каждому игроку за транзит.', payEach: 250 },
-  { id: 't4', deck: 'treasury', title: 'Джекпот в казне', description: 'Удачный аудит принёс вам +1 800!', cashDelta: 1800 },
+  { id: 't4', deck: 'treasury', title: 'Джекпот в казне', description: 'Удачный аудит принёс вам +1 000!', cashDelta: 1000 },
   { id: 't5', deck: 'treasury', title: 'Муниципальный сбор', description: 'Заплатите -650 в фонд Бонус-Зоны.', cashDelta: -650 },
   { id: 't6', deck: 'treasury', title: 'Адвокат Синдиката', description: 'Карта бесплатного освобождения из Тюрьмы.', jailFree: true },
   { id: 't7', deck: 'treasury', title: 'День рождения магната', description: 'Каждый соперник дарит вам по 300!', collectFromEach: 300 },
@@ -187,9 +188,10 @@ export const TREASURY_CARDS: EventCard[] = [
   { id: 't9', deck: 'treasury', title: 'Страховой взнос', description: 'Оплатите страховку недвижимости: -750.', cashDelta: -750 },
   { id: 't10', deck: 'treasury', title: 'Премия за дизайн города', description: 'Вы заняли 1-е место в рейтинге архитектуры: +600.', cashDelta: 600 },
   { id: 't11', deck: 'treasury', title: 'Медицинский чекап', description: 'Оплатите услуги клиники: -450 в Бонус-Зону.', cashDelta: -450 },
-  { id: 't12', deck: 'treasury', title: 'Проценты по вкладу', description: 'Начислен доход по депозиту: +1 050.', cashDelta: 1050 },
+  { id: 't12', deck: 'treasury', title: 'Проценты по вкладу', description: 'Начислен доход по депозиту: +500.', cashDelta: 500 },
   { id: 't13', deck: 'treasury', title: 'Продажа акций', description: 'Выгодный выход из позиции принёс +850.', cashDelta: 850 },
   { id: 't14', deck: 'treasury', title: 'Ревизия казны', description: 'Штраф за просроченный отчёт: -550.', cashDelta: -550 },
+  { id: 't15', deck: 'treasury', title: 'Ремонт улиц', description: 'Город чинит дороги: 400 за каждый дом и 1 150 за отель.', repairPerHouse: 400, repairPerHotel: 1150 },
 ];
 
 // 1. Official Monopoly Here & Now: World Edition (22 unique world cities)
@@ -222,7 +224,7 @@ const WORLD_TILES = buildEditionBoard({
   25: { name: 'Аэропорт Кеннеди', shortName: 'JFK Хаб', country: 'Аэропорт', photo: CITY_PHOTOS.airport },
   26: { name: 'Пекин', shortName: 'Пекин', country: 'Китай', photo: CITY_PHOTOS.seoul },
   27: { name: 'Гонконг', shortName: 'Гонконг', country: 'Китай', photo: CITY_PHOTOS.hongkong },
-  28: { name: 'Ветряная Станция', shortName: 'Ветер', country: 'Сеть', photo: CITY_PHOTOS.santorini },
+  28: { name: 'Ветряки Санторини', shortName: 'Ветряки', country: 'Энергия', photo: CITY_PHOTOS.santorini },
   29: { name: 'Иерусалим', shortName: 'Иерусалим', country: 'Израиль', photo: CITY_PHOTOS.athens },
   30: { name: 'В Тюрьму!', shortName: 'Арест' },
   31: { name: 'Париж', shortName: 'Париж', country: 'Франция', photo: CITY_PHOTOS.paris },
@@ -381,6 +383,7 @@ const BANKING_CHANCE: EventCard[] = [
   { id: 'bc10', deck: 'chance', title: 'Плата за обслуживание', description: 'Списание -700 за VIP-терминал.', cashDelta: -700 },
   { id: 'bc11', deck: 'chance', title: 'Синдицированный бонус', description: 'Бонусный перевод на счёт +1 700.', cashDelta: 1700 },
   { id: 'bc12', deck: 'chance', title: 'Перевод партнёрам', description: 'Выплатите по 250 каждому игроку.', payEach: 250 },
+  { id: 'bc13', deck: 'chance', title: 'Обслуживание офисов', description: 'Ремонт ваших зданий: 250 за каждый дом и 1 000 за отель.', repairPerHouse: 250, repairPerHotel: 1000 },
 ];
 
 const SPEED_CHANCE: EventCard[] = [
@@ -396,6 +399,7 @@ const SPEED_CHANCE: EventCard[] = [
   { id: 'sc10', deck: 'chance', title: 'Топливный сбор', description: 'Оплатите -600 за ускорение.', cashDelta: -600 },
   { id: 'sc11', deck: 'chance', title: 'Выигрыш в спринте', description: 'Получите +1 100 призовых.', cashDelta: 1100 },
   { id: 'sc12', deck: 'chance', title: 'Спор на скорость', description: 'Выплатите по 200 каждому сопернику.', payEach: 200 },
+  { id: 'sc13', deck: 'chance', title: 'Техосмотр', description: 'Ремонт ваших зданий: 250 за каждый дом и 1 000 за отель.', repairPerHouse: 250, repairPerHotel: 1000 },
 ];
 
 export const MONOPOLY_EDITIONS: Record<MonopolyEditionId, EditionDefinition> = {
