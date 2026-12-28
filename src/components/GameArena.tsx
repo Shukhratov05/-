@@ -43,6 +43,8 @@ import {
   getPlayerActionHints,
   hasFullMonopoly,
   type ProposeTradeInput,
+  getBuildBlockReason,
+  getSellBlockReason,
 } from '../game/monopolyEngine';
 import type {
   ChatMessage,
@@ -490,28 +492,24 @@ export function GameArena({
   const canBuildOnInspected = Boolean(
     isMyTurn &&
       inspectedTile &&
-      inspectedTile.kind === 'property' &&
-      inspectedTile.houseCost &&
       inspectedOwn &&
       inspectedOwn.ownerId === localPlayerId &&
-      !inspectedOwn.mortgaged &&
-      inspectedOwn.houses < 5 &&
-      activePlayer.money >= inspectedTile.houseCost &&
-      hasFullMonopoly(gameState, localPlayerId, inspectedTile)
+      !getBuildBlockReason(gameState, inspectedTile.id, localPlayerId)
   );
 
   const buildDisabledReason = (() => {
     if (!inspectedTile || inspectedTile.kind !== 'property' || !inspectedOwn) return null;
     if (inspectedOwn.ownerId !== localPlayerId) return null;
-    if (inspectedOwn.houses >= 5) return 'Максимальный уровень (Отель построен)';
-    if (inspectedOwn.mortgaged) return 'Сначала выкупите город из залога';
-    if (!hasFullMonopoly(gameState, localPlayerId, inspectedTile)) {
+    if (
+      inspectedOwn.houses < 5 &&
+      !inspectedOwn.mortgaged &&
+      !hasFullMonopoly(gameState, localPlayerId, inspectedTile)
+    ) {
       return `Соберите весь квартал (${inspectedOwnerGroupCount}/${inspectedGroupTiles.length}), чтобы строить дома`;
     }
+    const reason = getBuildBlockReason(gameState, inspectedTile.id, localPlayerId);
+    if (reason) return reason;
     if (!isMyTurn) return 'Строительство доступно во время вашего хода';
-    if (inspectedTile.houseCost && activePlayer.money < inspectedTile.houseCost) {
-      return `Недостаточно средств (нужно ${inspectedTile.houseCost} ${cur})`;
-    }
     return null;
   })();
 
@@ -531,7 +529,7 @@ export function GameArena({
       inspectedTile.houseCost &&
       inspectedOwn &&
       inspectedOwn.ownerId === localPlayerId &&
-      inspectedOwn.houses > 0
+      !getSellBlockReason(gameState, inspectedTile.id, localPlayerId)
   );
 
   const handleChatSubmit = (e: React.FormEvent) => {

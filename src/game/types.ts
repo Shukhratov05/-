@@ -340,6 +340,8 @@ export interface MonopolyGameState {
   auction: AuctionState | null;
   pendingTrade?: TradeOffer | null;
   debtorId?: string | null;
+  /** Player the debtor owes (rent, card payment); null when the debt is to the bank. */
+  creditorId?: string | null;
   fastStart?: boolean;
   turnTimerSec?: number;
   turnDeadlineAt?: number | null;

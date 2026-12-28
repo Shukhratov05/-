@@ -53,17 +53,22 @@ test('property purchase, monopoly completion, house/hotel build, and mortgage em
   assert.equal(state.lastSoundEvent?.type, 'monopoly_complete');
   assert.equal(soundFX.playGameEvent(state.lastSoundEvent!, 'p1'), 'monopolyComplete');
 
-  // Build house 1..4 -> build_house; level 5 -> build_hotel
+  // Build evenly 1..4 on both streets -> build_house; level 5 -> build_hotel
+  state.players[0].money = 100000;
   for (let i = 1; i <= 4; i++) {
-    state = buildHouse(state, 1, 'p1');
-    assert.equal(state.lastSoundEvent?.type, 'build_house');
-    assert.equal(resolveSoundCueForGameEvent(state.lastSoundEvent!, 'p1'), 'buildHouse');
+    for (const tileId of [1, 3]) {
+      state = buildHouse(state, tileId, 'p1');
+      assert.equal(state.ownership[tileId].houses, i);
+      assert.equal(state.lastSoundEvent?.type, 'build_house');
+      assert.equal(resolveSoundCueForGameEvent(state.lastSoundEvent!, 'p1'), 'buildHouse');
+    }
   }
   state = buildHouse(state, 1, 'p1');
   assert.equal(state.lastSoundEvent?.type, 'build_hotel');
   assert.equal(soundFX.playGameEvent(state.lastSoundEvent!, 'p1'), 'buildHotel');
 
-  // Mortgage and redeem tile 3
+  // Mortgage and redeem tile 3 (cleared of houses for this check)
+  state.ownership[3].houses = 0;
   state = toggleMortgage(state, 3, 'p1');
   assert.equal(state.lastSoundEvent?.type, 'mortgage');
   assert.equal(soundFX.playGameEvent(state.lastSoundEvent!, 'p1'), 'mortgageProperty');

@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BANK_HOUSES,
+  buildHouse,
+  createInitialGameState,
+  getBuildBlockReason,
+  getSellBlockReason,
+  rollDiceAndMove,
+  sellHouse,
+} from './monopolyEngine';
+
+const equipped = {
+  board: 'board_neon_city',
+  token: 'token_crystal',
+  dice: 'dice_plasma',
+  frame: 'frame_basic',
+  background: 'bg_obsidian',
+};
+
+function makeGame() {
+  const s = createInitialGameState(
+    [
+      { id: 'p1', name: 'Бот А', isBot: true, equipped },
+      { id: 'p2', name: 'Бот Б', isBot: true, equipped },
+      { id: 'p3', name: 'Бот В', isBot: true, equipped },
+    ],
+    'bots',
+    'rules_test'
+  );
+  s.ownership = {};
+  return s;
+}
+
+const totalMoney = (s: ReturnType<typeof makeGame>) => s.players.reduce((a, p) => a + p.money, 0);
+
+test('bankrupt by rent: creditor gets the streets, and no money is created', () => {
+  let s = makeGame();
+  // p2 owns tile 1 with a hotel-level rent; p1 has little cash and one street
+  s.ownership[1] = { ownerId: 'p2', houses: 5, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p2', houses: 5, mortgaged: false };
+  s.ownership[6] = { ownerId: 'p1', houses: 0, mortgaged: true };
+  s.players[0].money = 100;
+  s.players[0].position = 0;
+  const before = totalMoney(s);
+  s = rollDiceAndMove(s, [0, 1]);
+  const p1 = s.players.find((p) => p.id === 'p1')!;
+  const p2 = s.players.find((p) => p.id === 'p2')!;
+  assert.equal(p1.bankrupt, true);
+  assert.equal(s.ownership[6]?.ownerId, 'p2', 'street goes to the creditor');
+  assert.equal(s.ownership[6]?.mortgaged, true, 'mortgage stays');
+  // p2 got exactly what p1 had (100), not the full rent
+  assert.equal(totalMoney(s), before);
+  assert.ok(p2.money > 0);
+});
+
+test('a street the player cannot afford goes to auction', () => {
+  let s = makeGame();
+  s.players[0].money = 10;
+  s.players[0].position = 0;
+  s = rollDiceAndMove(s, [0, 1]);
+  assert.equal(s.phase, 'awaiting_auction');
+  assert.ok(s.auction && s.auction.activeBidderIds.length >= 1);
+});
+
+test('houses are built and sold evenly across the colour group', () => {
+  let s = makeGame();
+  s.ownership[1] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.players[0].money = 100000;
+  s.phase = 'awaiting_end_turn';
+  s = buildHouse(s, 1, 'p1');
+  assert.equal(s.ownership[1].houses, 1);
+  assert.match(getBuildBlockReason(s, 1, 'p1') ?? '', /равномерно/);
+  s = buildHouse(s, 1, 'p1');
+  assert.equal(s.ownership[1].houses, 1, 'second house on the same street is refused');
+  s = buildHouse(s, 3, 'p1');
+  assert.equal(s.ownership[3].houses, 1);
+  s = buildHouse(s, 3, 'p1');
+  assert.equal(s.ownership[3].houses, 2);
+  assert.match(getSellBlockReason(s, 1, 'p1') ?? '', /равномерно/);
+  s = sellHouse(s, 1, 'p1');
+  assert.equal(s.ownership[1].houses, 1, 'sell from the fuller street first');
+  s = sellHouse(s, 3, 'p1');
+  assert.equal(s.ownership[3].houses, 1);
+});
+
+test('the bank runs out of houses at 32', () => {
+  const s = makeGame();
+  // 8 other streets with 4 houses each = 32 houses in use
+  [6, 8, 9, 11, 13, 14, 16, 18].forEach((id) => (s.ownership[id] = { ownerId: 'p2', houses: 4, mortgaged: false }));
+  s.ownership[1] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.players[0].money = 100000;
+  assert.equal(BANK_HOUSES, 32);
+  assert.match(getBuildBlockReason(s, 1, 'p1') ?? '', /кончились дома/);
+});

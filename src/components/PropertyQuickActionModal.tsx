@@ -14,6 +14,8 @@ import {
   calculateRent,
   getPlayerActionHints,
   hasFullMonopoly,
+  getBuildBlockReason,
+  getSellBlockReason,
 } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TileOwnership } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
@@ -170,16 +172,12 @@ export function PropertyQuickActionModal({
               const canBuild =
                 isMyTurn &&
                 !isDebtRecovery &&
-                tile.kind === 'property' &&
-                !own.mortgaged &&
-                own.houses < 5 &&
-                isMono &&
-                myMoney >= houseCost;
+                !getBuildBlockReason(gameState, tile.id, localPlayerId);
+              const buildReason = isMyTurn ? getBuildBlockReason(gameState, tile.id, localPlayerId) : null;
               const canSellHouse =
                 canManageAssets &&
                 Boolean(onSellHouse) &&
-                tile.kind === 'property' &&
-                own.houses > 0;
+                !getSellBlockReason(gameState, tile.id, localPlayerId);
               const mortgageGain = Math.floor(tile.price * 0.5);
               const redeemCost = Math.floor(tile.price * 0.55);
               const canMortgage = canManageAssets && !own.mortgaged && own.houses === 0;
@@ -247,7 +245,7 @@ export function PropertyQuickActionModal({
                               type="button"
                               onClick={() => onSellHouse(tile.id)}
                               title={`Продать дом за +${sellRefund} ${cur}`}
-                              className="px-2 py-1.5 min-h-[34px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                              className="px-2 py-1.5 min-h-[44px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
                             >
                               <MinusCircle className="w-3 h-3" />
                               +{sellRefund}
@@ -256,13 +254,18 @@ export function PropertyQuickActionModal({
                           <button
                             type="button"
                             disabled={!canBuild}
+                            title={buildReason ?? undefined}
                             onClick={() => onBuildHouse(tile.id)}
-                            className="btn-theme-primary px-2.5 py-1.5 min-h-[34px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
+                            className="btn-theme-primary px-2.5 py-1.5 min-h-[44px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
                           >
                             {own.houses >= 5
                               ? 'Отель ★'
                               : !isMono
                               ? 'Нужен квартал'
+                              : buildReason?.startsWith('Стройте')
+                              ? 'Равномерно'
+                              : buildReason?.startsWith('В банке')
+                              ? 'Нет в банке'
                               : `+Дом (${houseCost})`}
                           </button>
                         </>
@@ -273,7 +276,7 @@ export function PropertyQuickActionModal({
                             <button
                               type="button"
                               onClick={() => onSellHouse(tile.id)}
-                              className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-[11px] font-bold whitespace-nowrap"
+                              className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-[11px] font-bold whitespace-nowrap"
                             >
                               Продать дом (+{sellRefund})
                             </button>
@@ -282,7 +285,7 @@ export function PropertyQuickActionModal({
                               type="button"
                               disabled={!canMortgage}
                               onClick={() => onToggleMortgage(tile.id)}
-                              className="btn-theme-secondary px-3 py-1.5 min-h-[34px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
+                              className="btn-theme-secondary px-3 py-1.5 min-h-[44px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
                             >
                               {own.houses > 0 ? 'Есть дома' : `+${mortgageGain} ${cur}`}
                             </button>
@@ -294,7 +297,7 @@ export function PropertyQuickActionModal({
                           type="button"
                           disabled={!canRedeem}
                           onClick={() => onToggleMortgage(tile.id)}
-                          className="btn-theme-primary px-3 py-1.5 min-h-[34px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
+                          className="btn-theme-primary px-3 py-1.5 min-h-[44px] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
                         >
                           -{redeemCost} {cur}
                         </button>
@@ -305,7 +308,7 @@ export function PropertyQuickActionModal({
                             <button
                               type="button"
                               onClick={() => onSellHouse(tile.id)}
-                              className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-bold whitespace-nowrap"
+                              className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-bold whitespace-nowrap"
                             >
                               -Дом (+{sellRefund})
                             </button>
@@ -316,7 +319,7 @@ export function PropertyQuickActionModal({
                               onClose();
                               onInspectTile(tile.id);
                             }}
-                            className="btn-theme-surface px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                            className="btn-theme-surface px-2.5 py-1.5 min-h-[44px] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                           >
                             <Coins className="w-3 h-3 theme-accent-text" />
                             Карта
