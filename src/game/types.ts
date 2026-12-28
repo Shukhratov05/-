@@ -355,6 +355,13 @@ export interface MonopolyGameState {
   /** Set when the host finished the match early by net worth (no ranked points) */
   endedEarly?: boolean;
   parkingPool: number;
+  /**
+   * House rules on top of the board game. Missing means all on (matches
+   * created before the rules became switchable).
+   */
+  houseRules?: HouseRules;
+  /** The match ends by net worth after this many rounds; 0 or missing = no limit. */
+  maxRounds?: number;
   logs: GameLogEntry[];
 }
 
@@ -385,6 +392,10 @@ export interface MultiplayerRoom {
   editionId: MonopolyEditionId;
   fastStart?: boolean;
   turnTimerSec?: number;
+  /** Rule set and length chosen by the host. */
+  matchRules?: MatchRules;
+  /** Bot matches: bots act at the faster pace. */
+  botsFast?: boolean;
   status: 'lobby' | 'playing' | 'finished';
   /** Private server-side match against bots (not joinable, not listed) */
   solo?: boolean;
@@ -407,3 +418,37 @@ export interface ActiveRoomSummary {
   /** Private match against bots */
   solo?: boolean;
 }
+
+/** Optional house rules; the classic board game has them all off. */
+export interface HouseRules {
+  /** Taxes and fines go to a pot that whoever stops on Free Parking takes. */
+  parkingJackpot: boolean;
+  /** +500 for stopping exactly on Start. */
+  exactGoBonus: boolean;
+  /** Cash bonuses for lucky dice (6-6, 1-1, sevens and so on). */
+  diceBonuses: boolean;
+}
+
+/** Match settings picked before a game: rule set and length. */
+export interface MatchRules {
+  /** Classic board-game rules (no house rules). */
+  classicRules: boolean;
+  /** Rounds before the match ends by net worth; 0 = no limit. */
+  maxRounds: number;
+}
+
+export const DEFAULT_MATCH_RULES: MatchRules = { classicRules: false, maxRounds: 30 };
+
+/** Allowed round limits, shortest first (0 = no limit). */
+export const MATCH_ROUND_OPTIONS = [15, 30, 0] as const;
+
+/** Keeps only known values (input from the network or storage). */
+export function sanitizeMatchRules(raw: unknown): MatchRules {
+  const r = (raw ?? {}) as Partial<Record<keyof MatchRules, unknown>>;
+  const rounds = Number(r.maxRounds);
+  return {
+    classicRules: r.classicRules === true,
+    maxRounds: (MATCH_ROUND_OPTIONS as readonly number[]).includes(rounds) ? rounds : DEFAULT_MATCH_RULES.maxRounds,
+  };
+}
+

@@ -14,6 +14,7 @@ import type {
   GameMode,
   GamePlayer,
   GameSoundEffectType,
+  HouseRules,
   MonopolyEditionId,
   MonopolyGameState,
   RareComboInfo,
@@ -105,6 +106,24 @@ function emitSound(
 /**
  * Fisher-Yates shuffle returning a fresh permutation of [0, 1, ..., length - 1].
  */
+const ALL_HOUSE_RULES: HouseRules = { parkingJackpot: true, exactGoBonus: true, diceBonuses: true };
+
+/** The match's house rules (old saved matches have none: all on). */
+export function getHouseRules(state: Pick<MonopolyGameState, 'houseRules'>): HouseRules {
+  return state.houseRules ?? ALL_HOUSE_RULES;
+}
+
+/** Classic rules: no cash for lucky dice. A plain lucky seven is then no event at all. */
+function withoutDiceBonus(combo: RareComboInfo | null): RareComboInfo | null {
+  if (!combo || combo.type === 'lucky_seven') return null;
+  return { ...combo, bonusCash: 0, subtitle: combo.subtitle.replace(/ · \+\d+ \S+( бонуса)?/, '') };
+}
+
+/** Money paid to the bank: into the Free Parking pot only with that house rule. */
+function payToBank(state: MonopolyGameState, amount: number): void {
+  if (getHouseRules(state).parkingJackpot) state.parkingPool += amount;
+}
+
 export function createShuffledDeckIndices(
   length: number,
   rng: () => number = Math.random
@@ -145,6 +164,10 @@ function drawNextDeckCardIndex(
 
 export interface CreateGameOptions {
   fastStart?: boolean;
+  /** Classic rules: no Free Parking jackpot, no Start bonus, no dice bonuses. */
+  classicRules?: boolean;
+  /** End by net worth after this many rounds (0 = play to the last player). */
+  maxRounds?: number;
   turnTimerSec?: number;
   rng?: () => number;
 }
@@ -210,7 +233,11 @@ export function createInitialGameState(
     chanceDeckOrder: createShuffledDeckIndices(edition.chanceCards.length, rng),
     treasuryDeckOrder: createShuffledDeckIndices(edition.treasuryCards.length, rng),
     winnerId: null,
-    parkingPool: 500,
+    parkingPool: options?.classicRules ? 0 : 500,
+    maxRounds: Math.max(0, Math.floor(options?.maxRounds ?? 0)),
+    houseRules: options?.classicRules
+      ? { parkingJackpot: false, exactGoBonus: false, diceBonuses: false }
+      : { parkingJackpot: true, exactGoBonus: true, diceBonuses: true },
     logs: [
       makeLog(
         mode === 'friends'
@@ -629,10 +656,22 @@ function resolveLanding(
   state.lastCard = null;
   state.pendingTileId = null;
 
+  if (tile.kind === 'corner_go' && !getHouseRules(state).exactGoBonus) {
+    pushLog(state, `${player.name} остановился на Старте.`, 'info');
+    finishActionPhase(state);
+    return;
+  }
+
   if (tile.kind === 'corner_go') {
     player.money += 500;
     emitSound(state, 'income_salary', { actorId: player.id, beneficiaryId: player.id, amount: 500 });
     pushLog(state, `${player.name} точно встал на Старт и получил бонус +500 ${cur}!`, 'cash');
+    finishActionPhase(state);
+    return;
+  }
+
+  if (tile.kind === 'corner_parking' && !getHouseRules(state).parkingJackpot) {
+    pushLog(state, `${player.name} отдыхает на ${tile.name}.`, 'info');
     finishActionPhase(state);
     return;
   }
@@ -667,7 +706,7 @@ function resolveLanding(
   if (tile.kind === 'tax') {
     const tax = tile.taxAmount || 1000;
     player.money -= tax;
-    state.parkingPool += tax;
+    payToBank(state, tax);
     emitSound(state, 'tax_paid', { actorId: player.id, amount: tax });
     pushLog(state, `${player.name} оплатил ${tile.name}: -${tax} ${cur}.`, 'alert');
     handleBankruptcyCheck(state, player);
@@ -706,7 +745,7 @@ function resolveLanding(
       player.money += card.cashDelta;
       cardNetCash += card.cashDelta;
       if (card.cashDelta < 0) {
-        state.parkingPool += Math.abs(card.cashDelta);
+        payToBank(state, Math.abs(card.cashDelta));
       }
     }
     if (card.jailFree) {
@@ -861,6 +900,7 @@ export function rollDiceAndMove(
       player.matchStats.doublesRolled += 1;
       state.consecutiveDoubles = 0;
       state.lastCombo = detectRareDiceCombo(d1, d2, 1, player, cur);
+      if (!getHouseRules(state).diceBonuses) state.lastCombo = withoutDiceBonus(state.lastCombo);
       if (state.lastCombo?.bonusCash) {
         player.money += state.lastCombo.bonusCash;
       }
@@ -870,7 +910,7 @@ export function rollDiceAndMove(
       player.jailTurns += 1;
       if (player.jailTurns >= 3) {
         player.money -= JAIL_BAIL;
-        state.parkingPool += JAIL_BAIL;
+        payToBank(state, JAIL_BAIL);
         player.inJail = false;
         player.jailTurns = 0;
         emitSound(state, 'jail_exit', { actorId: player.id, amount: JAIL_BAIL });
@@ -890,7 +930,8 @@ export function rollDiceAndMove(
       player.matchStats.doublesRolled += 1;
     }
 
-    const combo = detectRareDiceCombo(d1, d2, nextDoubles, player, cur);
+    const rawCombo = detectRareDiceCombo(d1, d2, nextDoubles, player, cur);
+    const combo = getHouseRules(state).diceBonuses ? rawCombo : withoutDiceBonus(rawCombo);
     if (combo) {
       state.lastCombo = combo;
       if (combo.bonusCash > 0) {
@@ -1181,7 +1222,7 @@ export function payJailBail(prevState: MonopolyGameState): MonopolyGameState {
   if (!player.inJail || player.money < JAIL_BAIL) return prevState;
 
   player.money -= JAIL_BAIL;
-  state.parkingPool += JAIL_BAIL;
+  payToBank(state, JAIL_BAIL);
   player.inJail = false;
   player.jailTurns = 0;
   emitSound(state, 'jail_exit', { actorId: player.id, amount: JAIL_BAIL });
@@ -1887,6 +1928,13 @@ export function endTurn(prevState: MonopolyGameState): MonopolyGameState {
 
   if (nextIdx <= state.currentPlayerIndex) {
     state.turnNumber += 1;
+    if (state.maxRounds && state.turnNumber > state.maxRounds) {
+      pushLog(state, `Сыграно ${state.maxRounds} раундов — подводим итоги по капиталу.`, 'info');
+      // A full-length match, not a forfeit: it still counts for the rankings
+      const finished = declareEarlyFinishByNetWorth(state);
+      finished.endedEarly = false;
+      return finished;
+    }
   }
   state.currentPlayerIndex = nextIdx;
   state.phase = 'awaiting_roll';
@@ -1977,6 +2025,17 @@ export type BotActionType =
   | { type: 'build'; tileId: number }
   | { type: 'end_turn' };
 
+/** Pause before a bot acts; "fast" is the speed-up toggle in bot matches. */
+export function botActionDelayMs(action: BotActionType, fast = false): number {
+  const quick =
+    action.type === 'auction_bid' ||
+    action.type === 'auction_pass' ||
+    action.type === 'trade_accept' ||
+    action.type === 'trade_decline';
+  if (fast) return quick ? 260 : 340;
+  return quick ? 680 : 850;
+}
+
 export function chooseBotAction(state: MonopolyGameState): BotActionType | null {
   if (state.phase === 'game_over') return null;
 
@@ -2056,7 +2115,7 @@ export function chooseBotAction(state: MonopolyGameState): BotActionType | null 
         tile &&
         own.ownerId === player.id &&
         tile.houseCost &&
-        player.money >= tile.houseCost + 1600 &&
+        player.money >= tile.houseCost + 1000 &&
         !getBuildBlockReason(state, tileId, player.id)
       ) {
         return { type: 'build', tileId };

@@ -484,6 +484,15 @@ export function MonopolyBoard({
             {landscapeMode ? 'Лента' : <>Лента<span className="hidden sm:inline"> пути</span></>}
           </button>
         </div>
+        {Boolean(gameState.maxRounds) && (
+          <div
+            className="ml-auto px-2.5 py-1.5 rounded-md theme-surface text-[11px] font-mono-num font-bold text-white/90 whitespace-nowrap"
+            title="После последнего раунда побеждает самый богатый"
+            data-testid="round-counter"
+          >
+            Раунд {Math.min(gameState.turnNumber, gameState.maxRounds ?? 0)}/{gameState.maxRounds}
+          </div>
+        )}
 
         {viewMode === 'map' ? (
           <div className="flex items-center gap-1 shrink-0">

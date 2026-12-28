@@ -552,3 +552,14 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Auto end-of-turn countdown bar on the "Готово" button */
+@keyframes auto-end {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+.animate-auto-end {
+  animation-name: auto-end;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}

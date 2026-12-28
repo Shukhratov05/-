@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BANK_HOUSES,
+  endTurn,
+  getHouseRules,
   buildHouse,
   createInitialGameState,
   getBuildBlockReason,
@@ -94,4 +96,45 @@ test('the bank runs out of houses at 32', () => {
   s.players[0].money = 100000;
   assert.equal(BANK_HOUSES, 32);
   assert.match(getBuildBlockReason(s, 1, 'p1') ?? '', /кончились дома/);
+});
+
+test('classic rules: no parking jackpot, no Start bonus, taxes go to the bank', () => {
+  let s = createInitialGameState(
+    [
+      { id: 'p1', name: 'А', isBot: true, equipped },
+      { id: 'p2', name: 'Б', isBot: true, equipped },
+    ],
+    'bots',
+    'classic_test',
+    'world',
+    { classicRules: true }
+  );
+  assert.equal(getHouseRules(s).parkingJackpot, false);
+  const money = s.players[0].money;
+  s.players[0].position = 38; // two steps to Start
+  s = rollDiceAndMove(s, [1, 1]);
+  // exactly on Start: salary only, no +500
+  assert.equal(s.players[0].money, money + s.goSalary);
+  assert.equal(s.parkingPool, 0);
+});
+
+test('the match ends by net worth after the round limit', () => {
+  let s = createInitialGameState(
+    [
+      { id: 'p1', name: 'А', isBot: true, equipped },
+      { id: 'p2', name: 'Б', isBot: true, equipped },
+    ],
+    'bots',
+    'rounds_test',
+    'world',
+    { maxRounds: 2 }
+  );
+  for (let i = 0; i < 400 && s.phase !== 'game_over'; i++) {
+    s.phase = 'awaiting_end_turn';
+    s.consecutiveDoubles = 0;
+    s = endTurn(s);
+  }
+  assert.equal(s.phase, 'game_over');
+  assert.ok(s.winnerId);
+  assert.equal(s.endedEarly, false, 'a full-length match still counts for rankings');
 });

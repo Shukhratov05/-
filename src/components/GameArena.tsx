@@ -13,6 +13,7 @@ import {
   Landmark,
   List,
   Lock,
+  FastForward,
   LogOut,
   MessageSquare,
   MinusCircle,
@@ -84,6 +85,9 @@ interface RollToastData {
   card: EventCard | null;
 }
 
+/** Pause before an idle turn ends by itself. */
+const AUTO_END_TURN_MS = 2600;
+
 export function GameArena({
   gameState,
   profile,
@@ -122,6 +126,8 @@ export function GameArena({
   onAcceptTrade,
   onDeclineTrade,
   onEndTurn,
+  botsFast,
+  onToggleBotsFast,
   onSendChat,
 }: {
   gameState: MonopolyGameState;
@@ -161,6 +167,9 @@ export function GameArena({
   onAcceptTrade: () => void;
   onDeclineTrade: () => void;
   onEndTurn: () => void;
+  /** Bot matches only: bots act faster. */
+  botsFast?: boolean;
+  onToggleBotsFast?: () => void;
   onSendChat: (text?: string, emojiId?: string) => void;
 }) {
   const [viewMode, setViewMode] = useState<BoardViewMode>('3d');
@@ -988,6 +997,31 @@ export function GameArena({
   };
 
   // Contextual Turn Action CTA Block (used cleanly in portrait, desktop sidebar, and landscape center dock)
+  // Auto end of turn: when the player has nothing left to decide (no build
+  // possible, no trade or card open), the turn ends by itself after a short
+  // pause, as in mobile Monopoly. "Готово" still ends it at once.
+  const canBuildSomewhere =
+    isMyTurn &&
+    gameState.phase === 'awaiting_end_turn' &&
+    Object.keys(gameState.ownership).some((id) => !getBuildBlockReason(gameState, Number(id), localPlayerId));
+  const autoEndTurn =
+    isMyTurn &&
+    gameState.phase === 'awaiting_end_turn' &&
+    !rollingAnim &&
+    !gameState.pendingTrade &&
+    !tradeModalOpen &&
+    !quickActionModal &&
+    !drawerOpen &&
+    selectedTileId === null &&
+    !canBuildSomewhere;
+  const onEndTurnRef = useRef(onEndTurn);
+  onEndTurnRef.current = onEndTurn;
+  useEffect(() => {
+    if (!autoEndTurn) return;
+    const t = setTimeout(() => onEndTurnRef.current(), AUTO_END_TURN_MS);
+    return () => clearTimeout(t);
+  }, [autoEndTurn, gameState.turnNumber, gameState.currentPlayerIndex, gameState.lastDiceRollSeq]);
+
   const renderPrimaryTurnControls = (
     compactLandscape = false,
     boardInlineRoll = false
@@ -1278,6 +1312,15 @@ export function GameArena({
         >
           <Check className="w-4 h-4 stroke-[2.8]" />
           Готово
+          {autoEndTurn && (
+            <span className="relative ml-1 h-1 w-10 rounded-full bg-slate-950/25 overflow-hidden" aria-hidden="true">
+              <span
+                key={`${gameState.turnNumber}_${gameState.lastDiceRollSeq}`}
+                className="absolute inset-y-0 left-0 bg-slate-950/70 animate-auto-end"
+                style={{ animationDuration: `${AUTO_END_TURN_MS}ms` }}
+              />
+            </span>
+          )}
         </button>
         {renderTimerBadge()}
       </div>
@@ -1614,6 +1657,21 @@ export function GameArena({
                   {edition.shortName}
                   {roomCode ? ` · #${roomCode}` : ''} · Ход {gameState.turnNumber}
                 </div>
+                {onToggleBotsFast && (
+                  <button
+                    type="button"
+                    onClick={onToggleBotsFast}
+                    aria-pressed={Boolean(botsFast)}
+                    data-testid="bots-fast-toggle"
+                    title={botsFast ? 'Боты ходят быстро' : 'Ускорить ходы ботов'}
+                    className={`min-h-[40px] sm:min-h-[36px] px-2 rounded-md text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                      botsFast ? 'tab-theme-active' : 'btn-theme-surface theme-muted hover:text-white'
+                    }`}
+                  >
+                    <FastForward className="w-3.5 h-3.5" />
+                    {botsFast ? '×2' : '×1'}
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
@@ -1623,7 +1681,7 @@ export function GameArena({
                   onClick={() => setReactionPickerOpen((v) => !v)}
                   aria-label="Отправить быструю реакцию-стикер"
                   title="Быстрая реакция поверх доски"
-                  className={`w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg transition-colors ${
+                  className={`w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg transition-colors ${
                     reactionPickerOpen
                       ? 'tab-theme-active'
                       : 'btn-theme-surface theme-muted hover:text-white'
@@ -1657,7 +1715,7 @@ export function GameArena({
                     onOpenHub('leaderboard');
                   }}
                   aria-label="Таблица лидеров"
-                  className="w-11 h-11 sm:w-9 sm:h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                  className="w-10 h-10 sm:w-9 sm:h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
                 >
                   <Trophy className="w-3.5 h-3.5" />
                 </button>
@@ -1670,7 +1728,7 @@ export function GameArena({
                     onToggleMute();
                   }}
                   aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-                  className="w-11 h-11 sm:w-9 sm:h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                  className="w-10 h-10 sm:w-9 sm:h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
                 >
                   {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                 </button>
@@ -1683,7 +1741,7 @@ export function GameArena({
                     onOpenPause();
                   }}
                   aria-label="Пауза и меню выхода"
-                  className="w-11 h-11 sm:w-9 sm:h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                  className="w-10 h-10 sm:w-9 sm:h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>

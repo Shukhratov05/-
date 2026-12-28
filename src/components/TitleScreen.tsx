@@ -14,10 +14,12 @@ import { EDITION_LIST, getEdition } from '../game/catalog';
 import { UI_THEME_LIST, getUiTheme } from '../game/themes';
 import type {
   ActiveRoomSummary,
+  MatchRules,
   MonopolyEditionId,
   PlayerProfile,
   ShopCategory,
 } from '../game/types';
+import { MATCH_ROUND_OPTIONS } from '../game/types';
 import { AvatarWithFrame, ThemedMonopolyLogo } from './IconsAndSprites';
 import type { HubTab } from './HubOverlay';
 
@@ -25,6 +27,8 @@ export function TitleScreen({
   profile,
   selectedEdition,
   fastStart = false,
+  matchRules,
+  onChangeMatchRules,
   rejoinableRoom,
   savedSoloTurn,
   onSelectEdition,
@@ -39,6 +43,8 @@ export function TitleScreen({
   profile: PlayerProfile | null;
   selectedEdition: MonopolyEditionId;
   fastStart?: boolean;
+  matchRules?: MatchRules;
+  onChangeMatchRules?: (next: MatchRules) => void;
   rejoinableRoom?: ActiveRoomSummary | null;
   savedSoloTurn?: number | null;
   onSelectEdition: (id: MonopolyEditionId) => void;
@@ -243,6 +249,57 @@ export function TitleScreen({
               )}
             </div>
           </div>
+
+          {/* Rule set and match length */}
+          {matchRules && onChangeMatchRules && (
+            <div className="w-full max-w-lg grid grid-cols-2 gap-2 text-[11px]">
+              <div className="flex flex-col gap-1">
+                <span className="theme-muted font-semibold">Правила</span>
+                <div className="flex p-0.5 theme-surface rounded-md" role="radiogroup" aria-label="Правила партии">
+                  {([
+                    [false, 'Неон', 'Джекпот стоянки, бонусы за кубики и Старт'],
+                    [true, 'Классика', 'Как в настольной игре: без домашних правил'],
+                  ] as const).map(([classic, label, hint]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      role="radio"
+                      aria-checked={matchRules.classicRules === classic}
+                      title={hint}
+                      data-testid={`rules-${classic ? 'classic' : 'neon'}`}
+                      onClick={() => onChangeMatchRules({ ...matchRules, classicRules: classic })}
+                      className={`flex-1 min-h-[40px] rounded font-semibold transition-colors ${
+                        matchRules.classicRules === classic ? 'tab-theme-active' : 'theme-muted hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="theme-muted font-semibold">Длина партии</span>
+                <div className="flex p-0.5 theme-surface rounded-md" role="radiogroup" aria-label="Длина партии">
+                  {MATCH_ROUND_OPTIONS.map((rounds) => (
+                    <button
+                      key={rounds}
+                      type="button"
+                      role="radio"
+                      aria-checked={matchRules.maxRounds === rounds}
+                      title={rounds ? `${rounds} раундов, затем победа по капиталу` : 'До последнего игрока'}
+                      data-testid={`rounds-${rounds}`}
+                      onClick={() => onChangeMatchRules({ ...matchRules, maxRounds: rounds })}
+                      className={`flex-1 min-h-[40px] rounded font-semibold transition-colors ${
+                        matchRules.maxRounds === rounds ? 'tab-theme-active' : 'theme-muted hover:text-white'
+                      }`}
+                    >
+                      {rounds ? `${rounds} р.` : '∞'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Seamless Rejoin Banner for Active Multiplayer Room */}
           {rejoinableRoom && onRejoinRoom && (
