@@ -1118,6 +1118,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       }
       return m;
     };
+    const ownerBandGeo = new THREE.BoxGeometry(TILE_SIZE * 0.96, 0.05, 0.12);
     const glowGeo = new THREE.PlaneGeometry(TILE_SIZE + 0.22, TILE_SIZE + 0.22);
     glowGeo.rotateX(-Math.PI / 2);
 
@@ -1173,6 +1174,31 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       mesh.userData = { tileId: tile.id };
       ctx.boardGroup.add(mesh);
       ctx.tileMeshes.set(tile.id, mesh);
+
+      // Solid owner-colour band along the tile's inner edge: ownership reads at a glance
+      if (owner) {
+        const band = new THREE.Mesh(
+          ownerBandGeo,
+          new THREE.MeshStandardMaterial({
+            color: own?.mortgaged ? '#475569' : owner.color,
+            emissive: own?.mortgaged ? '#000000' : owner.color,
+            emissiveIntensity: 0.85,
+            roughness: 0.4,
+          })
+        );
+        // just inside the board, next to the tile: covers neither the colour group nor the price
+        const inset = TILE_SIZE / 2 + 0.11;
+        let bx = center.x;
+        let bz = center.z;
+        if (tile.side === 'bottom') bz -= inset;
+        else if (tile.side === 'top') bz += inset;
+        else if (tile.side === 'left') bx += inset;
+        else if (tile.side === 'right') bx -= inset;
+        if (tile.side === 'left' || tile.side === 'right') band.rotation.y = Math.PI / 2;
+        band.position.set(bx, BOARD_TOP_Y - 0.05, bz);
+        band.userData = { tileId: tile.id };
+        ctx.boardGroup.add(band);
+      }
 
       // Floating camera-facing Owner Crest Sprite placed on the inner board-facing rim of each bought property
       if (owner) {
