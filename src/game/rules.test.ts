@@ -3,6 +3,9 @@ import { getBoardTiles } from './catalog';
 import assert from 'node:assert/strict';
 import {
   BANK_HOUSES,
+  groupHasBuildings,
+  proposeTrade,
+  toggleMortgage,
   cancelCreditPurchase,
   buildHouseRound,
   buyCurrentProperty,
@@ -293,4 +296,15 @@ test('house rules: no auctions, mortgage fee, starting money, bot level', () => 
   s = rollDiceAndMove(s, [0, 1]);
   assert.notEqual(s.phase, 'awaiting_auction', 'no auction with the house rule off');
   assert.equal(findBotTradeProposal(s, 'p1'), null, 'easy bots do not start trades');
+});
+
+test('no mortgage or trade of a street while its colour group has buildings', () => {
+  let s = makeGame();
+  s.ownership[1] = { ownerId: 'p1', houses: 1, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p1', houses: 0, mortgaged: false };
+  s.phase = 'awaiting_end_turn';
+  assert.equal(groupHasBuildings(s, 3), true);
+  assert.equal(toggleMortgage(s, 3, 'p1'), s, 'mortgage refused');
+  const offered = proposeTrade(s, { fromPlayerId: 'p1', toPlayerId: 'p2', offerTileIds: [3], requestTileIds: [], offerMoney: 0, requestMoney: 100 });
+  assert.deepEqual(offered.pendingTrade?.offerTileIds ?? [], [], 'the street is left out of the offer');
 });

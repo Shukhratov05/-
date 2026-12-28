@@ -16,6 +16,7 @@ import {
   hasFullMonopoly,
   getBuildBlockReason,
   getSellBlockReason,
+  groupHasBuildings,
 } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TileOwnership } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
@@ -223,7 +224,7 @@ export function PropertyQuickActionModal({
                 !getSellBlockReason(gameState, tile.id, localPlayerId);
               const mortgageGain = Math.floor(tile.price * 0.5);
               const redeemCost = Math.floor(tile.price * 0.55);
-              const canMortgage = canManageAssets && !own.mortgaged && own.houses === 0;
+              const canMortgage = canManageAssets && !own.mortgaged && !groupHasBuildings(gameState, tile.id);
               const canRedeem = isMyTurn && !isDebtRecovery && own.mortgaged && myMoney >= redeemCost;
               const rentNow = calculateRent(gameState, tile.id, 7);
 

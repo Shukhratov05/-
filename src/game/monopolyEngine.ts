@@ -642,7 +642,22 @@ function autoLiquidateForDebt(state: MonopolyGameState, player: GamePlayer) {
     while (own.houses > 0 && player.money < 0 && tile.houseCost) {
       player.money += sellBuildingLevel(state, own, tile.houseCost);
     }
-    if (!own.mortgaged && player.money < 0) {
+  }
+  // Mortgage only once the colour group carries no buildings (board-game rule)
+  for (const [tileKey, own] of Object.entries(state.ownership)) {
+    if (player.money >= 0) break;
+    const tileId = Number(tileKey);
+    const tile = tiles[tileId];
+    if (!tile || own.ownerId !== player.id) continue;
+    if (groupHasBuildings(state, tileId)) {
+      for (const g of tiles.filter((t) => t.kind === 'property' && t.group === tile.group)) {
+        const go = state.ownership[g.id];
+        while (go && go.ownerId === player.id && go.houses > 0 && g.houseCost) {
+          player.money += sellBuildingLevel(state, go, g.houseCost);
+        }
+      }
+    }
+    if (!own.mortgaged && player.money < 0 && !groupHasBuildings(state, tileId)) {
       own.mortgaged = true;
       player.money += Math.floor(tile.price * 0.5);
     }
@@ -1398,6 +1413,15 @@ export function useJailFreeCard(prevState: MonopolyGameState): MonopolyGameState
   return state;
 }
 
+/** True when any street of the tile's colour group has buildings (board-game rule:
+ *  then no street of the group may be mortgaged or traded). */
+export function groupHasBuildings(state: MonopolyGameState, tileId: number): boolean {
+  const tiles = getBoardTiles(state.editionId);
+  const tile = tiles[tileId];
+  if (!tile || tile.kind !== 'property' || !tile.group) return (state.ownership[tileId]?.houses ?? 0) > 0;
+  return tiles.some((t) => t.kind === 'property' && t.group === tile.group && (state.ownership[t.id]?.houses ?? 0) > 0);
+}
+
 /** Houses and hotels the bank has, as in the board game. */
 export const BANK_HOUSES = 32;
 export const BANK_HOTELS = 12;
@@ -1579,7 +1603,7 @@ export function toggleMortgage(
   if (!tile || !own || own.ownerId !== actor.id) return prevState;
 
   if (!own.mortgaged) {
-    if (own.houses > 0) return prevState;
+    if (groupHasBuildings(state, tileId)) return prevState;
     own.mortgaged = true;
     const credit = Math.floor(tile.price * 0.5);
     actor.money += credit;
@@ -1668,11 +1692,11 @@ export function proposeTrade(
 
   const offerTileIds = Array.from(new Set(input.offerTileIds)).filter((id) => {
     const own = state.ownership[id];
-    return own && own.ownerId === fromPlayer.id && own.houses === 0;
+    return own && own.ownerId === fromPlayer.id && !groupHasBuildings(state, id);
   });
   const requestTileIds = Array.from(new Set(input.requestTileIds)).filter((id) => {
     const own = state.ownership[id];
-    return own && own.ownerId === toPlayer.id && own.houses === 0;
+    return own && own.ownerId === toPlayer.id && !groupHasBuildings(state, id);
   });
 
   const offerMoney = Math.max(0, Math.min(Math.max(0, fromPlayer.money), Math.floor(input.offerMoney || 0)));
@@ -1734,11 +1758,11 @@ export function acceptTrade(
   // Re-validate ownership & balances before atomic swap
   const validOfferTiles = offer.offerTileIds.every((id) => {
     const own = state.ownership[id];
-    return own && own.ownerId === fromPlayer.id && own.houses === 0;
+    return own && own.ownerId === fromPlayer.id && !groupHasBuildings(state, id);
   });
   const validRequestTiles = offer.requestTileIds.every((id) => {
     const own = state.ownership[id];
-    return own && own.ownerId === toPlayer.id && own.houses === 0;
+    return own && own.ownerId === toPlayer.id && !groupHasBuildings(state, id);
   });
   if (
     !validOfferTiles ||

@@ -69,6 +69,7 @@ test('property purchase, monopoly completion, house/hotel build, and mortgage em
 
   // Mortgage and redeem tile 3 (cleared of houses for this check)
   state.ownership[3].houses = 0;
+  state.ownership[1].houses = 0;
   state = toggleMortgage(state, 3, 'p1');
   assert.equal(state.lastSoundEvent?.type, 'mortgage');
   assert.equal(soundFX.playGameEvent(state.lastSoundEvent!, 'p1'), 'mortgageProperty');

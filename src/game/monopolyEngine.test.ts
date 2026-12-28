@@ -119,7 +119,10 @@ test('full monopoly doubles base rent and enables building houses & mortgaging',
   assert.equal(state.ownership[1].houses, 1);
   assert.equal(calculateRent(state, 1, 7), BOARD_TILES[1].rents![1]);
 
-  // Mortgage tile 3 (no houses)
+  // Board-game rule: no mortgage while the colour group has buildings
+  assert.equal(toggleMortgage(state, 3, 'p1'), state);
+  state.ownership[1].houses = 0;
+  // Mortgage tile 3 (group without houses now)
   state = toggleMortgage(state, 3, 'p1');
   assert.equal(state.ownership[3].mortgaged, true);
   assert.equal(calculateRent(state, 3, 7), 0);

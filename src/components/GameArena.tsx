@@ -47,6 +47,7 @@ import {
   type ProposeTradeInput,
   getBuildBlockReason,
   getSellBlockReason,
+  groupHasBuildings,
 } from '../game/monopolyEngine';
 import type {
   ChatMessage,
@@ -539,7 +540,7 @@ export function GameArena({
       inspectedOwn &&
       inspectedOwn.ownerId === localPlayerId &&
       (!inspectedOwn.mortgaged
-        ? inspectedOwn.houses === 0
+        ? !groupHasBuildings(gameState, inspectedTile.id)
         : !isDebtRecovery && myCash >= Math.floor(inspectedTile.price * 0.55))
   );
   const canSellHouseOnInspected = Boolean(
