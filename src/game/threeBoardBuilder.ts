@@ -1159,6 +1159,8 @@ export function buildBoardCenterSculpture(
     ring1.rotation.x = Math.PI / 2;
     ring1.position.set(0, 0.17, pz);
     group.add(ring1);
+    addCardDeckStack(group, -3.55, -3.4, -Math.PI / 4, '#1C1917', '#F5C451', 'ШАНС');
+    addCardDeckStack(group, 3.55, 3.4, -Math.PI / 4, '#1C1917', '#FDE68A', 'КАЗНА');
     return group;
   }
 
@@ -1171,7 +1173,7 @@ export function buildBoardCenterSculpture(
     const cyanMat = glow('#00F0FF', 1.1);
     const plazaMat = new THREE.MeshPhysicalMaterial({ color: '#120A22', roughness: 0.3, metalness: 0.5, clearcoat: 0.8 });
     const woodMat = new THREE.MeshPhysicalMaterial({ color: '#3A0F1A', roughness: 0.35, clearcoat: 0.9, clearcoatRoughness: 0.1 });
-    const roofMat = new THREE.MeshPhysicalMaterial({ color: '#141827', roughness: 0.5, metalness: 0.35 });
+    const roofMat = new THREE.MeshPhysicalMaterial({ color: '#1A1F33', roughness: 0.5, metalness: 0.35, side: THREE.DoubleSide });
     const vermilionMat = new THREE.MeshPhysicalMaterial({ color: '#C8102E', roughness: 0.3, clearcoat: 0.9 });
     const blackMat = new THREE.MeshPhysicalMaterial({ color: '#0B0B0E', roughness: 0.3, clearcoat: 0.8 });
 
@@ -1186,13 +1188,13 @@ export function buildBoardCenterSculpture(
     // Pagoda: lacquered floors under upturned roofs with neon eave lines
     const pz = -0.6;
     let y = 0.28;
-    const stone = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 1.15), roofMat);
+    const stone = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 1.4), roofMat);
     stone.position.set(0, y + 0.06, pz);
     group.add(stone);
     y += 0.12;
     for (let i = 0; i < 5; i++) {
-      const w = 0.78 - i * 0.1;
-      const h = i === 0 ? 0.3 : 0.2;
+      const w = 0.98 - i * 0.125;
+      const h = i === 0 ? 0.36 : 0.25;
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), woodMat);
       body.position.set(0, y + h / 2, pz);
       body.castShadow = true;
@@ -1203,8 +1205,8 @@ export function buildBoardCenterSculpture(
       const roof = new THREE.Mesh(
         new THREE.LatheGeometry(
           [
-            new THREE.Vector2(0.001, 0.2),
-            new THREE.Vector2(w * 0.38, 0.16),
+            new THREE.Vector2(0.001, 0.25),
+            new THREE.Vector2(w * 0.38, 0.2),
             new THREE.Vector2(R * 0.82, 0.06),
             new THREE.Vector2(R * 1.0, 0.03),
             new THREE.Vector2(R * 1.06, 0.07),
@@ -1223,7 +1225,7 @@ export function buildBoardCenterSculpture(
       eave.rotation.set(Math.PI / 2, 0, Math.PI / 4);
       eave.position.set(0, y + 0.05, pz);
       group.add(eave);
-      y += 0.12;
+      y += 0.15;
     }
     // Sorin finial: gold mast with rings
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 0.55, 8), goldMat);
@@ -1284,6 +1286,8 @@ export function buildBoardCenterSculpture(
       cap.position.set(sx, 0.7, 0.55);
       group.add(cap);
     }
+    addCardDeckStack(group, -3.55, -3.4, -Math.PI / 4, '#9D174D', '#F9A8D4', 'ШАНС');
+    addCardDeckStack(group, 3.55, 3.4, -Math.PI / 4, '#0E7490', '#67E8F9', 'КАЗНА');
     return group;
   }
 
@@ -1342,6 +1346,8 @@ export function buildBoardCenterSculpture(
     aura2.rotation.set(Math.PI / 2 + 0.18, -0.3, 0);
     aura2.position.y = 0.95;
     group.add(aura2);
+    addCardDeckStack(group, -3.55, -3.4, -Math.PI / 4, '#1E3A8A', '#BAE6FD', 'ШАНС');
+    addCardDeckStack(group, 3.55, 3.4, -Math.PI / 4, '#6B21A8', '#E9D5FF', 'КАЗНА');
     return group;
   }
 
@@ -1478,6 +1484,9 @@ export function buildBoardCenterSculpture(
   halo.rotation.set(Math.PI / 2 - 0.25, 0, 0.15);
   halo.position.set(0, spireTop + 0.2, -0.55);
   group.add(halo);
+
+  addCardDeckStack(group, -3.55, -3.4, -Math.PI / 4, '#9D174D', '#F9A8D4', 'ШАНС');
+  addCardDeckStack(group, 3.55, 3.4, -Math.PI / 4, '#0E7490', '#67E8F9', 'КАЗНА');
 
   return group;
 }
