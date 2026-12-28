@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { CoachTipCard, useCoachTips, type CoachTipId } from './CoachTips';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -1022,6 +1023,34 @@ export function GameArena({
     return () => clearTimeout(t);
   }, [autoEndTurn, gameState.turnNumber, gameState.currentPlayerIndex, gameState.lastDiceRollSeq]);
 
+  // One-time tips for new players, by situation (see CoachTips.tsx)
+  const coach = useCoachTips();
+  const coachMe = gameState.players.find((p) => p.id === localPlayerId);
+  const coachWants: CoachTipId[] = [];
+  if (shellState === 'playing' && coachMe && !coachMe.bankrupt && gameState.phase !== 'game_over') {
+    if (gameState.phase === 'awaiting_debt' && gameState.debtorId === localPlayerId) coachWants.push('debt');
+    if (isMyTurn && gameState.phase === 'awaiting_buy') coachWants.push('buy');
+    if (gameState.phase === 'awaiting_auction' && auctionTurnBidderId === localPlayerId) coachWants.push('auction');
+    if (isMyTurn && gameState.phase === 'awaiting_roll' && coachMe.inJail) coachWants.push('jail');
+    if (isMyTurn && gameState.phase === 'awaiting_end_turn' && canBuildSomewhere) coachWants.push('build');
+    if (isMyTurn && gameState.phase === 'awaiting_roll' && !coachMe.inJail) {
+      coachWants.push('roll');
+      const ownsStreet = Object.values(gameState.ownership).some((o) => o.ownerId === localPlayerId);
+      if (ownsStreet && gameState.turnNumber >= 3) coachWants.push('trade');
+    }
+    if (isMyTurn && gameState.phase === 'awaiting_end_turn' && !canBuildSomewhere) coachWants.push('end_turn');
+  }
+  const [coachTip, setCoachTip] = useState<CoachTipId | null>(null);
+  const coachWantsKey = coachWants.join(',');
+  useEffect(() => {
+    // keep the shown tip while its situation lasts; otherwise show the next new one
+    if (coachTip && coachWants.includes(coachTip)) return;
+    const next = coachWants.find((id) => coach.isPending(id)) ?? null;
+    setCoachTip(next);
+    if (next) coach.markSeen(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coachWantsKey]);
+
   const renderPrimaryTurnControls = (
     compactLandscape = false,
     boardInlineRoll = false
@@ -1386,6 +1415,16 @@ export function GameArena({
       data-orientation-mode={orientationMode}
       data-landscape-rotated={String(landscapeRotated)}
     >
+      {coachTip && (
+        <CoachTipCard
+          tipId={coachTip}
+          onDismiss={() => setCoachTip(null)}
+          onTurnOff={() => {
+            coach.turnOff();
+            setCoachTip(null);
+          }}
+        />
+      )}
       {isLandscape ? (
         /* =====================================================================
            LANDSCAPE MODE — Inspired by Reference Photo 2 (Left Actions | Center Board | Right Players)
