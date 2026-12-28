@@ -1109,6 +1109,9 @@ export default function App() {
             onBuildHouse={(tileId) => {
               dispatchAction('build', tileId);
             }}
+            onBuildRound={(tileId) => {
+              dispatchAction('build_round', tileId);
+            }}
             onSellHouse={(tileId) => {
               dispatchAction('sell_house', tileId);
             }}

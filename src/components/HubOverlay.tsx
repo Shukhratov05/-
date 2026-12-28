@@ -185,9 +185,6 @@ function ShopItemPreview({
           color={item.accentHex}
           size="xl"
         />
-        <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-slate-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
-          Рамка
-        </span>
       </div>
     );
   }
@@ -211,9 +208,6 @@ function ShopItemPreview({
       }}
     >
       <ChatEmojiSticker emojiId={item.id} size={76} />
-      <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-slate-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
-        Стикер чата
-      </span>
     </div>
   );
 }

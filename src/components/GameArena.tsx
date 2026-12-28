@@ -120,6 +120,7 @@ export function GameArena({
   onPayBail,
   onUseJailCard,
   onBuildHouse,
+  onBuildRound,
   onSellHouse,
   onToggleMortgage,
   onDeclareBankruptcy,
@@ -161,6 +162,7 @@ export function GameArena({
   onPayBail: () => void;
   onUseJailCard: () => void;
   onBuildHouse: (tileId: number) => void;
+  onBuildRound?: (tileId: number) => void;
   onSellHouse: (tileId: number) => void;
   onToggleMortgage: (tileId: number) => void;
   onDeclareBankruptcy: () => void;
@@ -1315,18 +1317,57 @@ export function GameArena({
               {renderTimerBadge()}
             </div>
           </div>
+          {/* What the street is worth: rents, house cost, how far the colour group is */}
+          {!compactLandscape && (() => {
+            const mult = gameState.rentMultiplier || 1;
+            const r = pendingTile.rents;
+            const group = pendingTile.group
+              ? tiles.filter((t) => t.kind === 'property' && t.group === pendingTile.group)
+              : [];
+            const mine = group.filter((t) => gameState.ownership[t.id]?.ownerId === localPlayerId).length;
+            const others = group
+              .map((t) => gameState.ownership[t.id]?.ownerId)
+              .filter((id): id is string => Boolean(id) && id !== localPlayerId);
+            const otherNames = Array.from(new Set(others))
+              .map((id) => gameState.players.find((p) => p.id === id)?.name)
+              .filter(Boolean)
+              .join(', ');
+            const short = pendingTile.price - myCash;
+            return (
+              <div className="w-full px-1 text-[10.5px] leading-snug theme-muted" data-testid="buy-info">
+                {r && pendingTile.kind === 'property' ? (
+                  <span>
+                    Рента {Math.round(r[0] * mult)} → с домом {Math.round(r[1] * mult)} → отель{' '}
+                    {Math.round(r[5] * mult)} · дом {pendingTile.houseCost}
+                  </span>
+                ) : (
+                  <span>{pendingTile.kind === 'station' ? 'Рента растёт с каждым вашим аэропортом' : 'Рента зависит от броска кубиков'}</span>
+                )}
+                {group.length > 0 && (
+                  <span className="block">
+                    Квартал: у вас {mine}/{group.length}
+                    {otherNames ? ` · у соперников: ${otherNames}` : ''}
+                    {mine + 1 === group.length && !otherNames ? ' · эта улица закроет квартал!' : ''}
+                  </span>
+                )}
+                {short > 0 && (
+                  <span className="block text-amber-300">Не хватает {short} {cur}: после покупки нужно будет заложить улицы.</span>
+                )}
+              </div>
+            );
+          })()}
           <div className="flex items-center gap-1.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={onBuy}
-              className="btn-theme-primary flex-1 sm:flex-none px-4 py-2 min-h-[40px] font-display text-xs sm:text-sm font-bold whitespace-nowrap"
+              className="btn-theme-primary flex-1 sm:flex-none px-4 py-2 min-h-[44px] font-display text-xs sm:text-sm font-bold whitespace-nowrap"
             >
               Купить
             </button>
             <button
               type="button"
               onClick={onDecline}
-              className="btn-theme-surface flex-1 sm:flex-none px-3 py-2 min-h-[40px] inline-flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap"
+              className="btn-theme-surface flex-1 sm:flex-none px-3 py-2 min-h-[44px] inline-flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap"
             >
               <Gavel className="w-3.5 h-3.5" />
               Аукцион
@@ -1426,6 +1467,7 @@ export function GameArena({
       {coachTip && (
         <CoachTipCard
           tipId={coachTip}
+          raised={['awaiting_buy', 'awaiting_auction', 'awaiting_debt'].includes(gameState.phase)}
           onDismiss={dismissCoachTip}
           onTurnOff={() => {
             coach.turnOff();
@@ -1855,6 +1897,14 @@ export function GameArena({
                         <div className="font-mono-num text-[10px] sm:text-xs font-extrabold text-amber-300 leading-tight whitespace-nowrap mt-0.5 sm:mt-0">
                           {p.money.toLocaleString('ru-RU')} {cur}
                         </div>
+                        {Boolean(gameState.maxRounds) && !p.bankrupt && (
+                          <div
+                            className="font-mono-num text-[9px] theme-muted leading-tight whitespace-nowrap"
+                            title="Капитал: наличные, улицы и дома. По нему решается победа после последнего раунда"
+                          >
+                            кап. {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
+                          </div>
+                        )}
                       </div>
                     </button>
                     {playerDeltas.map((d) => (
@@ -1896,7 +1946,11 @@ export function GameArena({
                 canRollDice={isMyTurn && gameState.phase === 'awaiting_roll'}
                 onRoll={onRoll}
                 onOpenChronicle={() => openDrawerToTab('log')}
-                tallTurnPanel={gameState.phase === 'awaiting_auction' || gameState.phase === 'awaiting_debt'}
+                tallTurnPanel={
+                  gameState.phase === 'awaiting_auction' ||
+                  gameState.phase === 'awaiting_debt' ||
+                  (gameState.phase === 'awaiting_buy' && isMyTurn)
+                }
               />
 
               {/* Mobile portrait turn panel: who moves, what to do, one big action button */}
@@ -2181,6 +2235,7 @@ export function GameArena({
         isMyTurn={isMyTurn}
         contained={landscapeRotated}
         onBuildHouse={onBuildHouse}
+        onBuildRound={onBuildRound}
         onSellHouse={onSellHouse}
         onToggleMortgage={onToggleMortgage}
         onInspectTile={(tileId) => setSelectedTileId(tileId)}

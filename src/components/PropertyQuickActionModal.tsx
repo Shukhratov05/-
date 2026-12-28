@@ -34,6 +34,7 @@ export function PropertyQuickActionModal({
   isMyTurn,
   contained = false,
   onBuildHouse,
+  onBuildRound,
   onSellHouse,
   onToggleMortgage,
   onInspectTile,
@@ -45,6 +46,8 @@ export function PropertyQuickActionModal({
   isMyTurn: boolean;
   contained?: boolean;
   onBuildHouse: (tileId: number) => void;
+  /** One house on every street of the colour group of tileId. */
+  onBuildRound?: (tileId: number) => void;
   onSellHouse?: (tileId: number) => void;
   onToggleMortgage: (tileId: number) => void;
   onInspectTile: (tileId: number) => void;
@@ -69,7 +72,12 @@ export function PropertyQuickActionModal({
 
   const filteredEntries = myEntries.filter(({ tile, own }) => {
     if (mode === 'build') {
-      return tile.kind === 'property' && Boolean(tile.houseCost);
+      // Only full colour groups (or streets that still have buildings to sell)
+      return (
+        tile.kind === 'property' &&
+        Boolean(tile.houseCost) &&
+        (hasFullMonopoly(gameState, localPlayerId, tile) || own.houses > 0)
+      );
     }
     if (mode === 'mortgage') {
       return !own.mortgaged;
@@ -159,7 +167,42 @@ export function PropertyQuickActionModal({
               <div className="text-xs font-medium">{meta.emptyText}</div>
             </div>
           ) : (
-            filteredEntries.map(({ tile, own }) => {
+            <>
+            {mode === 'build' && onBuildRound && isMyTurn && (() => {
+              // "+1 дом на квартал" for every full colour group that can take a round
+              const groups = Array.from(
+                new Map(
+                  filteredEntries
+                    .filter(({ tile }) => tile.group && hasFullMonopoly(gameState, localPlayerId, tile))
+                    .map(({ tile }) => [tile.group as string, tile])
+                ).values()
+              );
+              if (groups.length === 0) return null;
+              return (
+                <div className="flex flex-wrap gap-1.5 pb-1" data-testid="build-round">
+                  {groups.map((t) => {
+                    const groupTiles = tiles.filter((g) => g.kind === 'property' && g.group === t.group);
+                    const canAny = groupTiles.some((g) => !getBuildBlockReason(gameState, g.id, localPlayerId));
+                    return (
+                      <button
+                        key={t.group}
+                        type="button"
+                        disabled={!canAny}
+                        onClick={() => onBuildRound(t.id)}
+                        className="btn-theme-primary px-3 min-h-[44px] text-[11px] font-bold inline-flex items-center gap-1.5"
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-sm"
+                          style={{ backgroundColor: t.group ? DISTRICT_COLORS[t.group].hex : '#94A3B8' }}
+                        />
+                        +1 дом на квартал ({groupTiles.length * (t.houseCost ?? 0)} {cur})
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+            {filteredEntries.map(({ tile, own }) => {
               const stripeHex = tile.group
                 ? DISTRICT_COLORS[tile.group].hex
                 : tile.kind === 'station'
@@ -330,7 +373,8 @@ export function PropertyQuickActionModal({
                   </div>
                 </div>
               );
-            })
+            })}
+            </>
           )}
         </div>
       </div>

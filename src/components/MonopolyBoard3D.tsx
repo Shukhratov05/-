@@ -1446,8 +1446,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     if (cameraPresetRef.current === 'follow') {
       const active = gameState.players[gameState.currentPlayerIndex];
-      if (active?.isBot) {
-        // Bots' turns: show the whole board; the close-up is for people's turns
+      if (active?.isBot || (active && gameStateRef.current.phase === 'awaiting_roll')) {
+        // Bots' turns and the moment before a roll: the whole board; the close-up follows the token after a roll
         const pose = compute3DCameraPreset(ctx.camera.aspect, 'overview');
         ctx.cameraGoalPos = new THREE.Vector3(...pose.position);
         ctx.cameraGoalTarget = new THREE.Vector3(...pose.target);
@@ -1592,7 +1592,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           <div
             ref={chronicleOverlayRef}
             style={{ left: '50%', top: '64%', opacity: 1 }}
-            className="pointer-events-auto absolute -translate-x-1/2 w-[56%] max-w-[235px] sm:max-w-[275px] hidden sm:block"
+            className="pointer-events-auto absolute -translate-x-1/2 w-[56%] max-w-[235px] sm:max-w-[275px] hidden sm:block [@media(max-height:520px)]:hidden"
           >
             <button
               type="button"

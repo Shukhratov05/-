@@ -380,9 +380,6 @@ export const ShopToken3DPreview: React.FC<{
           style={{ borderColor: accentHex, backgroundColor: `${accentHex}22` }}
         />
       )}
-      <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-cyan-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
-        3D Фигурка
-      </span>
     </div>
   );
 };
