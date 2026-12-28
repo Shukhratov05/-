@@ -41,7 +41,7 @@ export function RareComboOverlay({
   return (
     <div
       className={`${
-        contained ? 'absolute pt-8' : 'fixed pt-[96px] lg:pt-[108px]'
+        contained ? 'absolute pt-8' : 'fixed pt-[150px] sm:pt-[96px] lg:pt-[108px]'
       } inset-0 z-50 flex items-start justify-center pointer-events-none px-4`}
       role="status"
       aria-live="polite"

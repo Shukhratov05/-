@@ -589,7 +589,7 @@ function addCardDeckStack(
   ctx.lineWidth = 10;
   ctx.strokeRect(10, 10, 236, 150);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 42px "Space Grotesk", system-ui, sans-serif';
+  ctx.font = '800 42px "Manrope", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 128, 86, 210);
@@ -806,19 +806,22 @@ export function buildBoardCenterSculpture(
     roughness: 0.22,
     metalness: 0.52,
   });
+  // Brushed rather than mirror metals: no blown-out highlights in the centre
   const goldMat = new THREE.MeshPhysicalMaterial({
-    color: '#F5C451',
-    emissive: '#92400E',
-    emissiveIntensity: 0.2,
-    roughness: 0.2,
-    metalness: 0.92,
-    clearcoat: 0.45,
+    color: '#E2B04B',
+    emissive: '#5A3A08',
+    emissiveIntensity: 0.1,
+    roughness: 0.34,
+    metalness: 0.9,
+    clearcoat: 0.2,
+    envMapIntensity: 0.65,
   });
   const metalMat = new THREE.MeshPhysicalMaterial({
     color: secondaryHex,
-    roughness: 0.24,
-    metalness: 0.86,
-    clearcoat: 0.45,
+    roughness: 0.34,
+    metalness: 0.8,
+    clearcoat: 0.2,
+    envMapIntensity: 0.65,
   });
 
   const style = theme.sculpture;
@@ -893,10 +896,11 @@ export function buildBoardCenterSculpture(
       clearcoat: 0.85,
     });
     const platinumMat = new THREE.MeshPhysicalMaterial({
-      color: '#E2E8F0',
-      roughness: 0.14,
-      metalness: 0.95,
-      clearcoat: 0.65,
+      color: '#CBD5E1',
+      roughness: 0.3,
+      metalness: 0.9,
+      clearcoat: 0.25,
+      envMapIntensity: 0.6,
     });
     const sapphireMat = new THREE.MeshPhysicalMaterial({
       color: '#2563EB',
@@ -1094,136 +1098,217 @@ export function buildBoardCenterSculpture(
 
   // 5. GOLD SYNDICATE -> 16-Point Art-Deco Sunburst Medallion & Stepped Vault Pyramid
   if (style === 'pyramid') {
+    // Faceted obsidian pyramid with gilded edges and a glowing capstone,
+    // set toward the back so the dice in front stay clear.
     const obsidianMat = new THREE.MeshPhysicalMaterial({
-      color: '#110E0A',
-      roughness: 0.18,
-      metalness: 0.55,
-      clearcoat: 0.9,
+      color: '#0A0806',
+      roughness: 0.45,
+      metalness: 0.1,
+      specularIntensity: 0.35,
+      envMapIntensity: 0.15,
+      flatShading: true,
     });
+    const marbleMat = new THREE.MeshPhysicalMaterial({ color: '#15120F', roughness: 0.4, clearcoat: 0.4, envMapIntensity: 0.3 });
+    const pz = -0.45;
 
-    // 16-point 3D golden sunburst rays under the pyramid
     for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const len = i % 2 === 0 ? 2.85 : 2.15;
-      const ray = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.14), goldMat);
-      ray.position.set(Math.cos(a) * (len * 0.45), 0.18, Math.sin(a) * (len * 0.45));
-      ray.rotation.y = -a;
+      const ang = (i / 16) * Math.PI * 2;
+      const len = i % 2 === 0 ? 2.7 : 2.0;
+      const ray = new THREE.Mesh(new THREE.BoxGeometry(len, 0.02, 0.045), goldMat);
+      ray.position.set(Math.cos(ang) * (len * 0.5), 0.165, pz + Math.sin(ang) * (len * 0.5));
+      ray.rotation.y = -ang;
       group.add(ray);
     }
-
-    // Stepped obsidian & gold vault pyramid
-    const levels = [
-      { w: 2.6, y: 0.34, h: 0.3 },
-      { w: 2.05, y: 0.64, h: 0.32 },
-      { w: 1.5, y: 0.96, h: 0.34 },
-      { w: 0.98, y: 1.3, h: 0.34 },
-    ];
-    for (const lv of levels) {
-      const block = new THREE.Mesh(new THREE.BoxGeometry(lv.w, lv.h, lv.w), obsidianMat);
-      block.position.y = lv.y;
-      block.castShadow = true;
-      group.add(block);
-
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(lv.w + 0.08, 0.06, lv.w + 0.08), goldMat);
-      trim.position.y = lv.y + lv.h / 2;
-      group.add(trim);
+    // Two-step black marble base with gold lines
+    for (const [w, y] of [[2.5, 0.21], [2.15, 0.33]] as const) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, w), marbleMat);
+      step.position.set(0, y, pz);
+      step.receiveShadow = true;
+      group.add(step);
+      const rim = new THREE.LineSegments(
+        new THREE.EdgesGeometry(step.geometry),
+        new THREE.LineBasicMaterial({ color: '#F5C451' })
+      );
+      rim.position.copy(step.position);
+      group.add(rim);
     }
-
-    // Glowing 24K golden apex capstone + dual orbital Art-Deco rings
-    const apex = new THREE.Mesh(new THREE.ConeGeometry(0.66, 0.88, 4), goldMat);
-    apex.rotation.y = Math.PI / 4;
-    apex.position.y = 1.92;
-    apex.castShadow = true;
-    group.add(apex);
-
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.045, 12, 48), goldMat);
+    const pyrGeo = new THREE.ConeGeometry(1.25, 1.65, 4, 1);
+    const pyr = new THREE.Mesh(pyrGeo, obsidianMat);
+    pyr.rotation.y = Math.PI / 4;
+    pyr.position.set(0, 0.39 + 0.825, pz);
+    pyr.castShadow = true;
+    group.add(pyr);
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(pyrGeo),
+      new THREE.LineBasicMaterial({ color: '#F5C451' })
+    );
+    edges.rotation.copy(pyr.rotation);
+    edges.position.copy(pyr.position);
+    edges.scale.setScalar(1.004);
+    group.add(edges);
+    const cap = new THREE.Mesh(
+      new THREE.ConeGeometry(0.27, 0.36, 4),
+      new THREE.MeshPhysicalMaterial({
+        color: '#F7C948',
+        emissive: '#FFB300',
+        emissiveIntensity: 0.9,
+        metalness: 1,
+        roughness: 0.18,
+      })
+    );
+    cap.rotation.y = Math.PI / 4;
+    cap.position.set(0, 0.39 + 1.65 + 0.02, pz);
+    group.add(cap);
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.018, 8, 96), goldMat);
     ring1.rotation.x = Math.PI / 2;
-    ring1.position.y = 0.26;
+    ring1.position.set(0, 0.17, pz);
     group.add(ring1);
+    addCardDeckStack(group, -3.55, -3.4, -Math.PI / 4, '#1C1917', '#F5C451', 'ШАНС');
+    addCardDeckStack(group, 3.55, 3.4, -Math.PI / 4, '#1C1917', '#FDE68A', 'КАЗНА');
     return group;
   }
 
-  // 6. CYBER TOKYO -> Multi-Tier Neon Pagoda + Tokyo Tower + Torii Gate
+  // 6. CYBER TOKYO -> a five-roof pagoda in dark lacquer with neon eaves,
+  // a vermilion torii and a red-white tower, all behind the dice
   if (style === 'pagoda') {
-    const cyanMat = new THREE.MeshStandardMaterial({
-      color: '#00F0FF',
-      emissive: '#00F0FF',
-      emissiveIntensity: 0.9,
-      roughness: 0.2,
-    });
-    const magentaMat = new THREE.MeshStandardMaterial({
-      color: '#FF2A85',
-      emissive: '#FF2A85',
-      emissiveIntensity: 0.9,
-      roughness: 0.2,
-    });
-    const darkIndigoMat = new THREE.MeshPhysicalMaterial({
-      color: '#170B2B',
-      roughness: 0.3,
-      metalness: 0.65,
-      clearcoat: 0.6,
-    });
+    const glow = (hex: string, k = 1.3) =>
+      new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: k, roughness: 0.3 });
+    const pinkMat = glow('#FF2A85');
+    const cyanMat = glow('#00F0FF', 1.1);
+    const plazaMat = new THREE.MeshPhysicalMaterial({ color: '#120A22', roughness: 0.3, metalness: 0.5, clearcoat: 0.8 });
+    const woodMat = new THREE.MeshPhysicalMaterial({ color: '#3A0F1A', roughness: 0.35, clearcoat: 0.9, clearcoatRoughness: 0.1 });
+    const roofMat = new THREE.MeshPhysicalMaterial({ color: '#1A1F33', roughness: 0.5, metalness: 0.35, side: THREE.DoubleSide });
+    const vermilionMat = new THREE.MeshPhysicalMaterial({ color: '#C8102E', roughness: 0.3, clearcoat: 0.9 });
+    const blackMat = new THREE.MeshPhysicalMaterial({ color: '#0B0B0E', roughness: 0.3, clearcoat: 0.8 });
 
-    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.55, 0.18, 32), darkIndigoMat);
-    plaza.position.y = 0.21;
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.45, 0.16, 72), plazaMat);
+    plaza.position.y = 0.2;
     group.add(plaza);
-    const pRing = new THREE.Mesh(new THREE.TorusGeometry(2.38, 0.05, 10, 48), cyanMat);
+    const pRing = new THREE.Mesh(new THREE.TorusGeometry(2.33, 0.016, 8, 96), cyanMat);
     pRing.rotation.x = Math.PI / 2;
-    pRing.position.y = 0.3;
+    pRing.position.y = 0.285;
     group.add(pRing);
 
-    // 4-tier Neo-Pagoda with flared neon eaves
-    for (let i = 0; i < 4; i++) {
-      const w = 1.45 - i * 0.26;
-      const y = 0.48 + i * 0.46;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w * 0.64, 0.34, w * 0.64), darkIndigoMat);
-      body.position.y = y;
+    // Pagoda: lacquered floors under upturned roofs with neon eave lines
+    const pz = -0.6;
+    let y = 0.28;
+    const stone = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 1.4), roofMat);
+    stone.position.set(0, y + 0.06, pz);
+    group.add(stone);
+    y += 0.12;
+    for (let i = 0; i < 5; i++) {
+      const w = 0.98 - i * 0.125;
+      const h = i === 0 ? 0.36 : 0.25;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), woodMat);
+      body.position.set(0, y + h / 2, pz);
       body.castShadow = true;
       group.add(body);
-
-      const eave = new THREE.Mesh(
-        new THREE.ConeGeometry(w * 0.88, 0.16, 4),
-        i % 2 === 0 ? magentaMat : cyanMat
+      y += h;
+      // roof: square lathe with an upturned eave
+      const R = w * 0.95;
+      const roof = new THREE.Mesh(
+        new THREE.LatheGeometry(
+          [
+            new THREE.Vector2(0.001, 0.25),
+            new THREE.Vector2(w * 0.38, 0.2),
+            new THREE.Vector2(R * 0.82, 0.06),
+            new THREE.Vector2(R * 1.0, 0.03),
+            new THREE.Vector2(R * 1.06, 0.07),
+            new THREE.Vector2(R * 0.98, 0.0),
+            new THREE.Vector2(w * 0.45, -0.02),
+          ],
+          4
+        ),
+        roofMat
       );
-      eave.rotation.y = Math.PI / 4;
-      eave.position.y = y + 0.21;
+      roof.rotation.y = Math.PI / 4;
+      roof.position.set(0, y - 0.02, pz);
+      roof.castShadow = true;
+      group.add(roof);
+      const eave = new THREE.Mesh(new THREE.TorusGeometry(R * 1.06, 0.011, 4, 4), i % 2 === 0 ? pinkMat : cyanMat);
+      eave.rotation.set(Math.PI / 2, 0, Math.PI / 4);
+      eave.position.set(0, y + 0.05, pz);
       group.add(eave);
+      y += 0.15;
     }
-    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.72, 10), cyanMat);
-    spire.position.y = 2.55;
-    group.add(spire);
+    // Sorin finial: gold mast with rings
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 0.55, 8), goldMat);
+    mast.position.set(0, y + 0.27, pz);
+    group.add(mast);
+    for (let k = 0; k < 5; k++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06 - k * 0.006, 0.01, 6, 20), goldMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, y + 0.1 + k * 0.07, pz);
+      group.add(ring);
+    }
 
-    // Miniature Neon Tokyo Tower + Torii Gate flanking the pagoda
-    const tTower = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.9, 4), magentaMat);
-    tTower.position.set(1.65, 1.15, -1.25);
-    tTower.rotation.y = Math.PI / 4;
-    group.add(tTower);
+    // Torii (back left), vermilion with a black top beam
+    const torii = new THREE.Group();
+    for (const sx of [-0.42, 0.42]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.95, 12), vermilionMat);
+      post.position.set(sx, 0.28 + 0.475, 0);
+      torii.add(post);
+    }
+    const nuki = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.05, 0.06), vermilionMat);
+    nuki.position.y = 0.28 + 0.75;
+    torii.add(nuki);
+    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.07, 0.1), blackMat);
+    kasagi.position.y = 0.28 + 0.98;
+    torii.add(kasagi);
+    torii.position.set(-1.45, 0, -0.95);
+    torii.rotation.y = 0.55;
+    group.add(torii);
 
-    // Iconic crimson-neon Torii gate in front
-    const toriiL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1.05, 10), magentaMat);
-    toriiL.position.set(-0.55, 0.72, 1.72);
-    group.add(toriiL);
-    const toriiR = toriiL.clone();
-    toriiR.position.x = 0.55;
-    group.add(toriiR);
-    const toriiTop = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.11, 0.14), magentaMat);
-    toriiTop.position.set(0, 1.24, 1.72);
-    group.add(toriiTop);
-    const toriiSub = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.07, 0.1), cyanMat);
-    toriiSub.position.set(0, 1.02, 1.72);
-    group.add(toriiSub);
+    // Red-white lattice tower (back right)
+    let ty = 0.28;
+    const seg = [0.3, 0.24, 0.18, 0.12, 0.07];
+    seg.forEach((r, k) => {
+      const h = 0.34;
+      const part = new THREE.Mesh(
+        new THREE.CylinderGeometry(seg[k + 1] ?? 0.02, r, h, 4, 1, true),
+        k % 2 === 0 ? vermilionMat : new THREE.MeshPhysicalMaterial({ color: '#F2F2F2', roughness: 0.4 })
+      );
+      part.rotation.y = Math.PI / 4;
+      part.position.set(1.45, ty + h / 2, -0.95);
+      group.add(part);
+      ty += h;
+    });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), pinkMat);
+    beacon.position.set(1.45, ty + 0.03, -0.95);
+    group.add(beacon);
+
+    // Two stone lanterns at the front corners of the plaza
+    for (const sx of [-1.55, 1.55]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.28, 8), roofMat);
+      post.position.set(sx, 0.42, 0.55);
+      group.add(post);
+      const light = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.14), glow('#FFD6A0', 1.6));
+      light.position.set(sx, 0.61, 0.55);
+      group.add(light);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.08, 4), roofMat);
+      cap.rotation.y = Math.PI / 4;
+      cap.position.set(sx, 0.7, 0.55);
+      group.add(cap);
+    }
+    addCardDeckStack(group, -3.55, -3.4, -Math.PI / 4, '#9D174D', '#F9A8D4', 'ШАНС');
+    addCardDeckStack(group, 3.55, 3.4, -Math.PI / 4, '#0E7490', '#67E8F9', 'КАЗНА');
     return group;
   }
 
   // 7. ARCTIC NEON -> Glacial Ice Crystal Cathedral + Aurora Rings
   if (style === 'crystal') {
     const iceMat = new THREE.MeshPhysicalMaterial({
-      color: '#7DD3FC',
-      emissive: '#0284C7',
-      emissiveIntensity: 0.52,
-      roughness: 0.08,
-      metalness: 0.22,
+      color: '#7FCCF5',
+      emissive: '#0B5E87',
+      emissiveIntensity: 0.45,
+      roughness: 0.12,
+      metalness: 0.05,
       clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 0.55,
+      iridescence: 0.45,
+      iridescenceIOR: 1.3,
+      flatShading: true,
     });
     const auroraMat = new THREE.MeshStandardMaterial({
       color: '#C084FC',
@@ -1265,113 +1350,147 @@ export function buildBoardCenterSculpture(
     aura2.rotation.set(Math.PI / 2 + 0.18, -0.3, 0);
     aura2.position.y = 0.95;
     group.add(aura2);
+    addCardDeckStack(group, -3.55, -3.4, -Math.PI / 4, '#1E3A8A', '#BAE6FD', 'ШАНС');
+    addCardDeckStack(group, 3.55, 3.4, -Math.PI / 4, '#6B21A8', '#E9D5FF', 'КАЗНА');
     return group;
   }
 
-  // 8. DEFAULT: NEON CITY -> Futuristic Lit Glass Skyscraper Skyline + Skybridges + Holo Core
-  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.58, 0.18, 36), plinthMat);
-  plaza.position.y = 0.21;
+  // 8. DEFAULT: NEON CITY -> a dark glass plaza with two clusters of slim,
+  // edge-lit towers left and right and one spire in the middle. The middle
+  // and the front stay open, so the dice (front) and the edition plaque
+  // (behind) are not hidden.
+  const plazaMat = new THREE.MeshPhysicalMaterial({
+    color: '#070C18',
+    roughness: 0.38,
+    metalness: 0.35,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 0.35,
+  });
+  const roofMat = new THREE.MeshPhysicalMaterial({
+    color: '#0B1426',
+    roughness: 0.35,
+    metalness: 0.7,
+    envMapIntensity: 0.4,
+  });
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.5, 0.16, 72), plazaMat);
+  plaza.position.y = 0.2;
   plaza.receiveShadow = true;
   group.add(plaza);
 
-  const neonRing = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.048, 12, 48), accentMat);
-  neonRing.rotation.x = Math.PI / 2;
-  neonRing.position.y = 0.3;
-  group.add(neonRing);
+  const edgeMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 1.35,
+    roughness: 0.3,
+  });
+  const dimEdgeMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 0.45,
+    roughness: 0.4,
+  });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.37, 0.018, 8, 96), edgeMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.285;
+  group.add(rim);
+  const etch = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.01, 6, 96), dimEdgeMat);
+  etch.rotation.x = Math.PI / 2;
+  etch.position.y = 0.282;
+  group.add(etch);
 
-  const innerRing = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.032, 10, 40), metalMat);
-  innerRing.rotation.x = Math.PI / 2;
-  innerRing.position.y = 0.305;
-  group.add(innerRing);
-
-  // Procedural illuminated skyscraper glass facade texture
+  // Faint window grid: lit glass, not a wall of bright squares
   const winCanvas = document.createElement('canvas');
-  winCanvas.width = 128;
+  winCanvas.width = 64;
   winCanvas.height = 256;
   const wctx = winCanvas.getContext('2d')!;
-  wctx.fillStyle = '#09162B';
-  wctx.fillRect(0, 0, 128, 256);
-  for (let row = 0; row < 16; row++) {
-    for (let col = 0; col < 6; col++) {
-      const lit = (row * 7 + col * 13) % 5 !== 0;
-      if (!lit) continue;
-      const warm = (row + col * 3) % 7 === 0;
-      wctx.fillStyle = warm ? '#FDE047' : '#38BDF8';
-      wctx.fillRect(8 + col * 19, 8 + row * 15, 12, 9);
+  wctx.fillStyle = '#05080F';
+  wctx.fillRect(0, 0, 64, 256);
+  for (let row = 0; row < 32; row++) {
+    for (let col = 0; col < 4; col++) {
+      const r = (row * 37 + col * 11) % 9;
+      if (r > 3) continue;
+      wctx.fillStyle = r === 0 ? '#FCD34D' : '#7DD3FC';
+      wctx.globalAlpha = r === 0 ? 0.8 : 0.45;
+      wctx.fillRect(6 + col * 14, 4 + row * 8, 9, 3);
     }
   }
+  wctx.globalAlpha = 1;
   const winTex = new THREE.CanvasTexture(winCanvas);
   winTex.colorSpace = THREE.SRGBColorSpace;
-  winTex.wrapS = THREE.RepeatWrapping;
-  winTex.wrapT = THREE.RepeatWrapping;
-
-  const towerGlassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#14233B',
     map: winTex,
-    emissive: '#0EA5E9',
+    emissive: '#FFFFFF',
     emissiveMap: winTex,
-    emissiveIntensity: 0.72,
-    roughness: 0.14,
-    metalness: 0.72,
-    clearcoat: 0.95,
+    emissiveIntensity: 0.55,
+    roughness: 0.08,
+    metalness: 0.8,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 0.6,
   });
 
-  // Stepped central skyscraper + spire mast
-  const coreBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.35, 0.92), towerGlassMat);
-  coreBase.position.y = 0.96;
-  coreBase.castShadow = true;
-  group.add(coreBase);
+  const baseY = 0.28;
+  const addTower = (x: number, z: number, w: number, h: number, d = w) => {
+    // sides: lit glass; top and bottom: dark roof
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [glassMat, glassMat, roofMat, roofMat, glassMat, glassMat]);
+    body.position.set(x, baseY + h / 2, z);
+    body.castShadow = true;
+    group.add(body);
+    // light strips up the four corners
+    const strip = new THREE.BoxGeometry(0.016, h, 0.016);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const e = new THREE.Mesh(strip, dimEdgeMat);
+      e.position.set(x + (sx * w) / 2, baseY + h / 2, z + (sz * d) / 2);
+      group.add(e);
+    }
+    // a set-back crown with a lit edge
+    const crownH = Math.min(0.22, h * 0.12);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, crownH, d * 0.72), roofMat);
+    crown.position.set(x, baseY + h + crownH / 2, z);
+    group.add(crown);
+    const roofLine = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, 0.018, d * 0.74), edgeMat);
+    roofLine.position.set(x, baseY + h + crownH, z);
+    group.add(roofLine);
+    return baseY + h + crownH;
+  };
 
-  const coreUpper = new THREE.Mesh(new THREE.BoxGeometry(0.66, 1.15, 0.66), towerGlassMat);
-  coreUpper.position.y = 2.05;
-  coreUpper.castShadow = true;
-  group.add(coreUpper);
-
-  for (const [bandY, bw] of [
-    [0.72, 0.98],
-    [1.36, 0.98],
-    [2.12, 0.72],
-    [2.6, 0.7],
-  ]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.055, bw), accentMat);
-    band.position.y = bandY;
-    group.add(band);
-  }
-
-  const spireMast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.075, 0.75, 12), metalMat);
-  spireMast.position.y = 2.95;
-  group.add(spireMast);
-
-  const sideOffsets: Array<[number, number, number, number]> = [
-    [-0.96, 1.32, -0.46, 0.48],
-    [0.98, 1.56, 0.4, 0.5],
-    [-0.52, 1.02, 0.94, 0.44],
-    [0.62, 1.18, -0.88, 0.44],
+  // Left and right clusters, taller toward the back
+  const cluster: Array<[number, number, number, number]> = [
+    [-1.55, -0.9, 0.36, 1.55],
+    [-1.0, -1.35, 0.3, 1.2],
+    [-1.75, -0.15, 0.3, 0.85],
+    [-1.15, -0.45, 0.26, 0.62],
+    [-0.62, -1.55, 0.24, 0.8],
   ];
-  for (const [sx, sh, sz, sw] of sideOffsets) {
-    const sub = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sw), towerGlassMat);
-    sub.position.set(sx, sh / 2 + 0.28, sz);
-    sub.castShadow = true;
-    group.add(sub);
-
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.05, 0.05, sw + 0.05), accentMat);
-    cap.position.set(sx, sh + 0.3, sz);
-    group.add(cap);
+  for (const [x, z, w, h] of cluster) {
+    addTower(x, z, w, h);
+    addTower(-x * 0.98, z + 0.05, w * 0.94, h * 1.08);
   }
 
-  // Twin illuminated glass skybridges connecting central tower to flanking towers
-  const bridge1 = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.09, 0.16), accentMat);
-  bridge1.position.set(0, 1.24, 0);
-  bridge1.rotation.y = 0.42;
-  group.add(bridge1);
+  // Central spire: slim tower, tapered needle, a beacon and a hovering halo
+  const spireTop = addTower(0, -0.55, 0.3, 1.75);
+  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.13, 0.75, 4), glassMat);
+  needle.rotation.y = Math.PI / 4;
+  needle.position.set(0, spireTop + 0.375, -0.55);
+  group.add(needle);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.45, 6), metalMat);
+  mast.position.set(0, spireTop + 0.95, -0.55);
+  group.add(mast);
+  const beacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 16, 12),
+    new THREE.MeshStandardMaterial({ color: '#FFFFFF', emissive: accentHex, emissiveIntensity: 2.2 })
+  );
+  beacon.position.set(0, spireTop + 1.2, -0.55);
+  group.add(beacon);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.008, 6, 64), edgeMat);
+  halo.rotation.set(Math.PI / 2 - 0.25, 0, 0.15);
+  halo.position.set(0, spireTop + 0.2, -0.55);
+  group.add(halo);
 
-  const bridge2 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.14), metalMat);
-  bridge2.position.set(0, 0.92, 0);
-  bridge2.rotation.y = -1.02;
-  group.add(bridge2);
-
-  const holoGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), accentMat);
-  holoGem.position.y = 3.42;
-  group.add(holoGem);
+  addCardDeckStack(group, -3.55, -3.4, -Math.PI / 4, '#9D174D', '#F9A8D4', 'ШАНС');
+  addCardDeckStack(group, 3.55, 3.4, -Math.PI / 4, '#0E7490', '#67E8F9', 'КАЗНА');
 
   return group;
 }
@@ -1552,7 +1671,7 @@ export function createOwnerCrestTexture(
   ctx.stroke();
 
   ctx.fillStyle = '#050914';
-  ctx.font = '900 18px "Space Grotesk", system-ui, sans-serif';
+  ctx.font = '800 18px "Manrope", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(initial, cx, size - 29);
@@ -1683,7 +1802,7 @@ export function createTileFaceTexture(
 
     if (tile.country) {
       ctx.fillStyle = '#050914';
-      ctx.font = '900 28px "Space Grotesk", system-ui, sans-serif';
+      ctx.font = '800 28px "Manrope", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(tile.country.toUpperCase(), size / 2, pad + headerH / 2 + 1, size - 48);
@@ -1692,7 +1811,7 @@ export function createTileFaceTexture(
     ctx.fillStyle = tile.kind === 'station' ? '#38BDF8' : '#FACC15';
     ctx.fillRect(pad, pad, size - pad * 2, headerH);
     ctx.fillStyle = '#050914';
-    ctx.font = '900 26px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = '800 26px "Manrope", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -1734,8 +1853,8 @@ export function createTileFaceTexture(
     ctx.fillStyle = glyphColor;
     ctx.font =
       glyph.length > 3
-        ? '900 84px "Space Grotesk", system-ui, sans-serif'
-        : '900 164px "Space Grotesk", system-ui, sans-serif';
+        ? '800 84px "Manrope", system-ui, sans-serif'
+        : '800 164px "Manrope", system-ui, sans-serif';
     ctx.fillText(glyph, size / 2, 184, size - 56);
   }
 
@@ -1751,11 +1870,11 @@ export function createTileFaceTexture(
   ctx.textBaseline = 'middle';
   const nameText = tile.shortName;
   const nameFontSize = nameText.length > 12 ? 44 : nameText.length > 9 ? 50 : 58;
-  ctx.font = `900 ${nameFontSize}px "Space Grotesk", system-ui, sans-serif`;
+  ctx.font = `800 ${nameFontSize}px "Manrope", system-ui, sans-serif`;
   ctx.fillStyle = nameTextColor;
   ctx.fillText(nameText, size / 2, footerY + 56, size - 44);
 
-  ctx.font = '800 38px "JetBrains Mono", system-ui, monospace';
+  ctx.font = '700 38px "JetBrains Mono", system-ui, monospace';
   if (tile.price > 0) {
     ctx.fillStyle = ownerColor || priceDefaultColor;
     ctx.fillText(`${tile.price} ${currencySymbol}`, size / 2, footerY + 110, size - 44);
@@ -1767,7 +1886,7 @@ export function createTileFaceTexture(
     ctx.fillText('+ЗАРПЛАТА', size / 2, footerY + 110, size - 44);
   } else {
     ctx.fillStyle = subTextColor;
-    ctx.font = '700 32px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = '700 32px "Manrope", system-ui, sans-serif';
     ctx.fillText(tile.name, size / 2, footerY + 110, size - 44);
   }
 
@@ -1781,7 +1900,7 @@ export function createTileFaceTexture(
     ctx.fillStyle = houses === 5 ? '#F43F5E' : '#10B981';
     ctx.fillRect(size - 120, pad + headerH + 14, 98, 48);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 30px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = '800 30px "Manrope", system-ui, sans-serif';
     ctx.fillText(houses === 5 ? 'H★' : `${houses}Д`, size - 71, pad + headerH + 39);
   }
 
@@ -1793,7 +1912,7 @@ export function createTileFaceTexture(
     ctx.translate(size / 2, (pad + headerH + footerY) / 2);
     ctx.rotate(-0.2);
     ctx.fillStyle = '#FB7185';
-    ctx.font = '900 64px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = '800 64px "Manrope", system-ui, sans-serif';
     ctx.fillText('ЗАЛОГ', 0, 0);
     ctx.restore();
   }

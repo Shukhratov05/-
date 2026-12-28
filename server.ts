@@ -23,6 +23,8 @@ import {
   applyAfkTimeoutAction,
   buildHouse,
   buyCurrentProperty,
+  botActionDelayMs,
+  botProposeTrade,
   chooseBotAction,
   computeMatchRewards,
   createInitialGameState,
@@ -56,6 +58,7 @@ import type {
   PlayerProfile,
   SharedBotGameId,
 } from './src/game/types.ts';
+import { sanitizeMatchRules } from './src/game/types.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD =
@@ -198,7 +201,7 @@ function loadStore(): PersistedStore {
           p.ownedItems.unshift('theme_dynasty');
         }
         if (!p.equipped.theme) {
-          p.equipped.theme = 'theme_dynasty';
+          p.equipped.theme = 'theme_cyberpunk';
         }
       }
       const rawRooms = parsed.rooms ?? {};
@@ -540,7 +543,8 @@ function createRoomForHost(
   rawName?: unknown,
   rawEditionId?: unknown,
   rawFastStart?: unknown,
-  rawTurnTimerSec?: unknown
+  rawTurnTimerSec?: unknown,
+  rawMatchRules?: unknown
 ): MultiplayerRoom {
   const code = generateRoomCode();
   const roomName = sanitizeDisplayName(
@@ -551,6 +555,7 @@ function createRoomForHost(
     typeof rawEditionId === 'string' ? rawEditionId : 'world'
   );
   const fastStart = Boolean(rawFastStart);
+  const matchRules = sanitizeMatchRules(rawMatchRules);
   const allowedTimers = [0, 30, 45, 60, 90];
   const parsedTimer = Number(rawTurnTimerSec);
   const turnTimerSec = allowedTimers.includes(parsedTimer) ? parsedTimer : 60;
@@ -562,6 +567,7 @@ function createRoomForHost(
     editionId: edition.id,
     fastStart,
     turnTimerSec,
+    matchRules,
     status: 'lobby',
     members: [
       {
@@ -597,7 +603,8 @@ function createRoomForHost(
 function createSoloRoomForUser(
   profile: PlayerProfile,
   rawEditionId?: unknown,
-  rawFastStart?: unknown
+  rawFastStart?: unknown,
+  rawMatchRules?: unknown
 ): MultiplayerRoom {
   // One private bot match per player: starting a new one abandons the previous
   const previous = findUserSoloRoom(profile.userId);
@@ -606,6 +613,7 @@ function createSoloRoomForUser(
   const code = generateRoomCode();
   const edition = getEdition(typeof rawEditionId === 'string' ? rawEditionId : 'world');
   const fastStart = Boolean(rawFastStart);
+  const matchRules = sanitizeMatchRules(rawMatchRules);
   const now = Date.now();
   const members: MultiplayerRoom['members'] = [
     {
@@ -632,6 +640,7 @@ function createSoloRoomForUser(
     editionId: edition.id,
     fastStart,
     turnTimerSec: 0,
+    matchRules,
     status: 'playing',
     solo: true,
     members,
@@ -646,7 +655,7 @@ function createSoloRoomForUser(
       'bots',
       `solo_${code}`,
       edition.id,
-      { fastStart, turnTimerSec: 0 }
+      { fastStart, turnTimerSec: 0, ...matchRules }
     ),
     chat: [
       {
@@ -921,6 +930,7 @@ function scheduleBotStepForRoom(code: string) {
       next = placeAuctionBid(next, action.playerId, action.amount);
     else if (action.type === 'auction_pass') next = passAuction(next, action.playerId);
     else if (action.type === 'trade_accept') next = acceptTrade(next, action.playerId);
+    else if (action.type === 'trade_propose') next = botProposeTrade(next, action.playerId);
     else if (action.type === 'trade_decline') next = declineTrade(next, action.playerId);
     else if (action.type === 'build') next = buildHouse(next, action.tileId);
     else if (action.type === 'end_turn') next = endTurn(next);
@@ -933,7 +943,7 @@ function scheduleBotStepForRoom(code: string) {
     broadcastRoom(code, { type: 'room:state', room: liveRoom });
     notifyOfflineTurnOwner(liveRoom);
     scheduleBotStepForRoom(code);
-  }, pendingAction.type === 'auction_bid' || pendingAction.type === 'auction_pass' || pendingAction.type === 'trade_accept' || pendingAction.type === 'trade_decline' ? 680 : 850);
+  }, botActionDelayMs(pendingAction, Boolean(room.botsFast)));
 
   roomBotTimers.set(code, timer);
 }
@@ -1515,7 +1525,8 @@ async function startServer() {
 
       if (msg.type === 'solo:start') {
         leaveCurrentRoom(true);
-        const room = createSoloRoomForUser(profile, msg.editionId, msg.fastStart);
+        const room = createSoloRoomForUser(profile, msg.editionId, msg.fastStart, msg);
+        room.botsFast = msg.botsFast === true;
         roomSockets.set(room.code, new Set([ws]));
         meta.roomCode = room.code;
         persistRooms();
@@ -1531,11 +1542,23 @@ async function startServer() {
           msg.name,
           msg.editionId,
           msg.fastStart,
-          msg.turnTimerSec
+          msg.turnTimerSec,
+          msg
         );
         roomSockets.set(room.code, new Set([ws]));
         meta.roomCode = room.code;
         ws.send(JSON.stringify({ type: 'room:state', room: serializeRoom(room) }));
+        return;
+      }
+
+      if (msg.type === 'room:set_bots_fast') {
+        if (!meta.roomCode) return;
+        const room = rooms.get(meta.roomCode);
+        if (!room || !room.solo || room.hostId !== profile.userId) return;
+        room.botsFast = msg.fast === true;
+        persistRooms();
+        broadcastRoom(room.code, { type: 'room:state', room: serializeRoom(room) });
+        scheduleBotStepForRoom(room.code);
         return;
       }
 
@@ -1852,6 +1875,7 @@ async function startServer() {
           {
             fastStart: Boolean(room.fastStart),
             turnTimerSec: room.turnTimerSec ?? 60,
+            ...sanitizeMatchRules(room.matchRules),
           }
         );
         scheduleTurnTimerForRoom(room.code);

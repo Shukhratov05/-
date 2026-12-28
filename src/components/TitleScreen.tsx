@@ -14,10 +14,12 @@ import { EDITION_LIST, getEdition } from '../game/catalog';
 import { UI_THEME_LIST, getUiTheme } from '../game/themes';
 import type {
   ActiveRoomSummary,
+  MatchRules,
   MonopolyEditionId,
   PlayerProfile,
   ShopCategory,
 } from '../game/types';
+import { MATCH_ROUND_OPTIONS } from '../game/types';
 import { AvatarWithFrame, ThemedMonopolyLogo } from './IconsAndSprites';
 import type { HubTab } from './HubOverlay';
 
@@ -25,6 +27,8 @@ export function TitleScreen({
   profile,
   selectedEdition,
   fastStart = false,
+  matchRules,
+  onChangeMatchRules,
   rejoinableRoom,
   savedSoloTurn,
   onSelectEdition,
@@ -39,6 +43,8 @@ export function TitleScreen({
   profile: PlayerProfile | null;
   selectedEdition: MonopolyEditionId;
   fastStart?: boolean;
+  matchRules?: MatchRules;
+  onChangeMatchRules?: (next: MatchRules) => void;
   rejoinableRoom?: ActiveRoomSummary | null;
   savedSoloTurn?: number | null;
   onSelectEdition: (id: MonopolyEditionId) => void;
@@ -171,15 +177,17 @@ export function TitleScreen({
 
       {/* Left-Third Asymmetric Title Lockup, Official Edition Picker & Themed Controls */}
       <div className="relative z-10 flex-1 flex items-center px-5 sm:px-10 lg:px-16 py-6">
-        <div className="w-full max-w-2xl flex flex-col items-start gap-5">
+        <div className="w-full max-w-2xl flex flex-col items-start gap-5 [@media(max-height:520px)]:gap-3">
+          {/* Short screens (phone held sideways): logo, then the play buttons
+              first, settings below, so "Играть" is never off-screen */}
           <ThemedMonopolyLogo
             themeId={activeTheme.id}
-            className="w-full max-w-[360px] sm:max-w-[440px] h-auto"
+            className="w-full max-w-[360px] sm:max-w-[440px] [@media(max-height:520px)]:max-w-[260px] h-auto [@media(max-height:520px)]:-order-2"
           />
 
-          <p className="text-sm sm:text-base theme-muted leading-relaxed max-w-lg">
-            Официальная 3D-доска на 40 клеток с фото городов, объёмными фигурками,
-            6 мирами оформления и общим кошельком Telegram-бота.
+          <p className="text-sm sm:text-base theme-muted leading-relaxed max-w-lg [@media(max-height:520px)]:hidden">
+            3D-доска на 40 клеток с фото городов и объёмными фигурками.
+            Играйте с ботами или с друзьями прямо в Telegram.
           </p>
 
           {/* Official Monopoly Edition Selector */}
@@ -187,9 +195,9 @@ export function TitleScreen({
             <div className="flex items-center justify-between gap-2 text-xs font-semibold theme-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Globe2 className="w-3.5 h-3.5 theme-accent-text" />
-                Официальная версия (40 клеток)
+                Версия поля
               </span>
-              <span className="text-[11px]">{activeTheme.eraTag}</span>
+              <span className="text-[11px]">Стиль: {activeTheme.shortName}</span>
             </div>
             <div
               className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 theme-surface"
@@ -244,6 +252,65 @@ export function TitleScreen({
             </div>
           </div>
 
+          {/* Rule set and match length */}
+          {matchRules && onChangeMatchRules && (
+            <div className="w-full max-w-lg grid grid-cols-2 gap-2 text-[11px]">
+              <div className="flex flex-col gap-1">
+                <span className="theme-muted font-semibold">Правила</span>
+                <div className="flex p-0.5 theme-surface rounded-md" role="radiogroup" aria-label="Правила партии">
+                  {([
+                    [false, 'Неон', 'Джекпот стоянки, бонусы за кубики и Старт'],
+                    [true, 'Классика', 'Как в настольной игре: без домашних правил'],
+                  ] as const).map(([classic, label, hint]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      role="radio"
+                      aria-checked={matchRules.classicRules === classic}
+                      title={hint}
+                      data-testid={`rules-${classic ? 'classic' : 'neon'}`}
+                      onClick={() => onChangeMatchRules({ ...matchRules, classicRules: classic })}
+                      className={`flex-1 min-h-[40px] rounded font-semibold transition-colors ${
+                        matchRules.classicRules === classic ? 'tab-theme-active' : 'theme-muted hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="theme-muted font-semibold">Длина партии</span>
+                <div className="flex p-0.5 theme-surface rounded-md" role="radiogroup" aria-label="Длина партии">
+                  {MATCH_ROUND_OPTIONS.map((rounds) => (
+                    <button
+                      key={rounds}
+                      type="button"
+                      role="radio"
+                      aria-checked={matchRules.maxRounds === rounds}
+                      title={rounds ? `${rounds} раундов, затем победа по капиталу` : 'До последнего игрока'}
+                      data-testid={`rounds-${rounds}`}
+                      onClick={() => onChangeMatchRules({ ...matchRules, maxRounds: rounds })}
+                      className={`flex-1 min-h-[40px] rounded font-semibold transition-colors ${
+                        matchRules.maxRounds === rounds ? 'tab-theme-active' : 'theme-muted hover:text-white'
+                      }`}
+                    >
+                      {rounds ? `${rounds} р.` : '∞'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="col-span-2 text-[11px] theme-muted leading-snug" data-testid="rules-caption">
+                {matchRules.classicRules
+                  ? 'Классика: как в настольной игре, без бонусов.'
+                  : 'Неон: джекпот на стоянке, +500 за точный Старт, бонусы за кубики.'}{' '}
+                {matchRules.maxRounds
+                  ? `После ${matchRules.maxRounds} раундов побеждает самый богатый.`
+                  : 'Играем до последнего игрока.'}
+              </p>
+            </div>
+          )}
+
           {/* Seamless Rejoin Banner for Active Multiplayer Room */}
           {rejoinableRoom && onRejoinRoom && (
             <div className="w-full max-w-lg rounded-2xl bg-emerald-950/75 border border-emerald-400/55 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
@@ -278,7 +345,7 @@ export function TitleScreen({
           )}
 
           {/* Core World-Styled Menu Actions */}
-          <div className="w-full sm:w-auto flex flex-col sm:flex-row flex-wrap gap-3 pt-1">
+          <div className="w-full sm:w-auto flex flex-col sm:flex-row flex-wrap gap-3 pt-1 [@media(max-height:520px)]:-order-1">
             {savedSoloTurn && onResumeSolo && (
               <button
                 type="button"
@@ -384,7 +451,11 @@ export function TitleScreen({
 
       {/* Single flat borderless control-hint line */}
       <div className="relative z-10 px-5 sm:px-10 pb-5 text-xs theme-muted flex items-center justify-between">
-        <span>Enter / Space — Старт · Вращайте 3D-доску мышью или пальцем · Esc — Пауза</span>
+        {/* Keyboard hints only where there is a mouse and keyboard */}
+        <span className="hidden lg:inline">
+          Enter / Space — Старт · Вращайте 3D-доску мышью · Esc — Пауза
+        </span>
+        <span className="lg:hidden">Крутите 3D-доску пальцем</span>
         <span className="hidden sm:inline">
           Telegram Mini App · 40 клеток · 6 стилей · 8 3D-досок
         </span>

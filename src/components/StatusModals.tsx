@@ -108,6 +108,22 @@ export function GameOverModal({
   const localWon = gameState.winnerId === localPlayerId;
   const reward = computeMatchRewards(gameState, localPlayerId);
   const netWorth = calculateNetWorth(gameState, localPlayerId);
+  const byRounds = Boolean(gameState.maxRounds) && gameState.turnNumber > (gameState.maxRounds ?? 0);
+  const reason = byRounds
+    ? `Сыграно ${gameState.maxRounds} раундов — побеждает самый богатый.`
+    : gameState.endedEarly
+      ? 'Партия завершена досрочно — победа по капиталу.'
+      : 'Все соперники обанкротились.';
+  // Standings: the living by net worth, then the bankrupt
+  const standings = gameState.players
+    .map((p) => ({ p, worth: calculateNetWorth(gameState, p.id) }))
+    .sort((a, b) => {
+      if (a.p.id === gameState.winnerId) return -1;
+      if (b.p.id === gameState.winnerId) return 1;
+      if (a.p.bankrupt !== b.p.bankrupt) return a.p.bankrupt ? 1 : -1;
+      return b.worth - a.worth;
+    });
+  const cur = gameState.currencySymbol || 'M';
 
   return (
     <div
@@ -127,12 +143,32 @@ export function GameOverModal({
               : 'Партия с ботами'}
           </div>
           <h2 className="font-display text-2xl font-bold">
-            {localWon ? 'Победа Монополиста!' : 'Партия завершена'}
+            {localWon ? (byRounds || gameState.endedEarly ? 'Победа по капиталу!' : 'Победа Монополиста!') : 'Партия завершена'}
           </h2>
           <p className="text-sm theme-muted">
             Победитель: <strong className="theme-accent-text">{winner?.name || '—'}</strong>
           </p>
+          <p className="text-xs theme-muted">{reason}</p>
         </div>
+
+        {/* Final standings */}
+        <ol className="space-y-1.5 text-left" data-testid="final-standings">
+          {standings.map(({ p, worth }, i) => (
+            <li
+              key={p.id}
+              className={`flex items-center gap-2.5 px-3 py-2 rounded-lg theme-surface-deep ${
+                p.id === localPlayerId ? 'ring-1 ring-[var(--t-accent)]' : ''
+              }`}
+            >
+              <span className="w-5 font-mono-num text-sm font-bold text-white/80">{i + 1}</span>
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
+              <span className="flex-1 min-w-0 truncate text-sm font-semibold">{p.name}</span>
+              <span className="font-mono-num text-sm font-bold whitespace-nowrap">
+                {p.bankrupt ? <span className="text-rose-300">банкрот</span> : `${worth.toLocaleString('ru-RU')} ${cur}`}
+              </span>
+            </li>
+          ))}
+        </ol>
 
         {/* 3 Tabular-Nums Stat Tiles */}
         <div className="grid grid-cols-3 gap-2.5">

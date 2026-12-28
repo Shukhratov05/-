@@ -145,8 +145,9 @@
 }
 
 .font-display {
-  font-family: var(--t-display-font);
-  letter-spacing: var(--t-display-tracking);
+  /* One display face everywhere (buttons, headings); the themed serif stays in the logo only */
+  font-family: var(--font-display);
+  letter-spacing: -0.005em;
 }
 
 .font-mono-num {
@@ -551,4 +552,45 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Auto end-of-turn countdown bar on the "Готово" button */
+@keyframes auto-end {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+.animate-auto-end {
+  animation-name: auto-end;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+/* Secondary actions (bottom dock, side rail): available but never louder than
+   the main turn button, which alone uses the filled primary style. */
+.dock-action-available {
+  background: color-mix(in srgb, var(--t-surface) 88%, var(--t-accent) 12%);
+  border-color: color-mix(in srgb, var(--t-accent) 55%, transparent);
+  color: var(--t-text);
+}
+.dock-action-available:hover {
+  background: color-mix(in srgb, var(--t-surface) 76%, var(--t-accent) 24%);
+}
+
+/* A disabled primary button must not look like a call to action */
+.btn-theme-primary:disabled {
+  filter: grayscale(0.9);
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Money change under a player chip: drops in, then fades */
+@keyframes cash-drop {
+  0% { transform: translateY(-6px); opacity: 0; }
+  15% { transform: translateY(0); opacity: 1; }
+  80% { transform: translateY(2px); opacity: 1; }
+  100% { transform: translateY(6px); opacity: 0; }
+}
+.animate-cash-drop {
+  animation: cash-drop 1800ms ease-out forwards;
 }

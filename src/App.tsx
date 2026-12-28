@@ -9,6 +9,8 @@ import {
   acceptTrade,
   buildHouse,
   buyCurrentProperty,
+  botActionDelayMs,
+  botProposeTrade,
   chooseBotAction,
   createInitialGameState,
   declareBankruptcy,
@@ -36,7 +38,9 @@ import type {
   RareComboInfo,
   ShellState,
   ShopCategory,
+  MatchRules,
 } from './game/types';
+import { DEFAULT_MATCH_RULES, sanitizeMatchRules } from './game/types';
 import { getUiTheme } from './game/themes';
 import {
   bootstrapSession,
@@ -123,6 +127,21 @@ export default function App() {
   const [shellState, setShellState] = useState<ShellState>('title');
   const [selectedEdition, setSelectedEdition] = useState<MonopolyEditionId>('world');
   const [fastStart, setFastStart] = useState(false);
+  // Bot matches: bots act faster (remembered between matches)
+  const [botsFast, setBotsFast] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('neon_bots_fast') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [matchRules, setMatchRules] = useState<MatchRules>(() => {
+    try {
+      return sanitizeMatchRules(JSON.parse(localStorage.getItem('neon_match_rules') || 'null'));
+    } catch {
+      return DEFAULT_MATCH_RULES;
+    }
+  });
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [soloGame, setSoloGame] = useState<MonopolyGameState | null>(null);
   // Offline-only fallback save (when the server is unreachable)
@@ -159,7 +178,9 @@ export default function App() {
   const pingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectAttemptsRef = useRef<number>(0);
   const unmountedRef = useRef<boolean>(false);
-  const pendingSoloStartRef = useRef<{ editionId: MonopolyEditionId; fastStart: boolean } | null>(
+  const pendingSoloStartRef = useRef<
+    ({ editionId: MonopolyEditionId; fastStart: boolean; botsFast: boolean } & MatchRules) | null
+  >(
     null
   );
   const soloStartFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -304,7 +325,7 @@ export default function App() {
         'bots',
         undefined,
         edition,
-        { fastStart, turnTimerSec: 0 }
+        { fastStart, turnTimerSec: 0, ...matchRules }
       );
       setSoloGame(initial);
       setSavedSoloGame(initial);
@@ -325,7 +346,7 @@ export default function App() {
       setShellState('playing');
       soundFX.click();
     },
-    [profile, selectedEdition, fastStart, clearRollTimer]
+    [profile, selectedEdition, fastStart, matchRules, clearRollTimer]
   );
 
   const clearSoloStartFallback = useCallback(() => {
@@ -557,7 +578,7 @@ export default function App() {
       clearRollTimer();
       clearSoloStartFallback();
       soundFX.click();
-      const request = { editionId: editionOverride || selectedEdition, fastStart };
+      const request = { editionId: editionOverride || selectedEdition, fastStart, botsFast, ...matchRules };
       explicitlyExitedRoomRef.current = false;
       const ws = wsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -579,6 +600,8 @@ export default function App() {
       profile,
       selectedEdition,
       fastStart,
+      botsFast,
+      matchRules,
       clearRollTimer,
       clearSoloStartFallback,
       connectWebSocket,
@@ -720,8 +743,7 @@ export default function App() {
     const action = chooseBotAction(soloGame);
     if (!action) return;
 
-    const delayMs =
-      action.type === 'auction_bid' || action.type === 'auction_pass' ? 680 : 780;
+    const delayMs = botActionDelayMs(action, botsFast);
 
     const timer = setTimeout(() => {
       if (action.type === 'roll') {
@@ -741,6 +763,8 @@ export default function App() {
         setSoloGame((prev) => (prev ? payJailBail(prev) : prev));
       } else if (action.type === 'jail_card') {
         setSoloGame((prev) => (prev ? useJailFreeCard(prev) : prev));
+      } else if (action.type === 'trade_propose') {
+        setSoloGame((prev) => (prev ? botProposeTrade(prev, action.playerId) : prev));
       } else if (action.type === 'trade_accept') {
         setSoloGame((prev) => (prev ? acceptTrade(prev, action.playerId) : prev));
       } else if (action.type === 'trade_decline') {
@@ -753,7 +777,7 @@ export default function App() {
     }, delayMs);
 
     return () => clearTimeout(timer);
-  }, [soloGame, shellState, activeRoom]);
+  }, [soloGame, shellState, activeRoom, botsFast]);
 
   // Global keyboard shortcuts (Escape / P for Pause, M for Mute)
   useEffect(() => {
@@ -967,6 +991,16 @@ export default function App() {
           profile={profile}
           selectedEdition={selectedEdition}
           fastStart={fastStart}
+          matchRules={matchRules}
+          onChangeMatchRules={(next) => {
+            soundFX.click();
+            setMatchRules(next);
+            try {
+              localStorage.setItem('neon_match_rules', JSON.stringify(next));
+            } catch {
+              /* private mode: keep it for this session only */
+            }
+          }}
           rejoinableRoom={rejoinableRoom}
           savedSoloTurn={
             soloRoomSummary
@@ -1017,6 +1051,23 @@ export default function App() {
             shellState={shellState}
             canFinishEarly={!activeRoom || activeRoom.hostId === profile.userId}
             canRestart={!activeRoom || Boolean(activeRoom.solo)}
+            botsFast={
+              !activeRoom || activeRoom.solo ? Boolean(activeRoom ? activeRoom.botsFast : botsFast) : undefined
+            }
+            onToggleBotsFast={
+              !activeRoom || activeRoom.solo
+                ? () => {
+                    const next = !(activeRoom ? activeRoom.botsFast : botsFast);
+                    setBotsFast(next);
+                    try {
+                      localStorage.setItem('neon_bots_fast', next ? '1' : '0');
+                    } catch {
+                      /* ignore */
+                    }
+                    if (activeRoom) sendWs({ type: 'room:set_bots_fast', fast: next });
+                  }
+                : undefined
+            }
             onResumePause={() => setShellState('playing')}
             onFinishEarly={() => {
               clearRollTimer();
@@ -1121,6 +1172,7 @@ export default function App() {
             editionId,
             fastStart: options?.fastStart,
             turnTimerSec: options?.turnTimerSec,
+            ...matchRules,
           });
         }}
         onJoinRoom={(code) => handleJoinOrRejoinRoom(code)}

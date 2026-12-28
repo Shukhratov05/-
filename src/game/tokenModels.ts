@@ -986,7 +986,7 @@ function buildYacht(g: THREE.Group, m: Common): void {
   for (let i = 0; i < fp.count; i++) fp.setZ(i, Math.sin((fp.getX(i) + 0.0275) * 70) * 0.004);
   flagGeo.computeVertexNormals();
   add(g, flagGeo, cloth, [0, flagY + 0.08, -0.235], [0.25, Math.PI / 2, 0]).translateX(0.0275);
-  g.scale.setScalar(0.9);
+  g.scale.setScalar(0.8);
 }
 
 function buildRocket(g: THREE.Group, m: Common): void {

@@ -188,7 +188,7 @@ test('shop offers 6 global UI design themes and supports buying and equipping th
   }
 
   let profile = createDefaultProfile('u7', 'СтильТест', 'styletest');
-  assert.equal(profile.equipped.theme, 'theme_dynasty');
+  assert.equal(profile.equipped.theme, 'theme_cyberpunk');
   assert.ok(profile.ownedItems.includes('theme_dynasty'));
 
   const buyAnime = purchaseShopItem(profile, 'theme_anime', 'coins');

@@ -119,6 +119,7 @@ export function MonopolyBoard({
   canRollDice = false,
   onRoll,
   onOpenChronicle,
+  tallTurnPanel = false,
 }: {
   gameState: MonopolyGameState;
   boardSkinId: string;
@@ -134,6 +135,8 @@ export function MonopolyBoard({
   canRollDice?: boolean;
   onRoll?: () => void;
   onOpenChronicle?: () => void;
+  /** The turn panel under the board is taller (auction, debt): leave it room on phones. */
+  tallTurnPanel?: boolean;
 }) {
   const skinItem = getShopItemById(boardSkinId);
   const uiTheme = getUiTheme(uiThemeId);
@@ -249,6 +252,16 @@ export function MonopolyBoard({
     ro.observe(el);
     return () => ro.disconnect();
   }, [viewMode, landscapeMode, landscapeRotated]);
+
+  // Open the 2D map zoomed out to the whole board (on phones too); the
+  // player can still pinch or press + to look closer.
+  const fittedOnceRef = useRef(false);
+  useEffect(() => {
+    if (viewMode !== 'map' || fittedOnceRef.current) return;
+    if (viewportSize.width === 640 && viewportSize.height === 640) return; // not measured yet
+    fittedOnceRef.current = true;
+    setZoom(compute2DBoardBounds(viewportSize, 1).minZoom);
+  }, [viewMode, viewportSize]);
 
   // Keep pan clamped whenever viewport or zoom changes
   useEffect(() => {
@@ -437,7 +450,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[32px] sm:min-h-[36px] text-xs'
+                : 'px-3 py-1 sm:py-1.5 min-h-[40px] sm:min-h-[36px] text-xs'
             } ${
               viewMode === '3d'
                 ? 'tab-theme-active'
@@ -455,7 +468,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[32px] sm:min-h-[36px] text-xs'
+                : 'px-3 py-1 sm:py-1.5 min-h-[40px] sm:min-h-[36px] text-xs'
             } ${
               viewMode === 'map'
                 ? 'tab-theme-active'
@@ -473,7 +486,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[32px] sm:min-h-[36px] text-xs'
+                : 'px-3 py-1 sm:py-1.5 min-h-[40px] sm:min-h-[36px] text-xs'
             } ${
               viewMode === 'track'
                 ? 'tab-theme-active'
@@ -484,6 +497,15 @@ export function MonopolyBoard({
             {landscapeMode ? 'Лента' : <>Лента<span className="hidden sm:inline"> пути</span></>}
           </button>
         </div>
+        {Boolean(gameState.maxRounds) && (
+          <div
+            className="ml-auto px-2.5 py-1.5 rounded-md theme-surface text-[11px] font-mono-num font-bold text-white/90 whitespace-nowrap"
+            title="После последнего раунда побеждает самый богатый"
+            data-testid="round-counter"
+          >
+            Раунд {Math.min(gameState.turnNumber, gameState.maxRounds ?? 0)}/{gameState.maxRounds}
+          </div>
+        )}
 
         {viewMode === 'map' ? (
           <div className="flex items-center gap-1 shrink-0">
@@ -563,7 +585,9 @@ export function MonopolyBoard({
           className={
             landscapeMode
               ? 'w-full flex-1 min-h-0'
-              : 'w-full h-[calc(100dvh-330px)] min-h-[300px] max-h-[130vw] sm:max-h-none sm:h-[68vh] lg:h-[75vh] max-h-[820px]'
+              : `w-full ${
+                  tallTurnPanel ? 'h-[calc(100dvh-400px)] min-h-[240px]' : 'h-[calc(100dvh-330px)] min-h-[300px]'
+                } max-h-[130vw] sm:max-h-none sm:h-[68vh] lg:h-[75vh] max-h-[820px]`
           }
           data-testid="monopoly-board-3d"
         >
@@ -648,7 +672,7 @@ export function MonopolyBoard({
                       alt={theme.title}
                       referrerPolicy="no-referrer"
                       onError={() => setImgError(true)}
-                      className="absolute inset-0 w-full h-full object-cover opacity-50"
+                      className={`absolute inset-0 w-full h-full object-cover ${bounds.canSwipe ? 'opacity-20' : 'opacity-50'}`}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#07090F]/90 via-[#07090F]/55 to-[#07090F]/70" />
                   </>
@@ -663,7 +687,9 @@ export function MonopolyBoard({
                   />
                 )}
 
-                <div className="relative z-10 flex flex-col items-center gap-2 max-w-[90%]">
+                {/* Zoomed in on a phone, the centre is panned off-screen and would be
+                    cut: hide it (the turn panel has the dice button and the news). */}
+                <div className={`relative z-10 flex-col items-center gap-2 max-w-[90%] ${bounds.canSwipe ? 'hidden' : 'flex'}`}>
                   <div className="text-[10px] sm:text-xs font-medium tracking-wider text-cyan-300/90">
                     {edition.name} · Ход {gameState.turnNumber} ·{' '}
                     <span className="font-mono-num text-lime-300">
@@ -734,7 +760,6 @@ export function MonopolyBoard({
                     </span>
                   </button>
 
-                  {/* Clickable In-Board Chronicle Card (opens Chronicle drawer/tab!) */}
                   <button
                     type="button"
                     data-testid="board-2d-chronicle-btn"

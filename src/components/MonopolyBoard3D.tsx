@@ -50,6 +50,21 @@ interface MonopolyBoard3DProps {
 
 type CameraPreset = 'overview' | 'follow' | 'top';
 
+/**
+ * Close-up on the active player's tile. Tile faces are drawn to be read from
+ * the +Z side, so the camera always looks from there. A narrow (portrait)
+ * view keeps the tile itself in the middle; a wide one leans toward the
+ * board centre.
+ */
+function followCameraPose(c: THREE.Vector3, aspect: number): { target: THREE.Vector3; position: THREE.Vector3 } {
+  const narrow = aspect < 1;
+  const k = narrow ? 0.9 : 0.85;
+  return {
+    target: new THREE.Vector3(c.x * k, 0.2, c.z * k),
+    position: new THREE.Vector3(c.x * (k + 0.03), narrow ? 10 : 6.2, c.z * (k + 0.03) + (narrow ? 7.6 : 4.8)),
+  };
+}
+
 const DEFAULT_3D_THEME: Board3DTheme = {
   slabHex: '#0B1325',
   innerHex: '#0D1930',
@@ -174,8 +189,31 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const chronicleOverlayRef = useRef<HTMLDivElement | null>(null);
 
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
+  // On a phone held upright the whole board is too small to read: start
+  // with the camera close to the active player instead.
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 640 && window.innerHeight > window.innerWidth
+      ? 'follow'
+      : 'overview'
+  );
   const [atlasVersion, setAtlasVersion] = useState(0);
+
+  // Tile faces are drawn on canvases: redraw them once the web fonts arrive,
+  // or the first board keeps the browser's fallback font.
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts) return;
+    let cancelled = false;
+    Promise.all(
+      ['800 32px "Manrope"', '700 32px "JetBrains Mono"', '800 32px "Unbounded"'].map((f) =>
+        document.fonts.load(f).catch(() => [])
+      )
+    ).then(() => {
+      if (!cancelled) setAtlasVersion((v) => v + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [contextLost, setContextLost] = useState(false);
 
   const onSelectTileRef = useRef(onSelectTile);
@@ -1080,6 +1118,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       }
       return m;
     };
+    const ownerBandGeo = new THREE.BoxGeometry(TILE_SIZE * 0.96, 0.05, 0.12);
     const glowGeo = new THREE.PlaneGeometry(TILE_SIZE + 0.22, TILE_SIZE + 0.22);
     glowGeo.rotateX(-Math.PI / 2);
 
@@ -1135,6 +1174,31 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       mesh.userData = { tileId: tile.id };
       ctx.boardGroup.add(mesh);
       ctx.tileMeshes.set(tile.id, mesh);
+
+      // Solid owner-colour band along the tile's inner edge: ownership reads at a glance
+      if (owner) {
+        const band = new THREE.Mesh(
+          ownerBandGeo,
+          new THREE.MeshStandardMaterial({
+            color: own?.mortgaged ? '#475569' : owner.color,
+            emissive: own?.mortgaged ? '#000000' : owner.color,
+            emissiveIntensity: 0.85,
+            roughness: 0.4,
+          })
+        );
+        // just inside the board, next to the tile: covers neither the colour group nor the price
+        const inset = TILE_SIZE / 2 + 0.11;
+        let bx = center.x;
+        let bz = center.z;
+        if (tile.side === 'bottom') bz -= inset;
+        else if (tile.side === 'top') bz += inset;
+        else if (tile.side === 'left') bx += inset;
+        else if (tile.side === 'right') bx -= inset;
+        if (tile.side === 'left' || tile.side === 'right') band.rotation.y = Math.PI / 2;
+        band.position.set(bx, BOARD_TOP_Y - 0.05, bz);
+        band.userData = { tileId: tile.id };
+        ctx.boardGroup.add(band);
+      }
 
       // Floating camera-facing Owner Crest Sprite placed on the inner board-facing rim of each bought property
       if (owner) {
@@ -1382,11 +1446,16 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     if (cameraPresetRef.current === 'follow') {
       const active = gameState.players[gameState.currentPlayerIndex];
-      if (active) {
+      if (active?.isBot) {
+        // Bots' turns: show the whole board; the close-up is for people's turns
+        const pose = compute3DCameraPreset(ctx.camera.aspect, 'overview');
+        ctx.cameraGoalPos = new THREE.Vector3(...pose.position);
+        ctx.cameraGoalTarget = new THREE.Vector3(...pose.target);
+      } else if (active) {
         const tile = tiles[active.position] ?? tiles[0];
-        const c = getTileWorldCenter(tile);
-        ctx.cameraGoalTarget = new THREE.Vector3(c.x * 0.85, 0.2, c.z * 0.85);
-        ctx.cameraGoalPos = new THREE.Vector3(c.x * 0.92, 6.2, c.z * 0.92 + 4.8);
+        const pose = followCameraPose(getTileWorldCenter(tile), ctx.camera.aspect);
+        ctx.cameraGoalTarget = pose.target;
+        ctx.cameraGoalPos = pose.position;
       }
     }
 
@@ -1452,9 +1521,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     } else {
       const active = gameStateRef.current.players[gameStateRef.current.currentPlayerIndex];
       const tile = tiles[active?.position ?? 0] ?? tiles[0];
-      const c = getTileWorldCenter(tile);
-      ctx.cameraGoalTarget = new THREE.Vector3(c.x * 0.85, 0.2, c.z * 0.85);
-      ctx.cameraGoalPos = new THREE.Vector3(c.x * 0.92, 6.2, c.z * 0.92 + 4.8);
+      const pose = followCameraPose(getTileWorldCenter(tile), ctx.camera.aspect);
+      ctx.cameraGoalTarget = pose.target;
+      ctx.cameraGoalPos = pose.position;
     }
     ctx.requestRender();
   };
@@ -1476,44 +1545,44 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       {/* Dedicated HUD & In-Board Overlay Layer strictly above WebGL canvas */}
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
         {/* Solid (no backdrop-blur over WebGL) camera preset controls */}
-        <div className="pointer-events-auto absolute top-2 right-2 flex items-center gap-1 theme-surface p-1 shadow-lg">
+        <div className="pointer-events-auto absolute bottom-2 right-2 sm:bottom-auto sm:top-2 flex items-center gap-1 theme-surface p-1 shadow-lg">
           <button
             type="button"
             onClick={() => applyCameraPreset('overview')}
-            className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
+            className={`flex items-center justify-center gap-1 rounded-md min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 px-2 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
               cameraPreset === 'overview'
                 ? 'tab-theme-active'
                 : 'theme-muted hover:text-white hover:bg-white/10'
             }`}
             title="3D Обзор"
           >
-            <Compass className="h-3.5 w-3.5" />
+            <Compass className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             <span className="hidden sm:inline">Обзор</span>
           </button>
           <button
             type="button"
             onClick={() => applyCameraPreset('follow')}
-            className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
+            className={`flex items-center justify-center gap-1 rounded-md min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 px-2 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
               cameraPreset === 'follow'
                 ? 'tab-theme-active'
                 : 'theme-muted hover:text-white hover:bg-white/10'
             }`}
             title="Камера за игроком"
           >
-            <LocateFixed className="h-3.5 w-3.5" />
+            <LocateFixed className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             <span className="hidden sm:inline">Игрок</span>
           </button>
           <button
             type="button"
             onClick={() => applyCameraPreset('top')}
-            className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
+            className={`flex items-center justify-center gap-1 rounded-md min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 px-2 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
               cameraPreset === 'top'
                 ? 'tab-theme-active'
                 : 'theme-muted hover:text-white hover:bg-white/10'
             }`}
             title="Вид сверху"
           >
-            <Eye className="h-3.5 w-3.5" />
+            <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             <span className="hidden sm:inline">Сверху</span>
           </button>
         </div>
@@ -1523,7 +1592,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           <div
             ref={chronicleOverlayRef}
             style={{ left: '50%', top: '64%', opacity: 1 }}
-            className="pointer-events-auto absolute -translate-x-1/2 w-[56%] max-w-[235px] sm:max-w-[275px]"
+            className="pointer-events-auto absolute -translate-x-1/2 w-[56%] max-w-[235px] sm:max-w-[275px] hidden sm:block"
           >
             <button
               type="button"

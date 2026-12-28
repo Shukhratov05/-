@@ -418,7 +418,7 @@ export function HubOverlay({
   const isEquipped = (item: ShopItem) => {
     if (item.category === 'emoji') return false;
     if (item.category === 'theme') {
-      return (profile.equipped.theme || 'theme_dynasty') === item.id;
+      return (profile.equipped.theme || 'theme_cyberpunk') === item.id;
     }
     return profile.equipped[item.category] === item.id;
   };
@@ -430,7 +430,7 @@ export function HubOverlay({
       aria-modal="true"
       aria-label="Магазин и Хаб Монополии"
     >
-      <div className="w-full max-w-5xl h-[92vh] sm:h-[86vh] theme-surface flex flex-col overflow-hidden shadow-2xl">
+      <div className="w-full max-w-5xl h-dvh sm:h-[86vh] theme-surface flex flex-col overflow-hidden shadow-2xl">
         {/* Top Modal Header */}
         <div
           className="flex items-center justify-between gap-4 px-5 py-4 shrink-0"
@@ -598,10 +598,10 @@ export function HubOverlay({
                       </div>
 
                       <div className="min-w-0 flex-1 px-0.5">
-                        <h3 className="font-display text-[13px] sm:text-base font-bold leading-tight truncate">
+                        <h3 className="font-display text-[13px] sm:text-base font-bold leading-tight line-clamp-2">
                           {item.name}
                         </h3>
-                        <p className="text-[10.5px] sm:text-xs theme-muted mt-0.5 leading-snug line-clamp-2">
+                        <p className="text-[10.5px] sm:text-xs theme-muted mt-0.5 leading-snug line-clamp-4 sm:line-clamp-3" title={item.description}>
                           {item.description}
                         </p>
                         {item.effectLabel && (

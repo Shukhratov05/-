@@ -124,7 +124,7 @@ test('bot commands format rich HTML safely, show accurate balance, support Russi
   assert.equal(inviteReply.buttons[0].url, 'https://demo.example.com/?startapp=room_ABC123');
 
   const profileReply = handleBotCommand('/profile', ctx);
-  assert.ok(profileReply.htmlText.includes('Императорская Династия'));
+  assert.ok(profileReply.htmlText.includes('Киберпанк 2099'));
   assert.ok(profileReply.htmlText.includes('1 200'));
 
   const topReply = handleBotCommand('/top', ctx);

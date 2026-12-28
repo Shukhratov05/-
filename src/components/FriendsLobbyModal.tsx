@@ -431,7 +431,7 @@ export function FriendsLobbyModal({
               {/* Active Room Official Edition Picker */}
               <div className="rounded-xl bg-[#0D1322] border border-slate-800 p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-400">Официальная версия стола</span>
+                  <span className="text-slate-400">Версия поля</span>
                   <span className="font-semibold text-cyan-300">
                     {getEdition(room.editionId).name}
                   </span>

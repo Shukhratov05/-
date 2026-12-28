@@ -50,7 +50,7 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(18, 8, 9, 0.96)',
     scrimMid: 'rgba(18, 8, 9, 0.78)',
     scrimRight: 'rgba(18, 8, 9, 0.16)',
-    logoOverline: 'ИМПЕРАТОРСКАЯ',
+    logoOverline: 'НЕОН',
     logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'serif',
   },
@@ -73,7 +73,7 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(16, 14, 12, 0.96)',
     scrimMid: 'rgba(16, 14, 12, 0.80)',
     scrimRight: 'rgba(16, 14, 12, 0.18)',
-    logoOverline: 'КОРОЛЕВСКАЯ',
+    logoOverline: 'НЕОН',
     logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'serif',
   },
@@ -96,7 +96,7 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(13, 11, 30, 0.94)',
     scrimMid: 'rgba(13, 11, 30, 0.72)',
     scrimRight: 'rgba(13, 11, 30, 0.12)',
-    logoOverline: 'ТОКИО',
+    logoOverline: 'НЕОН',
     logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'sans',
   },
@@ -119,7 +119,7 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(7, 9, 15, 0.96)',
     scrimMid: 'rgba(7, 9, 15, 0.80)',
     scrimRight: 'rgba(7, 9, 15, 0.20)',
-    logoOverline: 'КИБЕР',
+    logoOverline: 'НЕОН',
     logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'sans',
   },
@@ -142,7 +142,7 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(19, 13, 9, 0.96)',
     scrimMid: 'rgba(19, 13, 9, 0.78)',
     scrimRight: 'rgba(19, 13, 9, 0.16)',
-    logoOverline: 'СТИМПАНК',
+    logoOverline: 'НЕОН',
     logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'serif',
   },
@@ -165,7 +165,7 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(10, 11, 13, 0.96)',
     scrimMid: 'rgba(10, 11, 13, 0.78)',
     scrimRight: 'rgba(10, 11, 13, 0.14)',
-    logoOverline: 'АР-ДЕКО',
+    logoOverline: 'НЕОН',
     logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'serif',
   },
@@ -184,5 +184,5 @@ export function getUiTheme(id?: string): UiThemeDefinition {
   if (id && id in UI_THEMES) {
     return UI_THEMES[id as UiThemeId];
   }
-  return UI_THEMES.theme_dynasty;
+  return UI_THEMES.theme_cyberpunk;
 }
