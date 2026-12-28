@@ -367,12 +367,24 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     renderer.domElement.style.touchAction = 'none';
     container.appendChild(renderer.domElement);
 
+    let restoreTimer: number | null = null;
     const handleContextLost = (ev: Event) => {
       ev.preventDefault();
       setContextLost(true);
+      // The browser does not always give the context back by itself: ask for it
+      if (restoreTimer) clearTimeout(restoreTimer);
+      restoreTimer = window.setTimeout(() => {
+        try {
+          renderer.forceContextRestore();
+        } catch {
+          /* extension missing: the overlay stays */
+        }
+      }, 1200);
     };
     const handleContextRestored = () => {
+      if (restoreTimer) clearTimeout(restoreTimer);
       setContextLost(false);
+      sceneCtxRef.current?.requestRender();
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
@@ -976,6 +988,12 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           controls.target.set(...pose.target);
           controls.update();
         }
+        // setSize clears the canvas: draw at once so a resize never leaves the board black
+        try {
+          renderer.render(scene, camera);
+        } catch {
+          /* context may be lost; the watchdog below restores it */
+        }
         requestRender();
       }
     });
@@ -997,6 +1015,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+      if (restoreTimer) clearTimeout(restoreTimer);
       controls.dispose();
       envTarget.dispose();
       diceGlowTex.dispose();
