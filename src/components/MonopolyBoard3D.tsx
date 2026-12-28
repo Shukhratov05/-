@@ -142,7 +142,7 @@ function travelFacing(tile: { id: number; side: string }): number {
 
 /** Bigger tokens when alone on a tile, smaller when they have to share */
 function tokenScaleForCount(count: number): number {
-  if (count <= 1) return 1.5;
+  if (count <= 1) return 1.75;
   if (count === 2) return 1.18;
   return 0.96;
 }
@@ -1495,15 +1495,18 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
     const tiles = getBoardTiles(gameState.editionId);
-    if (selectedTileId !== null && tiles[selectedTileId]) {
-      const c = getTileWorldCenter(tiles[selectedTileId]);
+    // The street being offered for sale is highlighted too, so the buyer sees it
+    const hlId =
+      selectedTileId ?? (gameState.phase === 'awaiting_buy' ? gameState.pendingTileId : null);
+    if (hlId !== null && tiles[hlId]) {
+      const c = getTileWorldCenter(tiles[hlId]);
       ctx.highlightMesh.position.set(c.x, BOARD_TOP_Y + 0.025, c.z);
       ctx.highlightMesh.visible = true;
     } else {
       ctx.highlightMesh.visible = false;
     }
     ctx.requestRender();
-  }, [selectedTileId, gameState.editionId]);
+  }, [selectedTileId, gameState.editionId, gameState.phase, gameState.pendingTileId]);
 
   const applyCameraPreset = (preset: CameraPreset) => {
     setCameraPreset(preset);

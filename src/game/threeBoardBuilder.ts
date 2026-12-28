@@ -1033,8 +1033,8 @@ export function buildBoardCenterSculpture(
     needle.position.y = 4.15;
     group.add(needle);
 
-    addCardDeckStack(group, -3.55, 3.35, Math.PI / 4, '#92400E', '#FDE047', 'ШАНС');
-    addCardDeckStack(group, 3.55, -3.35, Math.PI / 4, '#0F766E', '#5EEAD4', 'КАЗНА');
+    addCardDeckStack(group, -3.55, -3.4, -Math.PI / 4, '#92400E', '#FDE047', 'ШАНС');
+    addCardDeckStack(group, 3.55, 3.4, -Math.PI / 4, '#0F766E', '#5EEAD4', 'КАЗНА');
     return group;
   }
 
@@ -1735,8 +1735,9 @@ export function createTileFaceTexture(
   const districtHex = tile.group ? DISTRICT_COLORS[tile.group].hex : theme.trimHex;
   const hasPhoto = Boolean(tile.photo);
   const pad = 14;
-  const headerH = tile.group || tile.kind === 'station' || tile.kind === 'utility' ? 52 : 0;
-  const footerH = 152;
+  // A wide colour band: the group reads from across the board
+  const headerH = tile.group || tile.kind === 'station' || tile.kind === 'utility' ? 92 : 0;
+  const footerH = 168;
 
   // 1. Draw real city photograph cleanly
   if (tile.photo) {
@@ -1802,20 +1803,21 @@ export function createTileFaceTexture(
 
     if (tile.country) {
       ctx.fillStyle = '#050914';
-      ctx.font = '800 28px "Manrope", system-ui, sans-serif';
+      ctx.font = '800 38px "Manrope", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(tile.country.toUpperCase(), size / 2, pad + headerH / 2 + 1, size - 48);
+      ctx.fillText(tile.country.toUpperCase(), size / 2, pad + headerH / 2 + 2, size - 48);
     }
   } else if (tile.kind === 'station' || tile.kind === 'utility') {
-    ctx.fillStyle = tile.kind === 'station' ? '#38BDF8' : '#FACC15';
+    // airports in silver, so they never look like the light-blue colour group
+    ctx.fillStyle = tile.kind === 'station' ? '#E2E8F0' : '#FDE68A';
     ctx.fillRect(pad, pad, size - pad * 2, headerH);
     ctx.fillStyle = '#050914';
-    ctx.font = '800 26px "Manrope", system-ui, sans-serif';
+    ctx.font = '800 34px "Manrope", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      tile.kind === 'station' ? 'ТРАНСПОРТ' : 'ИНФРАСТРУКТУРА',
+      tile.kind === 'station' ? '✈ АЭРОПОРТ' : '⚡ ЭНЕРГИЯ',
       size / 2,
       pad + headerH / 2 + 1,
       size - 48
@@ -1869,25 +1871,25 @@ export function createTileFaceTexture(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const nameText = tile.shortName;
-  const nameFontSize = nameText.length > 12 ? 44 : nameText.length > 9 ? 50 : 58;
+  const nameFontSize = nameText.length > 12 ? 50 : nameText.length > 9 ? 58 : 68;
   ctx.font = `800 ${nameFontSize}px "Manrope", system-ui, sans-serif`;
   ctx.fillStyle = nameTextColor;
-  ctx.fillText(nameText, size / 2, footerY + 56, size - 44);
+  ctx.fillText(nameText, size / 2, footerY + 58, size - 36);
 
-  ctx.font = '700 38px "JetBrains Mono", system-ui, monospace';
+  ctx.font = '700 46px "JetBrains Mono", system-ui, monospace';
   if (tile.price > 0) {
     ctx.fillStyle = ownerColor || priceDefaultColor;
-    ctx.fillText(`${tile.price} ${currencySymbol}`, size / 2, footerY + 110, size - 44);
+    ctx.fillText(`${tile.price} ${currencySymbol}`, size / 2, footerY + 122, size - 44);
   } else if (tile.taxAmount) {
     ctx.fillStyle = isLightBoard ? '#BE123C' : '#FB7185';
-    ctx.fillText(`-${tile.taxAmount} ${currencySymbol}`, size / 2, footerY + 110, size - 44);
+    ctx.fillText(`-${tile.taxAmount} ${currencySymbol}`, size / 2, footerY + 122, size - 44);
   } else if (tile.kind === 'corner_go') {
     ctx.fillStyle = isLightBoard ? '#047857' : '#34D399';
-    ctx.fillText('+ЗАРПЛАТА', size / 2, footerY + 110, size - 44);
+    ctx.fillText('+ЗАРПЛАТА', size / 2, footerY + 122, size - 44);
   } else {
     ctx.fillStyle = subTextColor;
     ctx.font = '700 32px "Manrope", system-ui, sans-serif';
-    ctx.fillText(tile.name, size / 2, footerY + 110, size - 44);
+    ctx.fillText(tile.name, size / 2, footerY + 122, size - 44);
   }
 
   // 5. Crisp tile frame + owner highlight border

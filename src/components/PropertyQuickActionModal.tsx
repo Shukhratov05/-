@@ -206,7 +206,7 @@ export function PropertyQuickActionModal({
               const stripeHex = tile.group
                 ? DISTRICT_COLORS[tile.group].hex
                 : tile.kind === 'station'
-                ? '#38BDF8'
+                ? '#E2E8F0'
                 : '#A3E635';
               const isMono = hasFullMonopoly(gameState, localPlayerId, tile);
               const groupProg = tile.group ? hints.colorGroupProgress[tile.group] : null;

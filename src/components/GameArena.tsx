@@ -376,10 +376,15 @@ export function GameArena({
 
   useEffect(() => {
     if (!rollToast) return;
-    const ms = rollToast.card ? 3400 : 2100;
+    const ms = rollToast.card ? 3000 : 1500;
     const t = setTimeout(() => setRollToast(null), ms);
     return () => clearTimeout(t);
   }, [rollToast]);
+
+  // The banner belongs to the roll: gone as soon as the turn passes on
+  useEffect(() => {
+    setRollToast(null);
+  }, [gameState.currentPlayerIndex]);
 
   const handleToggleOrientation = () => {
     setOrientationMode((prev) => {
@@ -785,7 +790,7 @@ export function GameArena({
                       const dotColor = tile.group
                         ? DISTRICT_COLORS[tile.group].hex
                         : tile.kind === 'station'
-                        ? '#38BDF8'
+                        ? '#E2E8F0'
                         : '#A3E635';
                       return (
                         <button
@@ -855,7 +860,7 @@ export function GameArena({
                 const stripeHex = tile.group
                   ? DISTRICT_COLORS[tile.group].hex
                   : tile.kind === 'station'
-                  ? '#38BDF8'
+                  ? '#E2E8F0'
                   : '#A3E635';
                 const rentNow = calculateRent(gameState, tile.id, 7);
                 return (
@@ -1336,7 +1341,7 @@ export function GameArena({
             </div>
           </div>
           {/* What the street is worth: rents, house cost, how far the colour group is */}
-          {!compactLandscape && (() => {
+          {(() => {
             const mult = gameState.rentMultiplier || 1;
             const r = pendingTile.rents;
             const group = pendingTile.group
@@ -1352,14 +1357,22 @@ export function GameArena({
               .join(', ');
             const short = pendingTile.price - myCash;
             return (
-              <div className="w-full px-1 text-[10.5px] leading-snug theme-muted" data-testid="buy-info">
+              <div
+                className={`px-1 leading-snug theme-muted ${compactLandscape ? 'text-[10px] max-w-[260px]' : 'w-full text-[10.5px]'}`}
+                data-testid="buy-info"
+              >
                 {r && pendingTile.kind === 'property' ? (
                   <span>
                     Рента {Math.round(r[0] * mult)} → с домом {Math.round(r[1] * mult)} → отель{' '}
                     {Math.round(r[5] * mult)} · дом {pendingTile.houseCost}
                   </span>
+                ) : pendingTile.kind === 'station' && r ? (
+                  <span>
+                    Рента: {r.slice(0, 4).map((v) => Math.round(v * mult)).join(' / ')} за 1–4 аэропорта · у вас{' '}
+                    {tiles.filter((t) => t.kind === 'station' && gameState.ownership[t.id]?.ownerId === localPlayerId).length}/4
+                  </span>
                 ) : (
-                  <span>{pendingTile.kind === 'station' ? 'Рента растёт с каждым вашим аэропортом' : 'Рента зависит от броска кубиков'}</span>
+                  <span>Рента: ×40 от броска, ×100 с обеими станциями энергии</span>
                 )}
                 {group.length > 0 && (
                   <span className="block">
@@ -1708,6 +1721,11 @@ export function GameArena({
                         </div>
                         <div className="text-[9.5px] font-semibold text-white truncate">
                           {p.name}
+                          {Boolean(gameState.maxRounds) && !p.bankrupt && (
+                            <span className="ml-1 font-mono-num theme-muted font-normal" title="Капитал">
+                              · кап. {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="shrink-0">
@@ -2519,7 +2537,7 @@ export function GameArena({
                 backgroundColor: inspectedTile.group
                   ? DISTRICT_COLORS[inspectedTile.group].hex
                   : inspectedTile.kind === 'station'
-                  ? '#38BDF8'
+                  ? '#E2E8F0'
                   : inspectedTile.kind === 'utility'
                   ? '#A3E635'
                   : '#64748B',

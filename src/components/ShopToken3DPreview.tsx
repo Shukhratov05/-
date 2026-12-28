@@ -227,12 +227,15 @@ function flushSnapshots() {
           if (!m.isMesh || !m.geometry) return;
           const mat = m.material as THREE.Material;
           if (mat && mat.transparent && !m.castShadow) return;
-          box.expandByObject(m, false);
+          // Frame the figure, not the pedestal it stands on (pedestal is below y = 0.12)
+          const part = new THREE.Box3().setFromObject(m);
+          if (part.max.y < 0.12) return;
+          box.union(part);
         });
         const sphere = box.getBoundingSphere(new THREE.Sphere());
         camera.aspect = w / h;
         camera.fov = 30;
-        const dist = (sphere.radius * 0.74) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
+        const dist = (sphere.radius * 0.82) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
         const dir = new THREE.Vector3(0.62, 0.42, 0.66).normalize();
         camera.position.copy(sphere.center).addScaledVector(dir, dist);
         camera.lookAt(sphere.center.x, sphere.center.y - sphere.radius * 0.04, sphere.center.z);
