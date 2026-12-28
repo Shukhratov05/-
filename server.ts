@@ -24,6 +24,7 @@ import {
   buildHouse,
   buildHouseRound,
   buyCurrentProperty,
+  canManageAssetsNow,
   cancelCreditPurchase,
   botActionDelayMs,
   botProposeTrade,
@@ -2005,6 +2006,24 @@ async function startServer() {
           broadcastRoom(room.code, { type: 'room:state', room });
           notifyOfflineTurnOwner(room);
           scheduleBotStepForRoom(room.code);
+          return;
+        }
+
+        // Managing one's own streets is allowed between turns too (board-game rule)
+        if (
+          (!active || active.id !== profile.userId) &&
+          (action === 'build' || action === 'build_round' || action === 'sell_house' || action === 'mortgage') &&
+          canManageAssetsNow(gs, profile.userId)
+        ) {
+          let next = gs;
+          if (action === 'build') next = buildHouse(gs, Number(msg.tileId), profile.userId);
+          else if (action === 'build_round') next = buildHouseRound(gs, Number(msg.tileId), profile.userId);
+          else if (action === 'sell_house') next = sellHouse(gs, Number(msg.tileId), profile.userId);
+          else next = toggleMortgage(gs, Number(msg.tileId), profile.userId);
+          room.gameState = next;
+          room.updatedAt = Date.now();
+          persistRooms();
+          broadcastRoom(room.code, { type: 'room:state', room });
           return;
         }
 

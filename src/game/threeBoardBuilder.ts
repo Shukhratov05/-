@@ -1864,6 +1864,11 @@ export function createTileFaceTexture(
   const footerY = size - footerH;
   ctx.fillStyle = footerBg;
   ctx.fillRect(pad, footerY, size - pad * 2, footerH - pad);
+  // Owned: the nameplate takes the owner's colour, readable from the overview camera
+  if (ownerColor && /^#[0-9a-f]{6}$/i.test(ownerColor)) {
+    ctx.fillStyle = `${ownerColor}${mortgaged ? '22' : '4D'}`;
+    ctx.fillRect(pad, footerY, size - pad * 2, footerH - pad);
+  }
 
   ctx.fillStyle = ownerColor || districtHex;
   ctx.fillRect(pad, footerY, size - pad * 2, 8);

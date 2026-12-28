@@ -193,9 +193,15 @@ export function GameOverModal({
                 p.id === localPlayerId ? 'ring-1 ring-[var(--t-accent)]' : ''
               }`}
             >
-              <span className="w-5 font-mono-num text-sm font-bold text-white/80">{i + 1}</span>
+              <span className="w-6 text-center text-base leading-none">{['🥇', '🥈', '🥉'][i] ?? <span className="font-mono-num text-sm font-bold text-white/80">{i + 1}</span>}</span>
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
-              <span className="flex-1 min-w-0 truncate text-sm font-semibold">{p.name}</span>
+              <span className="flex-1 min-w-0">
+                <span className="block truncate text-sm font-semibold">{p.name}</span>
+                {/* what each player did: rent collected, streets bought, houses built */}
+                <span className="block text-[10px] theme-muted truncate">
+                  рента {p.matchStats.rentCollected.toLocaleString('ru-RU')} · улиц {p.matchStats.propertiesBought} · домов {p.matchStats.housesBuilt}
+                </span>
+              </span>
               <span className="font-mono-num text-sm font-bold whitespace-nowrap">
                 {p.bankrupt ? <span className="text-rose-300">банкрот</span> : `${worth.toLocaleString('ru-RU')} ${cur}`}
               </span>

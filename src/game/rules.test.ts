@@ -3,6 +3,7 @@ import { getBoardTiles } from './catalog';
 import assert from 'node:assert/strict';
 import {
   BANK_HOUSES,
+  canManageAssetsNow,
   groupHasBuildings,
   proposeTrade,
   toggleMortgage,
@@ -63,8 +64,10 @@ test('bankrupt by rent: creditor gets the streets, and no money is created', () 
   assert.equal(p1.bankrupt, true);
   assert.equal(s.ownership[6]?.ownerId, 'p2', 'street goes to the creditor');
   assert.equal(s.ownership[6]?.mortgaged, true, 'mortgage stays');
-  // p2 got exactly what p1 had (100), not the full rent
-  assert.equal(totalMoney(s), before);
+  // p2 got exactly what p1 had (100), not the full rent; the mortgaged street
+  // taken over costs p2 10% of its mortgage, paid to the bank
+  const fee = Math.round((getBoardTiles(s.editionId)[6].price * 0.5) * 0.1);
+  assert.equal(totalMoney(s), before - fee);
   assert.ok(p2.money > 0);
 });
 
@@ -307,4 +310,20 @@ test('no mortgage or trade of a street while its colour group has buildings', ()
   assert.equal(toggleMortgage(s, 3, 'p1'), s, 'mortgage refused');
   const offered = proposeTrade(s, { fromPlayerId: 'p1', toPlayerId: 'p2', offerTileIds: [3], requestTileIds: [], offerMoney: 0, requestMoney: 100 });
   assert.deepEqual(offered.pendingTrade?.offerTileIds ?? [], [], 'the street is left out of the offer');
+});
+
+test('streets can be managed between turns; whole group doubles rent despite a mortgage', () => {
+  let s = makeGame();
+  s.ownership[1] = { ownerId: 'p2', houses: 0, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p2', houses: 0, mortgaged: true };
+  // p1's turn (index 0), p2 manages streets anyway
+  s.phase = 'awaiting_roll';
+  assert.equal(canManageAssetsNow(s, 'p2'), true);
+  s = toggleMortgage(s, 3, 'p2'); // redeem between turns
+  assert.equal(s.ownership[3].mortgaged, false);
+  s.ownership[3].mortgaged = true;
+  const base = getBoardTiles(s.editionId)[1].rents![0] * (s.rentMultiplier || 1);
+  assert.equal(calculateRent(s, 1, 7), base * 2, 'whole group owned: double rent even with tile 3 mortgaged');
+  s.phase = 'awaiting_auction';
+  assert.equal(canManageAssetsNow(s, 'p2'), false, 'not during an auction');
 });

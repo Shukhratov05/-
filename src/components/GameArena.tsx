@@ -48,6 +48,7 @@ import {
   getBuildBlockReason,
   getSellBlockReason,
   groupHasBuildings,
+  canManageAssetsNow,
 } from '../game/monopolyEngine';
 import type {
   ChatMessage,
@@ -472,10 +473,12 @@ export function GameArena({
   );
 
   const actionHints = getPlayerActionHints(gameState, localPlayerId);
-  const canBuildAny = isMyTurn && !isDebtRecovery && actionHints.buildableTileIds.length > 0;
-  const canMortgageAny = (isMyTurn || isDebtRecovery) && actionHints.mortgageableTileIds.length > 0;
-  const canRedeemAny = isMyTurn && !isDebtRecovery && actionHints.redeemableTileIds.length > 0;
-  const canSellHouseAny = (isMyTurn || isDebtRecovery) && actionHints.sellableHouseTileIds.length > 0;
+  // Streets may be managed between turns too (board-game rule), not only on one's own turn
+  const assetsOpen = canManageAssetsNow(gameState, localPlayerId);
+  const canBuildAny = assetsOpen && !isDebtRecovery && actionHints.buildableTileIds.length > 0;
+  const canMortgageAny = assetsOpen && actionHints.mortgageableTileIds.length > 0;
+  const canRedeemAny = assetsOpen && !isDebtRecovery && actionHints.redeemableTileIds.length > 0;
+  const canSellHouseAny = assetsOpen && actionHints.sellableHouseTileIds.length > 0;
 
   const inspectedGroupTiles = inspectedTile?.group
     ? tiles.filter((t) => t.group === inspectedTile.group)
@@ -511,7 +514,7 @@ export function GameArena({
       : 0;
 
   const canBuildOnInspected = Boolean(
-    isMyTurn &&
+    assetsOpen &&
       inspectedTile &&
       inspectedOwn &&
       inspectedOwn.ownerId === localPlayerId &&
@@ -530,12 +533,12 @@ export function GameArena({
     }
     const reason = getBuildBlockReason(gameState, inspectedTile.id, localPlayerId);
     if (reason) return reason;
-    if (!isMyTurn) return 'Строительство доступно во время вашего хода';
+    if (!assetsOpen) return 'Сейчас строить нельзя (аукцион или чужой долг)';
     return null;
   })();
 
   const canToggleMortgageOnInspected = Boolean(
-    (isMyTurn || isDebtRecovery) &&
+    assetsOpen &&
       inspectedTile &&
       inspectedOwn &&
       inspectedOwn.ownerId === localPlayerId &&
@@ -544,7 +547,7 @@ export function GameArena({
         : !isDebtRecovery && myCash >= Math.floor(inspectedTile.price * 0.55))
   );
   const canSellHouseOnInspected = Boolean(
-    (isMyTurn || isDebtRecovery) &&
+    assetsOpen &&
       inspectedTile &&
       inspectedTile.kind === 'property' &&
       inspectedTile.houseCost &&
@@ -1177,7 +1180,7 @@ export function GameArena({
       // Steps grow with the street's price: 5%, 10% and 25% (in 50s)
       const step = (k: number) => Math.max(50, Math.round((auctionTile.price * k) / 50) * 50);
       const bidOptions = [
-        { label: auction.highestBidderId === null ? `${minBid}` : `+${minBid - auction.currentBid} (${minBid})`, amount: minBid },
+        { label: auction.highestBidderId === null ? `Ставка ${minBid}` : `+${minBid - auction.currentBid} (${minBid})`, amount: minBid },
         ...[0.1, 0.25]
           .map((k) => auction.currentBid + step(k))
           .filter((amount) => amount > minBid)
@@ -1303,7 +1306,7 @@ export function GameArena({
             onClick={onRoll}
             className={`btn-theme-primary inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg ${
               compactLandscape
-                ? 'px-5 py-2 min-h-[40px] text-sm rounded-xl whitespace-nowrap'
+                ? 'px-5 py-2 min-h-[44px] text-sm rounded-xl whitespace-nowrap'
                 : 'flex-1 py-3 min-h-[48px] text-sm sm:text-base rounded-xl'
             }`}
           >
@@ -1316,7 +1319,7 @@ export function GameArena({
                 type="button"
                 disabled={activePlayer.money < JAIL_BAIL}
                 onClick={onPayBail}
-                className="px-2.5 py-2 min-h-[40px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
+                className="px-2.5 py-2 min-h-[44px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
               >
                 Штраф {JAIL_BAIL}
               </button>
@@ -1324,7 +1327,7 @@ export function GameArena({
                 <button
                   type="button"
                   onClick={onUseJailCard}
-                  className="px-2.5 py-2 min-h-[40px] rounded-xl bg-pink-500/20 border border-pink-500/50 text-pink-200 text-[11px] font-bold whitespace-nowrap"
+                  className="px-2.5 py-2 min-h-[44px] rounded-xl bg-pink-500/20 border border-pink-500/50 text-pink-200 text-[11px] font-bold whitespace-nowrap"
                 >
                   Пропуск
                 </button>
@@ -1431,7 +1434,7 @@ export function GameArena({
           onClick={onEndTurn}
           className={`inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg rounded-xl transition-transform active:scale-95 bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-300/60 ${
             compactLandscape
-              ? 'px-6 py-2 min-h-[40px] text-sm whitespace-nowrap'
+              ? 'px-6 py-2 min-h-[44px] text-sm whitespace-nowrap'
               : 'flex-1 py-3 min-h-[48px] text-sm sm:text-base'
           }`}
         >

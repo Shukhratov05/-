@@ -17,6 +17,7 @@ import {
   getBuildBlockReason,
   getSellBlockReason,
   groupHasBuildings,
+  canManageAssetsNow,
 } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TileOwnership } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
@@ -62,7 +63,9 @@ export function PropertyQuickActionModal({
   const myMoney = localPlayer?.money ?? 0;
   const isDebtRecovery =
     gameState.phase === 'awaiting_debt' && gameState.debtorId === localPlayerId;
-  const canManageAssets = isMyTurn || isDebtRecovery;
+  // between turns too (board-game rule), as long as no auction or someone else's debt is running
+  const canManageAssets = canManageAssetsNow(gameState, localPlayerId);
+  const assetsTurn = canManageAssets && !isDebtRecovery;
   const hints = getPlayerActionHints(gameState, localPlayerId);
 
   const myEntries: OwnedTileEntry[] = Object.entries(gameState.ownership)
@@ -169,7 +172,7 @@ export function PropertyQuickActionModal({
             </div>
           ) : (
             <>
-            {mode === 'build' && onBuildRound && isMyTurn && (() => {
+            {mode === 'build' && onBuildRound && assetsTurn && (() => {
               // "+1 дом на квартал" for every full colour group that can take a round
               const groups = Array.from(
                 new Map(
@@ -214,10 +217,10 @@ export function PropertyQuickActionModal({
               const houseCost = tile.houseCost ?? 0;
               const sellRefund = Math.floor(houseCost * 0.5);
               const canBuild =
-                isMyTurn &&
+                assetsTurn &&
                 !isDebtRecovery &&
                 !getBuildBlockReason(gameState, tile.id, localPlayerId);
-              const buildReason = isMyTurn ? getBuildBlockReason(gameState, tile.id, localPlayerId) : null;
+              const buildReason = assetsTurn ? getBuildBlockReason(gameState, tile.id, localPlayerId) : null;
               const canSellHouse =
                 canManageAssets &&
                 Boolean(onSellHouse) &&
@@ -225,7 +228,7 @@ export function PropertyQuickActionModal({
               const mortgageGain = Math.floor(tile.price * 0.5);
               const redeemCost = Math.floor(tile.price * 0.55);
               const canMortgage = canManageAssets && !own.mortgaged && !groupHasBuildings(gameState, tile.id);
-              const canRedeem = isMyTurn && !isDebtRecovery && own.mortgaged && myMoney >= redeemCost;
+              const canRedeem = assetsTurn && own.mortgaged && myMoney >= redeemCost;
               const rentNow = calculateRent(gameState, tile.id, 7);
 
               return (

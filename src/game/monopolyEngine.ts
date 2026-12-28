@@ -7,6 +7,7 @@ import {
 } from './catalog.ts';
 import type {
   AuctionState,
+  TurnPhase,
   BoardTile,
   DistrictColor,
   EquippedLoadout,
@@ -410,8 +411,13 @@ export function calculateRent(
         tile.rents[Math.min(own.houses, tile.rents.length - 1)] * mult
       );
     }
-    const monopoly = hasFullMonopoly(state, own.ownerId, tile);
-    return Math.round((monopoly ? tile.rents[0] * 2 : tile.rents[0]) * mult);
+    // Board-game rule: owning the whole group doubles the rent of its unmortgaged
+    // streets even if another street of the group is mortgaged
+    const wholeGroup = Boolean(tile.group) &&
+      tiles
+        .filter((t) => t.kind === 'property' && t.group === tile.group)
+        .every((t) => state.ownership[t.id]?.ownerId === own.ownerId);
+    return Math.round((wholeGroup ? tile.rents[0] * 2 : tile.rents[0]) * mult);
   }
 
   if (tile.kind === 'station' && tile.rents) {
@@ -579,6 +585,8 @@ function finalizePlayerBankruptcy(
       own.houses = 0;
       own.ownerId = creditor.id;
       streets += 1;
+      // a mortgaged street taken over costs its new owner 10% of the mortgage
+      if (own.mortgaged && tile) buildingCash -= Math.round(tile.price * 0.5 * 0.1);
     }
     creditor.money += buildingCash - Math.min(shortfall, creditor.money + buildingCash);
     creditor.jailFreeCards += player.jailFreeCards;
@@ -1413,6 +1421,19 @@ export function useJailFreeCard(prevState: MonopolyGameState): MonopolyGameState
   return state;
 }
 
+/** Phases in which any player may manage their streets (build, sell, mortgage, redeem),
+ *  not only the one whose turn it is: as in the board game, between turns too. */
+const OPEN_ASSET_PHASES: TurnPhase[] = ['awaiting_roll', 'awaiting_end_turn', 'awaiting_buy'];
+
+/** May this player manage their streets right now? Their turn, their debt, or an open phase. */
+export function canManageAssetsNow(state: MonopolyGameState, playerId: string): boolean {
+  const p = state.players.find((x) => x.id === playerId);
+  if (!p || p.bankrupt || state.phase === 'game_over') return false;
+  if (state.phase === 'awaiting_debt') return state.debtorId === playerId;
+  if (state.players[state.currentPlayerIndex]?.id === playerId) return state.phase !== 'awaiting_auction';
+  return OPEN_ASSET_PHASES.includes(state.phase);
+}
+
 /** True when any street of the tile's colour group has buildings (board-game rule:
  *  then no street of the group may be mortgaged or traded). */
 export function groupHasBuildings(state: MonopolyGameState, tileId: number): boolean {
@@ -1496,8 +1517,9 @@ export function buildHouse(
   const state = cloneState(prevState);
   const tiles = getBoardTiles(state.editionId);
   const cur = state.currencySymbol || 'M';
-  const current = state.players[state.currentPlayerIndex];
-  if (playerId && current.id !== playerId) return prevState;
+  // the player building: whoever asks, if they may manage streets now (between turns too)
+  const current = state.players.find((p) => p.id === (playerId ?? state.players[state.currentPlayerIndex]?.id));
+  if (!current || !canManageAssetsNow(state, current.id) || state.phase === 'awaiting_debt') return prevState;
 
   const tile = tiles[tileId];
   const own = state.ownership[tileId];
@@ -1553,7 +1575,7 @@ export function sellHouse(
   if (!actor) return prevState;
 
   const isDebtOwner = state.phase === 'awaiting_debt' && state.debtorId === actor.id;
-  if (!isDebtOwner && current.id !== actor.id) return prevState;
+  if (!canManageAssetsNow(state, actor.id)) return prevState;
 
   const tile = tiles[tileId];
   const own = state.ownership[tileId];
@@ -1596,7 +1618,7 @@ export function toggleMortgage(
   if (!actor) return prevState;
 
   const isDebtOwner = state.phase === 'awaiting_debt' && state.debtorId === actor.id;
-  if (!isDebtOwner && current.id !== actor.id) return prevState;
+  if (!canManageAssetsNow(state, actor.id)) return prevState;
 
   const tile = tiles[tileId];
   const own = state.ownership[tileId];
@@ -2284,7 +2306,9 @@ export function findBotTradeProposal(state: MonopolyGameState, botId: string): P
     const every = botTuning(state).proposeEvery;
     if (every === 0) return null; // easy bots never start a trade
     const last = attempts[`${botId}:${target.id}`];
-    if (last !== undefined && state.turnNumber - last < every) continue;
+    // people are asked about the same street at most every 8 rounds (no nagging)
+    const gap = holder.isBot ? every : Math.max(every, 8);
+    if (last !== undefined && state.turnNumber - last < gap) continue;
 
     // A spare street of the bot that sits in a group where the holder has a foothold
     const sweetener = Object.entries(state.ownership)

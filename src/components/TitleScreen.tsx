@@ -195,12 +195,20 @@ export function TitleScreen({
           <div className="w-full max-w-lg">
             <button
               type="button"
-              onClick={() => setSettingsOpen((v) => !v)}
+              onClick={(e) => {
+                const opening = !settingsOpen;
+                setSettingsOpen(opening);
+                // bring the opened settings into view (they unfold below the play buttons)
+                if (opening) {
+                  const el = e.currentTarget;
+                  setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+                }
+              }}
               aria-expanded={settingsOpen}
               data-testid="match-settings-toggle"
               className="w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-lg btn-theme-surface text-xs"
             >
-              <span className="truncate text-left">
+              <span className="text-left leading-snug">
                 <span className="theme-muted">Партия: </span>
                 <span className="font-semibold text-white">
                   {currentEdition.shortName}
