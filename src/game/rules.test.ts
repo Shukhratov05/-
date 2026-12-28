@@ -1,7 +1,9 @@
 import test from 'node:test';
+import { getBoardTiles } from './catalog';
 import assert from 'node:assert/strict';
 import {
   BANK_HOUSES,
+  countBuildingsInUse,
   calculateRent,
   botProposeTrade,
   evaluateBotTradeDecision,
@@ -188,4 +190,20 @@ test('utility rent follows the board game: 4x dice with one, 10x with both (x10 
   assert.equal(calculateRent(s, 12, 7), 7 * 40 * (s.rentMultiplier || 1));
   s.ownership[28] = { ownerId: 'p2', houses: 0, mortgaged: false };
   assert.equal(calculateRent(s, 12, 7), 7 * 100 * (s.rentMultiplier || 1));
+});
+
+test('breaking a hotel when the bank is short of houses keeps the 32-house limit', () => {
+  let s = makeGame();
+  // 30 houses already on the board, so the bank has only 2 left
+  [6, 8, 9, 11, 13, 14, 16].forEach((id) => (s.ownership[id] = { ownerId: 'p2', houses: 4, mortgaged: false }));
+  s.ownership[18] = { ownerId: 'p2', houses: 2, mortgaged: false };
+  s.ownership[1] = { ownerId: 'p1', houses: 5, mortgaged: false };
+  s.ownership[3] = { ownerId: 'p1', houses: 5, mortgaged: false };
+  s.phase = 'awaiting_end_turn';
+  const money = s.players[0].money;
+  s = sellHouse(s, 1, 'p1');
+  assert.equal(s.ownership[1].houses, 2, 'drops to the 2 houses the bank still has');
+  assert.ok(countBuildingsInUse(s).houses <= BANK_HOUSES);
+  const houseCost = getBoardTiles(s.editionId)[1].houseCost ?? 0;
+  assert.equal(s.players[0].money, money + 3 * Math.floor(houseCost * 0.5), 'paid for the 3 levels sold');
 });

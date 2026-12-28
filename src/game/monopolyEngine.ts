@@ -564,6 +564,25 @@ function finalizePlayerBankruptcy(
   }
 }
 
+/**
+ * Sells one building level back to the bank at half price and returns the
+ * cash. Breaking a hotel needs 4 houses from the bank; if it has fewer, the
+ * street drops to as many houses as are left (board-game rule), so the bank
+ * limit of 32 houses always holds.
+ */
+function sellBuildingLevel(state: MonopolyGameState, own: { houses: number }, houseCost: number): number {
+  const half = Math.floor(houseCost * 0.5);
+  if (own.houses >= 5) {
+    const free = Math.max(0, BANK_HOUSES - countBuildingsInUse(state).houses);
+    const keep = Math.min(4, free);
+    const levels = 5 - keep;
+    own.houses = keep;
+    return levels * half;
+  }
+  own.houses -= 1;
+  return half;
+}
+
 function autoLiquidateForDebt(state: MonopolyGameState, player: GamePlayer) {
   const tiles = getBoardTiles(state.editionId);
   for (const [tileKey, own] of Object.entries(state.ownership)) {
@@ -573,8 +592,7 @@ function autoLiquidateForDebt(state: MonopolyGameState, player: GamePlayer) {
     if (!tile || own.ownerId !== player.id) continue;
 
     while (own.houses > 0 && player.money < 0 && tile.houseCost) {
-      own.houses -= 1;
-      player.money += Math.floor(tile.houseCost * 0.5);
+      player.money += sellBuildingLevel(state, own, tile.houseCost);
     }
     if (!own.mortgaged && player.money < 0) {
       own.mortgaged = true;
@@ -1389,8 +1407,7 @@ export function sellHouse(
   }
 
   const wasHotel = own.houses >= 5;
-  const refund = Math.floor(tile.houseCost * 0.5);
-  own.houses -= 1;
+  const refund = sellBuildingLevel(state, own, tile.houseCost);
   actor.money += refund;
   emitSound(state, 'mortgage', { actorId: actor.id, amount: refund });
   pushLog(
