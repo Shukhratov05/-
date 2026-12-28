@@ -437,7 +437,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[32px] sm:min-h-[36px] text-xs'
+                : 'px-3 py-1 sm:py-1.5 min-h-[40px] sm:min-h-[36px] text-xs'
             } ${
               viewMode === '3d'
                 ? 'tab-theme-active'
@@ -455,7 +455,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[32px] sm:min-h-[36px] text-xs'
+                : 'px-3 py-1 sm:py-1.5 min-h-[40px] sm:min-h-[36px] text-xs'
             } ${
               viewMode === 'map'
                 ? 'tab-theme-active'
@@ -473,7 +473,7 @@ export function MonopolyBoard({
             className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               landscapeMode
                 ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[32px] sm:min-h-[36px] text-xs'
+                : 'px-3 py-1 sm:py-1.5 min-h-[40px] sm:min-h-[36px] text-xs'
             } ${
               viewMode === 'track'
                 ? 'tab-theme-active'
@@ -663,7 +663,9 @@ export function MonopolyBoard({
                   />
                 )}
 
-                <div className="relative z-10 flex flex-col items-center gap-2 max-w-[90%]">
+                {/* Zoomed in on a phone, the centre is panned off-screen and would be
+                    cut: hide it (the turn panel has the dice button and the news). */}
+                <div className={`relative z-10 flex-col items-center gap-2 max-w-[90%] ${bounds.canSwipe ? 'hidden' : 'flex'}`}>
                   <div className="text-[10px] sm:text-xs font-medium tracking-wider text-cyan-300/90">
                     {edition.name} · Ход {gameState.turnNumber} ·{' '}
                     <span className="font-mono-num text-lime-300">
@@ -734,7 +736,6 @@ export function MonopolyBoard({
                     </span>
                   </button>
 
-                  {/* Clickable In-Board Chronicle Card (opens Chronicle drawer/tab!) */}
                   <button
                     type="button"
                     data-testid="board-2d-chronicle-btn"

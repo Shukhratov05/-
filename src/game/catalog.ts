@@ -733,7 +733,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     id: 'token_chess_knight',
     category: 'token',
     name: 'Королевский Конь',
-    description: 'Изящная мраморно-золотая 3D-скульптура шахматного коня на точеном пьедестале.',
+    description: 'Шахматный конь из белого каррарского мрамора на подставке из чёрного мрамора с золотым поясом.',
     price: 420,
     rarity: 'rare',
     accentHex: '#E2C275',

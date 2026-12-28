@@ -589,7 +589,7 @@ function addCardDeckStack(
   ctx.lineWidth = 10;
   ctx.strokeRect(10, 10, 236, 150);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 42px "Space Grotesk", system-ui, sans-serif';
+  ctx.font = '800 42px "Manrope", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 128, 86, 210);
@@ -1552,7 +1552,7 @@ export function createOwnerCrestTexture(
   ctx.stroke();
 
   ctx.fillStyle = '#050914';
-  ctx.font = '900 18px "Space Grotesk", system-ui, sans-serif';
+  ctx.font = '800 18px "Manrope", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(initial, cx, size - 29);
@@ -1683,7 +1683,7 @@ export function createTileFaceTexture(
 
     if (tile.country) {
       ctx.fillStyle = '#050914';
-      ctx.font = '900 28px "Space Grotesk", system-ui, sans-serif';
+      ctx.font = '800 28px "Manrope", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(tile.country.toUpperCase(), size / 2, pad + headerH / 2 + 1, size - 48);
@@ -1692,7 +1692,7 @@ export function createTileFaceTexture(
     ctx.fillStyle = tile.kind === 'station' ? '#38BDF8' : '#FACC15';
     ctx.fillRect(pad, pad, size - pad * 2, headerH);
     ctx.fillStyle = '#050914';
-    ctx.font = '900 26px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = '800 26px "Manrope", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -1734,8 +1734,8 @@ export function createTileFaceTexture(
     ctx.fillStyle = glyphColor;
     ctx.font =
       glyph.length > 3
-        ? '900 84px "Space Grotesk", system-ui, sans-serif'
-        : '900 164px "Space Grotesk", system-ui, sans-serif';
+        ? '800 84px "Manrope", system-ui, sans-serif'
+        : '800 164px "Manrope", system-ui, sans-serif';
     ctx.fillText(glyph, size / 2, 184, size - 56);
   }
 
@@ -1751,11 +1751,11 @@ export function createTileFaceTexture(
   ctx.textBaseline = 'middle';
   const nameText = tile.shortName;
   const nameFontSize = nameText.length > 12 ? 44 : nameText.length > 9 ? 50 : 58;
-  ctx.font = `900 ${nameFontSize}px "Space Grotesk", system-ui, sans-serif`;
+  ctx.font = `800 ${nameFontSize}px "Manrope", system-ui, sans-serif`;
   ctx.fillStyle = nameTextColor;
   ctx.fillText(nameText, size / 2, footerY + 56, size - 44);
 
-  ctx.font = '800 38px "JetBrains Mono", system-ui, monospace';
+  ctx.font = '700 38px "JetBrains Mono", system-ui, monospace';
   if (tile.price > 0) {
     ctx.fillStyle = ownerColor || priceDefaultColor;
     ctx.fillText(`${tile.price} ${currencySymbol}`, size / 2, footerY + 110, size - 44);
@@ -1767,7 +1767,7 @@ export function createTileFaceTexture(
     ctx.fillText('+ЗАРПЛАТА', size / 2, footerY + 110, size - 44);
   } else {
     ctx.fillStyle = subTextColor;
-    ctx.font = '700 32px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = '700 32px "Manrope", system-ui, sans-serif';
     ctx.fillText(tile.name, size / 2, footerY + 110, size - 44);
   }
 
@@ -1781,7 +1781,7 @@ export function createTileFaceTexture(
     ctx.fillStyle = houses === 5 ? '#F43F5E' : '#10B981';
     ctx.fillRect(size - 120, pad + headerH + 14, 98, 48);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 30px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = '800 30px "Manrope", system-ui, sans-serif';
     ctx.fillText(houses === 5 ? 'H★' : `${houses}Д`, size - 71, pad + headerH + 39);
   }
 
@@ -1793,7 +1793,7 @@ export function createTileFaceTexture(
     ctx.translate(size / 2, (pad + headerH + footerY) / 2);
     ctx.rotate(-0.2);
     ctx.fillStyle = '#FB7185';
-    ctx.font = '900 64px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = '800 64px "Manrope", system-ui, sans-serif';
     ctx.fillText('ЗАЛОГ', 0, 0);
     ctx.restore();
   }

@@ -1014,7 +1014,7 @@ export function GameArena({
                 <button
                   type="button"
                   onClick={() => setQuickActionModal('build')}
-                  className="flex-1 px-2 py-1.5 min-h-[36px] rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap"
+                  className="flex-1 px-2 py-1.5 min-h-[44px] rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap"
                 >
                   Продать дом
                 </button>
@@ -1023,7 +1023,7 @@ export function GameArena({
                 <button
                   type="button"
                   onClick={() => setQuickActionModal('mortgage')}
-                  className="flex-1 btn-theme-primary px-2 py-1.5 min-h-[36px] text-[11px] font-bold whitespace-nowrap"
+                  className="flex-1 btn-theme-primary px-2 py-1.5 min-h-[44px] text-[11px] font-bold whitespace-nowrap"
                 >
                   Заложить
                 </button>
@@ -1031,7 +1031,7 @@ export function GameArena({
               <button
                 type="button"
                 onClick={onDeclareBankruptcy}
-                className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-rose-600/30 hover:bg-rose-600/45 border border-rose-400/50 text-rose-100 text-[11px] font-semibold whitespace-nowrap"
+                className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-rose-600/30 hover:bg-rose-600/45 border border-rose-400/50 text-rose-100 text-[11px] font-semibold whitespace-nowrap"
               >
                 Сдаться
               </button>
@@ -1098,7 +1098,7 @@ export function GameArena({
                   type="button"
                   disabled={myCash < opt.amount}
                   onClick={() => onAuctionBid(opt.amount)}
-                  className="btn-theme-primary flex-1 py-1.5 px-1 min-h-[36px] font-mono-num text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
+                  className="btn-theme-primary flex-1 py-1.5 px-1 min-h-[44px] font-mono-num text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
                 >
                   {opt.label}
                 </button>
@@ -1106,7 +1106,7 @@ export function GameArena({
               <button
                 type="button"
                 onClick={onAuctionPass}
-                className="btn-theme-surface px-2.5 py-1.5 min-h-[36px] text-[11px] font-semibold text-rose-200 whitespace-nowrap"
+                className="btn-theme-surface px-2.5 py-1.5 min-h-[44px] text-[11px] font-semibold text-rose-200 whitespace-nowrap"
               >
                 Пас
               </button>
@@ -1163,7 +1163,7 @@ export function GameArena({
                   type="button"
                   disabled={activePlayer.money < JAIL_BAIL}
                   onClick={onPayBail}
-                  className="px-2.5 py-1.5 min-h-[36px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
+                  className="px-2.5 py-1.5 min-h-[44px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
                 >
                   Залог {JAIL_BAIL}
                 </button>
@@ -1171,7 +1171,7 @@ export function GameArena({
                   <button
                     type="button"
                     onClick={onUseJailCard}
-                    className="px-2.5 py-1.5 min-h-[36px] rounded-xl bg-pink-500/20 border border-pink-500/50 text-pink-200 text-[11px] font-bold whitespace-nowrap"
+                    className="px-2.5 py-1.5 min-h-[44px] rounded-xl bg-pink-500/20 border border-pink-500/50 text-pink-200 text-[11px] font-bold whitespace-nowrap"
                   >
                     Пропуск
                   </button>
@@ -1623,7 +1623,7 @@ export function GameArena({
                   onClick={() => setReactionPickerOpen((v) => !v)}
                   aria-label="Отправить быструю реакцию-стикер"
                   title="Быстрая реакция поверх доски"
-                  className={`w-8 h-8 flex items-center justify-center rounded-lg transition-colors ${
+                  className={`w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg transition-colors ${
                     reactionPickerOpen
                       ? 'tab-theme-active'
                       : 'btn-theme-surface theme-muted hover:text-white'
@@ -1657,7 +1657,7 @@ export function GameArena({
                     onOpenHub('leaderboard');
                   }}
                   aria-label="Таблица лидеров"
-                  className="w-8 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                  className="w-11 h-11 sm:w-9 sm:h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
                 >
                   <Trophy className="w-3.5 h-3.5" />
                 </button>
@@ -1670,7 +1670,7 @@ export function GameArena({
                     onToggleMute();
                   }}
                   aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-                  className="w-8 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                  className="w-11 h-11 sm:w-9 sm:h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
                 >
                   {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                 </button>
@@ -1683,7 +1683,7 @@ export function GameArena({
                     onOpenPause();
                   }}
                   aria-label="Пауза и меню выхода"
-                  className="w-8 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
+                  className="w-11 h-11 sm:w-9 sm:h-9 btn-theme-surface flex items-center justify-center theme-muted hover:text-white"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
