@@ -430,7 +430,7 @@ export function HubOverlay({
       aria-modal="true"
       aria-label="Магазин и Хаб Монополии"
     >
-      <div className="w-full max-w-5xl h-[92vh] sm:h-[86vh] theme-surface flex flex-col overflow-hidden shadow-2xl">
+      <div className="w-full max-w-5xl h-dvh sm:h-[86vh] theme-surface flex flex-col overflow-hidden shadow-2xl">
         {/* Top Modal Header */}
         <div
           className="flex items-center justify-between gap-4 px-5 py-4 shrink-0"

@@ -151,9 +151,22 @@ test('a card that moves the token resolves the new tile (free airport can be bou
   s.players[0].money = 50000;
   // tile 7 is Chance; card index 10 = "Срочный рейс в аэропорт" (moveTo 5)
   s = rollDiceAndMove(s, [1, 2], 10);
-  assert.equal(s.players[0].position, 5);
+  // nearest airport ahead of tile 7 is 15
+  assert.equal(s.players[0].position, 15);
   assert.equal(s.phase, 'awaiting_buy');
-  assert.equal(s.pendingTileId, 5);
+  assert.equal(s.pendingTileId, 15);
+});
+
+test('"nearest airport" card: the owner gets double rent', () => {
+  let s = makeGame();
+  s.ownership[15] = { ownerId: 'p2', houses: 0, mortgaged: false };
+  const single = calculateRent(s, 15, 3);
+  s.players[0].position = 4;
+  const before = s.players[0].money;
+  s = rollDiceAndMove(s, [1, 2], 10);
+  assert.equal(s.players[0].position, 15);
+  assert.equal(before - s.players[0].money, single * 2);
+  assert.equal(s.nextRentMultiplier, undefined);
 });
 
 test('a bot offers to buy the last street of a colour group, once per few rounds', () => {

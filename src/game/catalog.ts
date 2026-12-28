@@ -169,7 +169,7 @@ export const CHANCE_CARDS: EventCard[] = [
   { id: 'c8', deck: 'chance', title: 'Международный саммит', description: 'Ваши отели приняли гостей форума! Получите +1 100.', cashDelta: 1100 },
   { id: 'c9', deck: 'chance', title: 'Вернитесь на 3 поля назад', description: 'Дорожные работы в центре — отойдите на 3 клетки назад.', moveSteps: -3 },
   { id: 'c10', deck: 'chance', title: 'Штраф за превышение', description: 'Камера зафиксировала нарушение: -500 в Бонус-Зону.', cashDelta: -500 },
-  { id: 'c11', deck: 'chance', title: 'Срочный рейс в аэропорт', description: 'Отправляйтесь в ближайший терминал (клетка 5).', moveTo: 5 },
+  { id: 'c11', deck: 'chance', title: 'Срочный рейс в аэропорт', description: 'Перейдите в ближайший аэропорт впереди. Если он чужой — двойная рента.', moveToNearest: 'station' },
   { id: 'c12', deck: 'chance', title: 'Венчурный грант', description: 'Инвесторы поддержали ваш проект: +1 250.', cashDelta: 1250 },
   { id: 'c13', deck: 'chance', title: 'Корпоративный банкет', description: 'Угостите соперников: выплатите по 200 каждому игроку.', payEach: 200 },
   { id: 'c14', deck: 'chance', title: 'Туристический сезон', description: 'Поток туристов принёс вам +750 прибыли.', cashDelta: 750 },

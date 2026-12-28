@@ -1236,7 +1236,7 @@ export function GameArena({
                   onClick={onPayBail}
                   className="px-2.5 py-1.5 min-h-[44px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
                 >
-                  Залог {JAIL_BAIL}
+                  Штраф {JAIL_BAIL}
                 </button>
                 {activePlayer.jailFreeCards > 0 && (
                   <button
@@ -1277,7 +1277,7 @@ export function GameArena({
                 onClick={onPayBail}
                 className="px-2.5 py-2 min-h-[40px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
               >
-                Залог {JAIL_BAIL}
+                Штраф {JAIL_BAIL}
               </button>
               {activePlayer.jailFreeCards > 0 && (
                 <button
@@ -2290,11 +2290,23 @@ export function GameArena({
                   <div className="text-[10px] font-bold text-emerald-300 uppercase">
                     Вы получите
                   </div>
-                  {pendingTrade.offerTileIds.map((tid) => (
-                    <div key={tid} className="font-semibold text-white truncate">
-                      • {tiles[tid]?.shortName}
-                    </div>
-                  ))}
+                  {pendingTrade.offerTileIds.map((tid) => {
+                    const t = tiles[tid];
+                    const own = gameState.ownership[tid];
+                    return (
+                      <div key={tid} className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="w-2 h-2 rounded-sm shrink-0"
+                          style={{ backgroundColor: t?.group ? DISTRICT_COLORS[t.group].hex : '#94A3B8' }}
+                        />
+                        <span className="font-semibold text-white truncate flex-1">{t?.shortName}</span>
+                        <span className="font-mono-num text-[10px] theme-muted shrink-0">
+                          {t?.price}
+                          {own?.mortgaged ? ' · залог' : ''}
+                        </span>
+                      </div>
+                    );
+                  })}
                   {pendingTrade.offerMoney > 0 && (
                     <div className="font-mono-num font-bold text-amber-300">
                       +{pendingTrade.offerMoney.toLocaleString('ru-RU')} {cur}
@@ -2314,11 +2326,23 @@ export function GameArena({
                   <div className="text-[10px] font-bold text-rose-300 uppercase">
                     Вы отдадите
                   </div>
-                  {pendingTrade.requestTileIds.map((tid) => (
-                    <div key={tid} className="font-semibold text-white truncate">
-                      • {tiles[tid]?.shortName}
-                    </div>
-                  ))}
+                  {pendingTrade.requestTileIds.map((tid) => {
+                    const t = tiles[tid];
+                    const own = gameState.ownership[tid];
+                    return (
+                      <div key={tid} className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="w-2 h-2 rounded-sm shrink-0"
+                          style={{ backgroundColor: t?.group ? DISTRICT_COLORS[t.group].hex : '#94A3B8' }}
+                        />
+                        <span className="font-semibold text-white truncate flex-1">{t?.shortName}</span>
+                        <span className="font-mono-num text-[10px] theme-muted shrink-0">
+                          {t?.price}
+                          {own?.mortgaged ? ' · залог' : ''}
+                        </span>
+                      </div>
+                    );
+                  })}
                   {pendingTrade.requestMoney > 0 && (
                     <div className="font-mono-num font-bold text-rose-200">
                       -{pendingTrade.requestMoney.toLocaleString('ru-RU')} {cur}
@@ -2335,11 +2359,24 @@ export function GameArena({
                 </div>
               </div>
 
+              {pendingTrade.requestTileIds.some((tid) => {
+                const t = tiles[tid];
+                if (!t || t.kind !== 'property' || !t.group) return false;
+                return tiles
+                  .filter((g) => g.kind === 'property' && g.group === t.group && g.id !== tid)
+                  .every((g) => gameState.ownership[g.id]?.ownerId === pendingTrade.fromPlayerId);
+              }) && (
+                <div className="flex items-start gap-1.5 text-[11px] text-amber-200 bg-amber-500/10 border border-amber-400/40 rounded-lg px-2.5 py-1.5" data-testid="trade-monopoly-warning">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  Эта улица закроет сопернику весь квартал — он сможет строить дома.
+                </div>
+              )}
+
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
                   onClick={onAcceptTrade}
-                  className="flex-1 btn-theme-primary py-2.5 min-h-[42px] font-display text-xs font-bold"
+                  className="flex-1 btn-theme-primary py-2.5 min-h-[44px] font-display text-xs font-bold"
                 >
                   Принять
                 </button>
@@ -2349,14 +2386,14 @@ export function GameArena({
                     setCounterOfferTarget(pendingTrade);
                     setTradeModalOpen(true);
                   }}
-                  className="btn-theme-secondary px-3 py-2.5 min-h-[42px] text-xs font-semibold whitespace-nowrap"
+                  className="btn-theme-secondary px-3 py-2.5 min-h-[44px] text-xs font-semibold whitespace-nowrap"
                 >
                   Встречное
                 </button>
                 <button
                   type="button"
                   onClick={onDeclineTrade}
-                  className="btn-theme-surface px-3 py-2.5 min-h-[42px] text-xs font-semibold text-rose-200"
+                  className="btn-theme-surface px-3 py-2.5 min-h-[44px] text-xs font-semibold text-rose-200"
                 >
                   Отклонить
                 </button>
@@ -2669,7 +2706,7 @@ export function GameArena({
                   {inspectedTile.kind === 'corner_parking' &&
                     `Бонус-Зона накапливает штрафы и налоги. Сейчас в банке: ${gameState.parkingPool} ${cur}.`}
                   {inspectedTile.kind === 'corner_jail' &&
-                    `Просто в гостях: прямое попадание сюда не сажает под стражу. Под стражу отправляет клетка «Арест» (выход: дубль, залог ${JAIL_BAIL} ${cur} или карта пропуска).`}
+                    `Просто в гостях: прямое попадание сюда не сажает под стражу. Под стражу отправляет клетка «Арест» (выход: дубль, штраф ${JAIL_BAIL} ${cur} или карта пропуска).`}
                   {inspectedTile.kind === 'corner_goto_jail' &&
                     'Отправляет фишку игрока прямиком в Тюрьму без выплаты зарплаты круга.'}
                   {inspectedTile.kind === 'chance' &&

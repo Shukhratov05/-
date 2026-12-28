@@ -452,10 +452,10 @@ export function TitleScreen({
       {/* Single flat borderless control-hint line */}
       <div className="relative z-10 px-5 sm:px-10 pb-5 text-xs theme-muted flex items-center justify-between">
         {/* Keyboard hints only where there is a mouse and keyboard */}
-        <span className="hidden [@media(hover:hover)_and_(pointer:fine)]:inline">
+        <span className="hidden lg:inline">
           Enter / Space — Старт · Вращайте 3D-доску мышью · Esc — Пауза
         </span>
-        <span className="[@media(hover:hover)_and_(pointer:fine)]:hidden">Крутите 3D-доску пальцем</span>
+        <span className="lg:hidden">Крутите 3D-доску пальцем</span>
         <span className="hidden sm:inline">
           Telegram Mini App · 40 клеток · 6 стилей · 8 3D-досок
         </span>

@@ -806,19 +806,22 @@ export function buildBoardCenterSculpture(
     roughness: 0.22,
     metalness: 0.52,
   });
+  // Brushed rather than mirror metals: no blown-out highlights in the centre
   const goldMat = new THREE.MeshPhysicalMaterial({
-    color: '#F5C451',
-    emissive: '#92400E',
-    emissiveIntensity: 0.2,
-    roughness: 0.2,
-    metalness: 0.92,
-    clearcoat: 0.45,
+    color: '#E2B04B',
+    emissive: '#5A3A08',
+    emissiveIntensity: 0.1,
+    roughness: 0.34,
+    metalness: 0.9,
+    clearcoat: 0.2,
+    envMapIntensity: 0.65,
   });
   const metalMat = new THREE.MeshPhysicalMaterial({
     color: secondaryHex,
-    roughness: 0.24,
-    metalness: 0.86,
-    clearcoat: 0.45,
+    roughness: 0.34,
+    metalness: 0.8,
+    clearcoat: 0.2,
+    envMapIntensity: 0.65,
   });
 
   const style = theme.sculpture;
@@ -893,10 +896,11 @@ export function buildBoardCenterSculpture(
       clearcoat: 0.85,
     });
     const platinumMat = new THREE.MeshPhysicalMaterial({
-      color: '#E2E8F0',
-      roughness: 0.14,
-      metalness: 0.95,
-      clearcoat: 0.65,
+      color: '#CBD5E1',
+      roughness: 0.3,
+      metalness: 0.9,
+      clearcoat: 0.25,
+      envMapIntensity: 0.6,
     });
     const sapphireMat = new THREE.MeshPhysicalMaterial({
       color: '#2563EB',

@@ -1446,7 +1446,12 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     if (cameraPresetRef.current === 'follow') {
       const active = gameState.players[gameState.currentPlayerIndex];
-      if (active) {
+      if (active?.isBot) {
+        // Bots' turns: show the whole board; the close-up is for people's turns
+        const pose = compute3DCameraPreset(ctx.camera.aspect, 'overview');
+        ctx.cameraGoalPos = new THREE.Vector3(...pose.position);
+        ctx.cameraGoalTarget = new THREE.Vector3(...pose.target);
+      } else if (active) {
         const tile = tiles[active.position] ?? tiles[0];
         const pose = followCameraPose(getTileWorldCenter(tile), ctx.camera.aspect);
         ctx.cameraGoalTarget = pose.target;

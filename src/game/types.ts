@@ -251,6 +251,8 @@ export interface EventCard {
   payEach?: number;
   jailFree?: boolean;
   goToJail?: boolean;
+  /** Move ahead to the nearest station (airport); its owner gets double rent. */
+  moveToNearest?: 'station';
   /** Repairs: pay this much for each house (levels 1-4) and each hotel the player owns. */
   repairPerHouse?: number;
   repairPerHotel?: number;
@@ -367,6 +369,8 @@ export interface MonopolyGameState {
   maxRounds?: number;
   /** Bot trade offers already made: `${botId}:${tileId}` -> round, so bots don't repeat them every turn. */
   botTradeAttempts?: Record<string, number>;
+  /** Set only while a card's "double rent" landing resolves. */
+  nextRentMultiplier?: number;
   logs: GameLogEntry[];
 }
 

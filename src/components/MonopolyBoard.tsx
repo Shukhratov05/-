@@ -253,6 +253,16 @@ export function MonopolyBoard({
     return () => ro.disconnect();
   }, [viewMode, landscapeMode, landscapeRotated]);
 
+  // Open the 2D map zoomed out to the whole board (on phones too); the
+  // player can still pinch or press + to look closer.
+  const fittedOnceRef = useRef(false);
+  useEffect(() => {
+    if (viewMode !== 'map' || fittedOnceRef.current) return;
+    if (viewportSize.width === 640 && viewportSize.height === 640) return; // not measured yet
+    fittedOnceRef.current = true;
+    setZoom(compute2DBoardBounds(viewportSize, 1).minZoom);
+  }, [viewMode, viewportSize]);
+
   // Keep pan clamped whenever viewport or zoom changes
   useEffect(() => {
     setPan((prev) => clamp2DPan(prev, bounds));
@@ -662,7 +672,7 @@ export function MonopolyBoard({
                       alt={theme.title}
                       referrerPolicy="no-referrer"
                       onError={() => setImgError(true)}
-                      className="absolute inset-0 w-full h-full object-cover opacity-50"
+                      className={`absolute inset-0 w-full h-full object-cover ${bounds.canSwipe ? 'opacity-20' : 'opacity-50'}`}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#07090F]/90 via-[#07090F]/55 to-[#07090F]/70" />
                   </>

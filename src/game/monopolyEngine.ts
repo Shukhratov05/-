@@ -808,6 +808,24 @@ function resolveLanding(
       player.jailTurns = 0;
       state.consecutiveDoubles = 0;
       emitSound(state, 'jail_enter', { actorId: player.id });
+    } else if (card.moveToNearest === 'station') {
+      let pos = player.position;
+      for (let k = 1; k <= BOARD_SIZE; k++) {
+        const id = (player.position + k) % BOARD_SIZE;
+        if (tiles[id]?.kind === 'station') {
+          pos = id;
+          break;
+        }
+      }
+      if (pos < player.position) {
+        player.money += state.goSalary;
+        cardNetCash += state.goSalary;
+      }
+      player.position = pos;
+      state.nextRentMultiplier = 2;
+      resolveLanding(state, player, diceSum);
+      state.nextRentMultiplier = undefined;
+      return;
     } else if (card.moveTo !== undefined) {
       if (card.moveTo <= player.position) {
         player.money += state.goSalary;
@@ -889,7 +907,7 @@ function resolveLanding(
   }
 
   const owner = state.players.find((p) => p.id === own.ownerId);
-  const rent = calculateRent(state, tile.id, diceSum);
+  const rent = calculateRent(state, tile.id, diceSum) * (state.nextRentMultiplier ?? 1);
   player.money -= rent;
   if (owner && !owner.bankrupt) {
     owner.money += rent;
@@ -953,7 +971,7 @@ export function rollDiceAndMove(
         player.inJail = false;
         player.jailTurns = 0;
         emitSound(state, 'jail_exit', { actorId: player.id, amount: JAIL_BAIL });
-        pushLog(state, `${player.name} оплатил залог ${JAIL_BAIL} ${cur} и вышел на свободу.`, 'info');
+        pushLog(state, `${player.name} заплатил штраф ${JAIL_BAIL} ${cur} и вышел на свободу.`, 'info');
         handleBankruptcyCheck(state, player);
         if (state.phase === 'game_over') return state;
       } else {
@@ -1265,7 +1283,7 @@ export function payJailBail(prevState: MonopolyGameState): MonopolyGameState {
   player.inJail = false;
   player.jailTurns = 0;
   emitSound(state, 'jail_exit', { actorId: player.id, amount: JAIL_BAIL });
-  pushLog(state, `${player.name} оплатил залог ${JAIL_BAIL} ${cur} и вышел на свободу.`, 'info');
+  pushLog(state, `${player.name} заплатил штраф ${JAIL_BAIL} ${cur} и вышел на свободу.`, 'info');
   return state;
 }
 
