@@ -840,11 +840,29 @@ export function Board2D({
       {Array.from(tokensByTile.entries()).flatMap(([tileId, list]) => {
         const spot = tokenSpot(tiles[tileId]);
         const onCorner = tiles[tileId].side === 'corner';
-        const gap = unit * (list.length > 3 ? 0.27 : list.length > 2 ? 0.3 : 0.4);
-        return list.map((p, i) => {
-          const shift = (i - (list.length - 1) / 2) * gap;
+        const crowd = list.length;
+        // whoever moves stands next to the cell
+        const queue = crowd > 1 ? [...list].sort((a, b) => Number(b.id === active?.id) - Number(a.id === active?.id)) : list;
+        return queue.map((p, i) => {
           const turn = p.id === active?.id;
-          const base = onCorner ? (list.length > 3 ? 0.42 : list.length > 1 ? 0.48 : 0.58) : turn ? 0.7 : list.length > 2 ? 0.48 : 0.58;
+          let dx = 0;
+          let dy = 0;
+          if (onCorner) {
+            dx = (i - (crowd - 1) / 2) * (crowd > 3 ? 0.27 : crowd > 2 ? 0.3 : 0.45);
+          } else if (crowd > 1) {
+            // in twos, further ranks on the open cloth: the figures do not hide each other
+            const beside = i % 2;
+            const rank = Math.floor(i / 2);
+            const paired = crowd - rank * 2 > 1;
+            if (spot.along === 'x') {
+              dx = paired ? (beside - 0.5) * 0.92 : 0;
+              dy = rank * (tiles[tileId].side === 'bottom' ? -0.95 : 0.95);
+            } else {
+              dx = beside * 0.98 * (tiles[tileId].side === 'right' ? -1 : 1);
+              dy = (rank - (Math.ceil(crowd / 2) - 1) / 2) * 0.95;
+            }
+          }
+          const base = onCorner ? (crowd > 3 ? 0.42 : crowd > 1 ? 0.48 : 0.58) : turn ? 0.66 : crowd > 1 ? 0.52 : 0.58;
           const size = Math.round(unit * base);
           return (
             <span
@@ -852,14 +870,14 @@ export function Board2D({
               className="pb-token pointer-events-none absolute"
               data-turn={turn || undefined}
               style={{
-                left: `calc(${spot.x}% + ${spot.along === 'x' ? shift : 0}px)`,
-                top: `calc(${spot.y}% + ${spot.along === 'y' ? shift : 0}px)`,
+                left: `calc(${spot.x}% + ${dx * unit}px)`,
+                top: `calc(${spot.y}% + ${dy * unit}px)`,
                 width: size,
                 height: size,
                 transform: 'translate(-50%, -50%)',
                 transition: 'left 110ms linear, top 110ms linear',
                 color: p.color,
-                zIndex: turn ? 21 : 20,
+                zIndex: 21 + Math.round(dy * 2) + (turn ? 1 : 0),
               }}
             >
               <TokenFigure tokenId={p.equipped.token} color={p.color} height={size * 2.2} />
