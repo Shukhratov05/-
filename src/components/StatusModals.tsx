@@ -1,8 +1,9 @@
 import React from 'react';
-import { Coins, Home, Play, RotateCcw, Trophy } from 'lucide-react';
+import { Coins, Home, Play, RotateCcw } from 'lucide-react';
 import { getEdition } from '../game/catalog';
 import { calculateNetWorth, computeMatchRewards } from '../game/monopolyEngine';
 import type { MonopolyGameState } from '../game/types';
+import { TokenFigure } from './IconsAndSprites';
 
 export function PauseModal({
   open,
@@ -112,7 +113,7 @@ export function GameOverModal({
   const reason = byRounds
     ? `Сыграно ${gameState.maxRounds} раундов — побеждает самый богатый.`
     : gameState.endedEarly
-      ? 'Партия завершена досрочно — победа по капиталу.'
+      ? 'Партия завершена досрочно, победа по капиталу.'
       : 'Все соперники обанкротились.';
   // Standings: the living by net worth, then the bankrupt
   const standings = gameState.players
@@ -143,7 +144,7 @@ export function GameOverModal({
               className="confetti-piece"
               style={{
                 left: `${(i * 37) % 100}%`,
-                backgroundColor: ['#22D3EE', '#F472B6', '#FACC15', '#A3E635', '#C084FC'][i % 5],
+                backgroundColor: ['#DDB05A', '#C23B2E', '#F3E8D0', '#3E8E4E', '#2F6DB5'][i % 5],
                 animationDelay: `${(i % 9) * 0.12}s`,
                 animationDuration: `${2.2 + (i % 5) * 0.35}s`,
               }}
@@ -151,158 +152,150 @@ export function GameOverModal({
           ))}
         </div>
       )}
-      {/* scrolls on short phones instead of cutting off the title and buttons */}
-      <div className="relative w-full max-w-md max-h-full overflow-y-auto overscroll-contain theme-surface p-4 sm:p-6 space-y-3 sm:space-y-5 text-center shadow-2xl">
-        <div className="space-y-1">
-          <div className="text-xs font-semibold theme-accent-text">
-            {getEdition(gameState.editionId).name} ·{' '}
-            {gameState.mode === 'friends'
-              ? 'Рейтинговая партия с друзьями'
-              : 'Партия с ботами'}
-          </div>
-          <h2 className="font-display text-2xl font-bold">
-            {localWon ? (byRounds || gameState.endedEarly ? 'Победа по капиталу!' : 'Победа Монополиста!') : 'Партия завершена'}
-          </h2>
-          <p className="text-sm theme-muted">
-            Победитель: <strong className="theme-accent-text">{winner?.name || '—'}</strong>
-          </p>
-          <p className="text-xs theme-muted">{reason}</p>
-        </div>
-
-        {/* Net worth by round */}
-        {gameState.worthHistory && Object.values(gameState.worthHistory).some((h) => h.length > 1) && (() => {
-          const series = gameState.players.map((p) => ({ p, h: gameState.worthHistory?.[p.id] ?? [] }));
-          const len = Math.max(...series.map((x) => x.h.length));
-          const all = series.flatMap((x) => x.h);
-          const max = Math.max(1, ...all);
-          const min = Math.min(...all) * 0.9; // stretch the lines over the chart height
-          const W = 320;
-          const H = 90;
-          const pt = (i: number, v: number) =>
-            `${((i / Math.max(1, len - 1)) * W).toFixed(1)},${(H - ((v - min) / Math.max(1, max - min)) * (H - 6) - 3).toFixed(1)}`;
-          return (
-            <div className="theme-surface-deep rounded-lg p-2" data-testid="worth-chart">
-              <div className="text-[10px] theme-muted text-left mb-1">Капитал по раундам</div>
-              <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[90px]" role="img" aria-label="График капитала игроков по раундам">
-                {series.map(({ p, h }) =>
-                  h.length > 1 ? (
-                    <polyline
-                      key={p.id}
-                      points={h.map((v, i) => pt(i, v)).join(' ')}
-                      fill="none"
-                      stroke={p.color}
-                      strokeWidth={p.id === localPlayerId ? 2.6 : 1.6}
-                      strokeLinejoin="round"
-                      opacity={p.bankrupt ? 0.45 : 1}
-                    />
-                  ) : null
-                )}
-              </svg>
-              {/* legend: who is which line */}
-              <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[10px] theme-muted">
-                {series.map(({ p }) => (
-                  <span key={p.id} className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-[3px] rounded-full" style={{ backgroundColor: p.color }} />
-                    {p.name}
-                  </span>
-                ))}
+      <div className="paper theme-surface title-deed relative w-full max-w-md max-h-full flex flex-col shadow-2xl animate-deal">
+        <div className="deed-inner flex flex-col min-h-0">
+          {/* scrolls on short phones; the buttons below stay in sight */}
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-3.5 pt-3 pb-3 space-y-3">
+            <div className="text-center">
+              <div className="text-[12px] theme-muted">
+                {getEdition(gameState.editionId).name} · {gameState.mode === 'friends' ? 'партия с друзьями' : 'партия с ботами'}
               </div>
+              <h2 className="font-display text-[28px] font-extrabold leading-[1.1] theme-accent-text">
+                {localWon ? 'Победа!' : winner ? `Победитель: ${winner.name}` : 'Партия завершена'}
+              </h2>
+              <p className="text-[13px] theme-muted mt-0.5">{reason}</p>
             </div>
-          );
-        })()}
 
-        {/* Final standings */}
-        <ol className="space-y-1.5 text-left" data-testid="final-standings">
-          {standings.map(({ p, worth }, i) => (
-            <li
-              key={p.id}
-              className={`flex items-center gap-2.5 px-3 py-2 rounded-lg theme-surface-deep ${
-                p.id === localPlayerId ? 'ring-1 ring-[var(--t-accent)]' : ''
-              }`}
+            {/* The first three on the steps, the winner in the middle */}
+            <div className="podium" aria-hidden="true">
+              {[1, 0, 2].map((place) => {
+                const at = standings[place];
+                if (!at) return null;
+                return (
+                  <div key={at.p.id} data-place={place + 1}>
+                    <span className="podium-figure relative block w-0 h-0 mx-auto" style={{ animationDelay: `${(2 - place) * 180}ms` }}>
+                      <TokenFigure tokenId={at.p.equipped.token} color={at.p.color} height={place === 0 ? 108 : 76} />
+                    </span>
+                    <span className="podium-step font-display">{place + 1}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Final standings */}
+            <ol data-testid="final-standings">
+              {standings.map(({ p, worth }, i) => (
+                <li key={p.id} className="deed-row py-1" data-mine={p.id === localPlayerId || undefined}>
+                  <div className="leader-row text-[15px]">
+                    <span className="min-w-0 flex items-baseline gap-1.5">
+                      <span className="w-4 font-mono-num theme-muted">{i + 1}</span>
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
+                      <b className="truncate">{p.id === localPlayerId ? 'Вы' : p.name}</b>
+                    </span>
+                    <b className="font-mono-num">{p.bankrupt ? <span className="text-[var(--pb-card-bad)]">банкрот</span> : `${worth.toLocaleString('ru-RU')} ${cur}`}</b>
+                  </div>
+                  {/* what each player did: rent collected, streets bought, houses built */}
+                  <div className="pl-[38px] text-[12px] theme-muted leading-tight">
+                    рента {p.matchStats.rentCollected.toLocaleString('ru-RU')} · улиц {p.matchStats.propertiesBought} · домов {p.matchStats.housesBuilt}
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            {/* Net worth by round */}
+            {gameState.worthHistory && Object.values(gameState.worthHistory).some((h) => h.length > 1) && (() => {
+              const series = gameState.players.map((p) => ({ p, h: gameState.worthHistory?.[p.id] ?? [] }));
+              const len = Math.max(...series.map((x) => x.h.length));
+              const all = series.flatMap((x) => x.h);
+              const max = Math.max(1, ...all);
+              const min = Math.min(...all) * 0.9; // stretch the lines over the chart height
+              const W = 320;
+              const H = 90;
+              const pt = (i: number, v: number) =>
+                `${((i / Math.max(1, len - 1)) * W).toFixed(1)},${(H - ((v - min) / Math.max(1, max - min)) * (H - 6) - 3).toFixed(1)}`;
+              return (
+                <div data-testid="worth-chart">
+                  <div className="text-[13px] font-bold">Как рос капитал</div>
+                  <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[90px] border-b border-l border-[var(--t-border-strong)]" preserveAspectRatio="none" role="img" aria-label="График капитала игроков по раундам">
+                    {series.map(({ p, h }) =>
+                      h.length > 1 ? (
+                        <polyline
+                          key={p.id}
+                          points={h.map((v, i) => pt(i, v)).join(' ')}
+                          fill="none"
+                          stroke={p.color}
+                          strokeWidth={p.id === localPlayerId ? 2.6 : 1.6}
+                          strokeLinejoin="round"
+                          opacity={p.bankrupt ? 0.45 : 1}
+                        />
+                      ) : null
+                    )}
+                  </svg>
+                  {/* legend: who is which line */}
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[12px] theme-muted">
+                    {series.map(({ p }) => (
+                      <span key={p.id} className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-[3px] rounded-full" style={{ backgroundColor: p.color }} />
+                        {p.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <p className="text-center text-[13px] leading-snug border-t border-[var(--t-border)] pt-2.5">
+              <b className="text-[17px] theme-accent-text inline-flex items-center gap-1 align-baseline">
+                <Coins className="w-4 h-4 self-center" />+{reward.coinsEarned}
+              </b>{' '}
+              коинов в кошелёк
+              {reward.rankedPointsEarned > 0 ? (
+                <>
+                  {' '}
+                  · <b className="text-[17px] theme-accent-text">+{reward.rankedPointsEarned}</b> к рейтингу
+                </>
+              ) : (
+                // bot matches don't count for the leaderboard: say so instead of a bare +0
+                <span className="block text-[12px] theme-muted">Очки рейтинга дают партии с друзьями</span>
+              )}
+            </p>
+          </div>
+
+          <div className="shrink-0 grid grid-cols-2 [@media(max-height:480px)]:grid-cols-4 gap-2 p-3 border-t border-[var(--t-border-strong)]">
+            <button
+              type="button"
+              data-start="true"
+              onClick={onPlayAgain}
+              className="col-span-2 btn-theme-primary min-h-[50px] font-display text-[17px] font-bold whitespace-nowrap"
             >
-              <span className="w-6 text-center text-base leading-none">{['🥇', '🥈', '🥉'][i] ?? <span className="font-mono-num text-sm font-bold text-white/80">{i + 1}</span>}</span>
-              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
-              <span className="flex-1 min-w-0">
-                <span className="block truncate text-sm font-semibold">{p.name}</span>
-                {/* what each player did: rent collected, streets bought, houses built */}
-                <span className="block text-[10px] theme-muted truncate">
-                  рента {p.matchStats.rentCollected.toLocaleString('ru-RU')} · улиц {p.matchStats.propertiesBought} · домов {p.matchStats.housesBuilt}
-                </span>
-              </span>
-              <span className="font-mono-num text-sm font-bold whitespace-nowrap">
-                {p.bankrupt ? <span className="text-rose-300">банкрот</span> : `${worth.toLocaleString('ru-RU')} ${cur}`}
-              </span>
-            </li>
-          ))}
-        </ol>
-
-        {/* 3 Tabular-Nums Stat Tiles */}
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="p-3 theme-surface-deep">
-            <div className="text-[11px] theme-muted">Коины бота</div>
-            <div className="font-mono-num text-lg font-bold text-amber-300 mt-1 inline-flex items-center gap-1">
-              <Coins className="w-4 h-4" />+{reward.coinsEarned}
-            </div>
+              Реванш
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const place = standings.findIndex(({ p }) => p.id === localPlayerId) + 1;
+                const text = localWon
+                  ? `Я выиграл партию в «Квартал» с капиталом ${netWorth.toLocaleString('ru-RU')} ${cur}! Сыграем?`
+                  : `Я занял ${place}-е место в игре «Квартал». Сыграем?`;
+                const url = window.location.origin;
+                const tg = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
+                const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+                if (tg?.openTelegramLink) tg.openTelegramLink(share);
+                else if (navigator.share) navigator.share({ text, url }).catch(() => {});
+                else window.open(share, '_blank', 'noopener');
+              }}
+              className="btn-theme-surface min-h-[46px] text-[14px] font-bold whitespace-nowrap"
+            >
+              Поделиться
+            </button>
+            <button
+              type="button"
+              onClick={onExitToTitle}
+              className="btn-theme-surface min-h-[46px] text-[14px] font-bold whitespace-nowrap"
+            >
+              В меню
+            </button>
           </div>
-          <div className="p-3 theme-surface-deep">
-            <div className="text-[11px] theme-muted">Рейтинг</div>
-            {reward.rankedPointsEarned > 0 ? (
-              <div className="font-mono-num text-lg font-bold theme-accent-text mt-1 inline-flex items-center gap-1">
-                <Trophy className="w-4 h-4" />+{reward.rankedPointsEarned}
-              </div>
-            ) : (
-              // bot matches don't count for the leaderboard: say so instead of a bare +0
-              <div className="text-[11px] leading-tight theme-muted mt-1">только в игре с друзьями</div>
-            )}
-          </div>
-          <div className="p-3 theme-surface-deep">
-            <div className="text-[11px] theme-muted">Капитал</div>
-            <div className="font-mono-num text-lg font-bold mt-1">
-              {netWorth.toLocaleString('ru-RU')}
-            </div>
-          </div>
-        </div>
-
-        {gameState.mode === 'bots' && (
-          <p className="text-xs theme-muted">
-            Коины и сезонные очки зачислены в общий кошелёк. Для очков в глобальной таблице лидеров пригласите друзей!
-          </p>
-        )}
-
-        <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-          <button
-            type="button"
-            data-start="true"
-            onClick={onPlayAgain}
-            className="btn-theme-primary flex-1 py-3 min-h-[46px] font-display text-base font-bold whitespace-nowrap"
-          >
-            Реванш
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const place = standings.findIndex(({ p }) => p.id === localPlayerId) + 1;
-              const text = localWon
-                ? `Я выиграл партию в «Неон Монополию» с капиталом ${netWorth.toLocaleString('ru-RU')} ${cur}! Сыграем?`
-                : `Я занял ${place}-е место в «Неон Монополии». Сыграем?`;
-              const url = window.location.origin;
-              const tg = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
-              const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
-              if (tg?.openTelegramLink) tg.openTelegramLink(share);
-              else if (navigator.share) navigator.share({ text, url }).catch(() => {});
-              else window.open(share, '_blank', 'noopener');
-            }}
-            className="btn-theme-surface py-3 px-5 min-h-[46px] text-sm font-semibold whitespace-nowrap"
-          >
-            Поделиться
-          </button>
-          <button
-            type="button"
-            onClick={onExitToTitle}
-            className="btn-theme-surface py-3 px-5 min-h-[46px] text-sm font-semibold whitespace-nowrap"
-          >
-            В меню
-          </button>
         </div>
       </div>
     </div>

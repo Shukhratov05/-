@@ -68,12 +68,12 @@ export function createTextStamp(text: string, color: string, position: THREE.Vec
   canvas.width = 512;
   canvas.height = 160;
   const ctx = canvas.getContext('2d')!;
-  ctx.font = '800 92px "Manrope", "Segoe UI", system-ui, sans-serif';
+  ctx.font = '800 92px "Bitter", "Manrope", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 16;
-  ctx.strokeStyle = 'rgba(2, 6, 23, 0.92)';
+  ctx.strokeStyle = 'rgba(18, 10, 6, 0.92)';
   ctx.strokeText(text, 256, 82);
   ctx.fillStyle = color;
   ctx.shadowColor = color;
@@ -117,12 +117,12 @@ export function createMoneyPopup(
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
-  ctx.font = '900 76px "Inter", "Segoe UI", system-ui, sans-serif';
+  ctx.font = '700 80px "PT Sans", "Manrope", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 14;
-  ctx.strokeStyle = 'rgba(2, 6, 23, 0.92)';
+  ctx.strokeStyle = 'rgba(18, 10, 6, 0.92)';
   ctx.strokeText(text, 256, 66);
   ctx.fillStyle = gain ? '#4ADE80' : '#F87171';
   ctx.shadowColor = gain ? 'rgba(74, 222, 128, 0.9)' : 'rgba(248, 113, 113, 0.9)';
@@ -301,10 +301,17 @@ export class ActiveTurnMarker {
     this.group.visible = false;
   }
 
-  setColor(hex: string): void {
+  /** On the plain wooden board the marker is painted; on the others it is a light. */
+  setColor(hex: string, plain = false): void {
     this.gemMat.color.set(hex);
     this.gemMat.emissive.set(hex);
+    this.gemMat.emissiveIntensity = plain ? 0.35 : 1.1;
     this.ringMat.color.set(hex);
+    const blending = plain ? THREE.NormalBlending : THREE.AdditiveBlending;
+    if (this.ringMat.blending !== blending) {
+      this.ringMat.blending = blending;
+      this.ringMat.needsUpdate = true;
+    }
   }
 
   /** Follows the token; tokenTop is the height of the token's head above its base. */

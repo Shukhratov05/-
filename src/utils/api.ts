@@ -89,8 +89,8 @@ export async function bootstrapSession(seed: {
         initData: seed.initData || '',
         guestId: guest?.guestId,
         guestSecret: guest?.guestSecret,
-        displayName: seed.displayName || 'Неон Игрок',
-        username: seed.username || 'neon_player',
+        displayName: seed.displayName || 'Игрок',
+        username: seed.username || 'player',
         avatarUrl: seed.avatarUrl || '',
       }),
     }

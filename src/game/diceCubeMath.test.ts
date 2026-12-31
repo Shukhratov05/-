@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   advanceCubeRollRotation,
   clampDieValue,
+  cubeFaceShade,
   getTargetCubeRotationDeg,
 } from './diceCubeMath';
 
@@ -51,4 +52,16 @@ test('advanceCubeRollRotation spins forward across axes and lands congruent to t
     assert.ok(state0.ry - prev0.ry >= 360);
     assert.ok(prev1.ry - state1.ry >= 360);
   }
+});
+
+test('a resting die is lit from above: top brightest, the shown value readable, the far side darkest', () => {
+  const tilt = { x: -22, y: -30 };
+  const rest = getTargetCubeRotationDeg(1); // shows 1; 2 is on top, 3 on the right
+  const front = cubeFaceShade(1, rest, tilt);
+  const top = cubeFaceShade(2, rest, tilt);
+  const right = cubeFaceShade(3, rest, tilt);
+  assert.ok(top > front && front > right, `top ${top}, front ${front}, right ${right}`);
+  assert.ok(Math.abs(front) < 0.12, 'the value is never hidden in shade');
+  // the same picture whichever value is shown
+  assert.equal(cubeFaceShade(6, getTargetCubeRotationDeg(6), tilt).toFixed(3), front.toFixed(3));
 });

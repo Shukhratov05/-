@@ -8,12 +8,33 @@
 }
 
 /* ============================================================================
-   6 WORLD-CRAFTED GLOBAL UI THEMES
+   GLOBAL UI THEMES
    Each theme defines complete surface tokens, typography, button geometry,
    borders, shadows, and interactive controls across the entire Mini App.
+   «Квартал» is the house style and the default.
    ============================================================================ */
 
 :root,
+[data-ui-theme="theme_kvartal"] {
+  --t-bg: #1B100A;
+  --t-surface: #2A1A10;
+  --t-surface-deep: #1E120A;
+  --t-surface-elev: #3B2618;
+  --t-border: rgba(212, 168, 96, 0.30);
+  --t-border-strong: rgba(212, 168, 96, 0.75);
+  --t-accent: #DDB05A;
+  --t-accent-hover: #EBC57A;
+  --t-accent-contrast: #24150B;
+  --t-secondary: #3E7F5B;
+  --t-secondary-soft: rgba(62, 127, 91, 0.26);
+  --t-text: #F7ECD6;
+  --t-muted: #C9B292;
+  --t-display-font: "Bitter", Georgia, serif;
+  --t-display-tracking: -0.01em;
+  --t-radius: 12px;
+  --t-btn-radius: 9px;
+}
+
 [data-ui-theme="theme_dynasty"] {
   --t-bg: #120809;
   --t-surface: #1B0D0F;
@@ -411,32 +432,15 @@
   50% { transform: translate3d(0, -2.5px, 0); }
 }
 
-@keyframes token-hop {
-  0%, 100% { transform: translateY(0) scale(1); }
-  45% { transform: translateY(-9px) scale(1.15); }
-}
-
 @keyframes shockwave-ring {
   0% { transform: scale(0.4); opacity: 0.95; }
   100% { transform: scale(2.4); opacity: 0; }
-}
-
-@keyframes float-drift {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-6px); }
 }
 
 @keyframes coin-rise {
   0% { transform: translateY(14px) scale(0.8); opacity: 0; }
   25% { opacity: 1; }
   100% { transform: translateY(-38px) scale(1.05); opacity: 0; }
-}
-
-@keyframes cash-float-up {
-  0% { transform: translateY(8px) scale(0.86); opacity: 0; }
-  18% { transform: translateY(-2px) scale(1.06); opacity: 1; }
-  75% { transform: translateY(-22px) scale(1); opacity: 1; }
-  100% { transform: translateY(-34px) scale(0.95); opacity: 0; }
 }
 
 @keyframes reaction-pop {
@@ -479,24 +483,12 @@
   animation: tg-dice-ready-float 1.8s ease-in-out infinite;
 }
 
-.animate-token-hop {
-  animation: token-hop 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 .animate-shockwave {
   animation: shockwave-ring 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-float-drift {
-  animation: float-drift 4.5s ease-in-out infinite;
-}
-
 .animate-coin-rise {
   animation: coin-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-cash-float {
-  animation: cash-float-up 1550ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-reaction-pop {
@@ -528,11 +520,8 @@
   .animate-tg-shadow-land,
   .animate-tg-shadow-full,
   .animate-tg-dice-ready,
-  .animate-token-hop,
   .animate-shockwave,
-  .animate-float-drift,
   .animate-coin-rise,
-  .animate-cash-float,
   .animate-reaction-pop {
     animation: none !important;
   }
@@ -614,4 +603,712 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .confetti-piece { display: none; }
+}
+
+/* ============================================================================
+   PHONE PLAY SCREEN (PhoneBoard2D, PhoneStreetsSheet): what a style can change.
+   The defaults suit the dark themes; a theme overrides the variables or classes.
+   ============================================================================ */
+:root {
+  --pb-press: rgba(255, 255, 255, 0.05);
+  --pb-line: rgba(255, 255, 255, 0.12);
+  --pb-money: #FCD34D;
+  --pb-good: #6EE7B7;
+  --pb-bad: #FDA4AF;
+  --pb-warn: #FDE68A;
+  --pb-chip: rgba(8, 12, 23, 0.85);
+  --pb-chip-line: rgba(255, 255, 255, 0.12);
+  --pb-cell-radius: 5px;
+  --pb-centre-img: 0.2;
+  --pb-card: #0A1120;
+  --pb-card-ink: #FFFFFF;
+  --pb-card-muted: #A8B4C6;
+  --pb-card-line: rgba(255, 255, 255, 0.15);
+  --pb-card-money: #FCD34D;
+  --pb-card-good: var(--pb-good);
+  --pb-card-bad: var(--pb-bad);
+  --pb-card-link: var(--t-accent);
+}
+.pb-text-bad { color: var(--pb-bad); }
+.pb-text-good { color: var(--pb-good); }
+.pb-text-warn { color: var(--pb-warn); }
+.pb-chip {
+  background-color: var(--pb-chip);
+  border-radius: 8px;
+}
+.pb-board {
+  background-color: #050912;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--t-border), 0 0 28px rgba(0, 0, 0, 0.5);
+}
+/* cells are set in a narrow face, so names stay large; the fallbacks are narrow too */
+.pb-cell { font-family: "PT Sans Narrow", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", "Avenir Next Condensed", sans-serif; }
+.pb-cell .font-mono-num { font-family: inherit; }
+.pb-house { background-color: #2F8F57; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85); }
+.pb-hotel { background-color: #C23B2E; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85); }
+/* the name printed on the cloth */
+.pb-brand { line-height: 1; font-weight: 800; opacity: 0.35; }
+/* controls of the match: quiet, so that the main button is the only loud thing on the screen */
+.pb-tool, .pb-tabs {
+  color: var(--t-text);
+  background: color-mix(in srgb, var(--t-surface) 82%, transparent);
+  border: 1px solid var(--t-border);
+  border-radius: 9px;
+}
+.pb-tool:active { background: var(--t-surface-elev); }
+/* a player's name card; its figurine rises above the edge */
+.player-plate { box-shadow: inset 0 0 0 1px var(--pb-chip-line), inset 0 -3px 0 var(--seat); min-height: 46px; }
+.player-plate[data-turn] {
+  background-image: linear-gradient(color-mix(in srgb, var(--seat) 20%, transparent), color-mix(in srgb, var(--seat) 20%, transparent));
+  box-shadow: inset 0 0 0 2px var(--seat), inset 0 -4px 0 var(--seat);
+}
+.player-plate[data-picked] { outline: 2px solid var(--t-text); outline-offset: 1px; }
+/* the 3D table runs from edge to edge of an upright phone */
+.pb-view-wide [data-testid="board-3d-stage"] { border-radius: 0; border-inline: 0; }
+.match-panel { background: color-mix(in srgb, var(--t-surface-deep) 72%, transparent); border: 1px solid var(--t-border); border-radius: var(--t-radius); }
+/* the dice stand in a tray sunk into the cloth */
+.dice-tray { border-radius: 18px; }
+.felt-frame, .felt-deck { display: none; }
+/* rents: one ruled row, a column per number of houses */
+.rent-table { border: 1px solid var(--pb-card-line); border-radius: 4px; overflow: hidden; }
+.rent-table > div { padding: 3px 0 2px; text-align: center; }
+.rent-table > div + div { border-left: 1px solid var(--pb-card-line); }
+.rent-table > div[data-on] { background: var(--t-accent); color: var(--t-accent-contrast); }
+/* «name ........ value», as in a printed list */
+.leader-row { display: flex; align-items: baseline; gap: 6px; }
+.leader-row > :first-child { order: 0; }
+.leader-row > :last-child { order: 2; white-space: nowrap; }
+.leader-row::after { content: ""; order: 1; flex: 1; min-width: 12px; border-bottom: 1.5px dotted currentColor; opacity: 0.35; transform: translateY(-3px); }
+/* the player's own cards on the table, their lower ends under the action panel */
+.deed-rack { display: block; }
+.deed-mini {
+  overflow: hidden;
+  border-radius: 4px 4px 0 0;
+  background-color: var(--pb-card);
+  color: var(--pb-card-ink);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 -2px 5px rgba(0, 0, 0, 0.35);
+}
+.deed-mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 0 4px;
+  font: 700 12px/1 "PT Sans Narrow", "Roboto Condensed", "Arial Narrow", sans-serif;
+}
+.deed-mini-houses {
+  flex: none;
+  min-width: 11px;
+  padding: 1.5px 2px;
+  border-radius: 2px;
+  background: #1F6B40;
+  color: #FFF7E6;
+  font-size: 10px;
+  text-align: center;
+}
+.deed-mini[data-mortgaged] .deed-mini-head { opacity: 0.55; text-decoration: line-through; }
+.deed-slot { border: 1.5px dashed color-mix(in srgb, var(--t-border-strong) 45%, transparent); border-bottom: 0; border-radius: 6px 6px 0 0; }
+/* the full deed: a card with a line printed inside its edge */
+.title-deed { padding: 7px; }
+.deed-inner { border: 1.5px solid var(--t-border-strong); border-radius: 3px; overflow: hidden; }
+.deed-row { padding: 3.5px 6px; margin-inline: -6px; border-radius: 4px; }
+.deed-row[data-on] { background: var(--t-accent); color: var(--t-accent-contrast); }
+.deed-terms { display: flex; margin: 8px 0; border-block: 1px solid var(--t-border-strong); text-align: center; }
+.deed-terms > div { flex: 1; padding: 6px 2px; }
+.deed-terms > div + div { border-left: 1px solid var(--t-border); }
+.deed-terms dt { font-size: 12px; color: var(--t-muted); line-height: 1.2; }
+.deed-terms dd { font-weight: 700; white-space: nowrap; line-height: 1.3; }
+/* a rubber stamp */
+.deed-stamp {
+  position: absolute;
+  right: 4px;
+  padding: 3px 9px 4px;
+  font: 800 17px/1.1 "Bitter", Georgia, serif;
+  color: #A8301F;
+  border: 2.5px solid currentColor;
+  border-radius: 5px;
+  transform: rotate(-9deg);
+  opacity: 0.85;
+}
+/* the final: three steps, the winner in the middle */
+.podium { display: flex; justify-content: center; align-items: flex-end; gap: 3px; padding-top: 104px; border-bottom: 3px solid var(--t-border-strong); }
+.podium > div { flex: 0 1 98px; }
+.podium-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #F3DDA9;
+  background: linear-gradient(180deg, #7A5535, #4A2F1B);
+  border-top: 5px solid #8f6844;
+  border-radius: 3px 3px 0 0;
+}
+.podium > [data-place="1"] .podium-step { height: 50px; font-size: 24px; color: #24150B; background: linear-gradient(180deg, #F0D28E, #D9AC54 46%, #BE8C3C); border-top-color: #F7DFA6; }
+.podium > [data-place="2"] .podium-step { height: 34px; }
+.podium-figure { animation: deal 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.deed-row[data-mine] { background: color-mix(in srgb, var(--t-accent) 12%, transparent); }
+/* goods in the shop; on the house style they are printed cards (.paper) */
+.shop-card {
+  border-radius: var(--t-radius);
+  border: 1px solid color-mix(in srgb, var(--rarity) 50%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--rarity) 18%, var(--t-surface)), var(--t-surface-deep) 55%);
+}
+.shop-card[data-equipped] { outline: 2px solid var(--t-accent); outline-offset: 1px; }
+.shop-rarity { background: var(--rarity); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.track-plan { background: color-mix(in srgb, var(--t-surface-deep) 80%, transparent); border: 1px solid var(--t-border); border-radius: 6px; }
+/* moments: a street bought, a quarter completed (TableMoments) */
+.moment-deed {
+  display: block;
+  width: 118px;
+  overflow: hidden;
+  border-radius: 6px;
+  background-color: var(--pb-card);
+  color: var(--pb-card-ink);
+  border: 1px solid var(--pb-card-line);
+  box-shadow: 0 14px 26px rgba(0, 0, 0, 0.55);
+}
+.moment-bought { animation: moment-bought 1250ms both; }
+@keyframes moment-bought {
+  0% { opacity: 0; transform: scale(1.5); }
+  16% { opacity: 1; transform: scale(1.35); animation-timing-function: linear; }
+  62% { opacity: 1; transform: scale(1.35); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  100% { opacity: 0.2; transform: translateY(34vh) rotate(-6deg) scale(0.45); }
+}
+.moment-stamp { right: 6px; top: 46px; background: rgba(246, 236, 215, 0.88); animation: stamp 260ms 260ms cubic-bezier(0.5, 0, 0.9, 0.5) both; }
+@keyframes stamp {
+  0% { opacity: 0; transform: rotate(-9deg) scale(2.2); }
+  100% { opacity: 1; transform: rotate(-9deg) scale(1); }
+}
+.moment-quarter { animation: moment-out 2300ms both; }
+.moment-quarter .moment-deed { transform-origin: 50% 130%; animation: fan 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes fan {
+  0% { opacity: 0; transform: translateY(70px) rotate(0deg); }
+  100% { opacity: 1; transform: translateY(var(--drop)) rotate(var(--turn)); }
+}
+@keyframes moment-out {
+  0%, 86% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.moment-plate {
+  position: relative;
+  margin-top: -14px;
+  padding: 9px 22px 10px;
+  text-align: center;
+  color: var(--t-accent-contrast);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--t-accent) 72%, white), var(--t-accent) 50%, color-mix(in srgb, var(--t-accent) 84%, black));
+  border-radius: var(--t-btn-radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 10px 24px rgba(0, 0, 0, 0.6), 0 0 44px color-mix(in srgb, var(--t-accent) 45%, transparent);
+  animation: pop-in 320ms 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+/* cards are dealt, not switched on */
+@keyframes deal {
+  0% { opacity: 0; transform: translateY(26px) rotate(-3deg) scale(0.94); }
+  100% { opacity: 1; transform: none; }
+}
+.animate-deal { animation: deal 300ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+@keyframes draw-card {
+  0% { opacity: 0; transform: perspective(700px) translateY(30px) rotateX(-70deg); }
+  60% { opacity: 1; transform: perspective(700px) translateY(-3px) rotateX(9deg); }
+  100% { opacity: 1; transform: none; }
+}
+.animate-draw { animation: draw-card 460ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.animate-bump { animation: bump 320ms ease-out; }
+/* a house just built drops onto its street */
+@keyframes house-drop {
+  0% { transform: translateY(-14px) scale(1.7); opacity: 0; }
+  60% { transform: none; opacity: 1; }
+  78% { transform: scale(1.25, 0.8); }
+  100% { transform: none; }
+}
+.pb-house, .pb-hotel { animation: house-drop 420ms cubic-bezier(0.4, 0, 0.7, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-deal, .animate-draw, .animate-bump, .pb-house, .pb-hotel, .moment-stamp, .moment-plate, .podium-figure { animation: none; }
+  .moment-quarter .moment-deed { animation: none; transform: translateY(var(--drop)) rotate(var(--turn)); }
+  .moment-bought { animation: moment-out 1250ms both; }
+}
+/* a figurine: its foot marks the spot; the one to move has a ring of light under it */
+.pb-token::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -14%;
+  width: 150%;
+  height: 74%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), transparent);
+}
+.pb-token[data-turn]::before {
+  background: radial-gradient(closest-side, currentColor 46%, transparent 48%, transparent 58%, currentColor 60%, transparent 74%);
+  opacity: 0.85;
+  animation: pb-turn 1.3s ease-in-out infinite;
+}
+@keyframes pb-turn {
+  0%, 100% { transform: translateX(-50%) scale(0.94); opacity: 0.55; }
+  50% { transform: translateX(-50%) scale(1.12); opacity: 0.95; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pb-token[data-turn]::before { animation: none; }
+}
+.token-badge-ground { background: radial-gradient(circle at 50% 35%, #F8F0DD, #DDCBA6); }
+
+/* The house board: walnut frame with a brass line, felt cloth, printed paper cells */
+.pb-board[data-board="board_kvartal"] {
+  background: #2c1a10 url("./assets/images/kvartal_walnut.webp") 30% 20% / 160%;
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px #C9A056, 0 0 0 4px #3a2316, 0 0 0 5px #7a5a30, 0 16px 34px 6px rgba(0, 0, 0, 0.62);
+}
+[data-board="board_kvartal"] .pb-cell { border-radius: 3px; }
+[data-board="board_kvartal"] .pb-centre {
+  background:
+    radial-gradient(70% 60% at 42% 34%, rgba(255, 226, 160, 0.20), transparent 70%),
+    radial-gradient(90% 90% at 50% 50%, transparent 50%, rgba(0, 0, 0, 0.42)),
+    url("./assets/images/kvartal_felt.webp") center / 320px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.55);
+}
+[data-board="board_kvartal"] .pb-brand { color: #E9C578; opacity: 0.72; font-family: "Bitter", Georgia, serif; padding-top: 0.75em; }
+/* printed on the cloth in gold: a thin frame with cut corners */
+[data-board="board_kvartal"] .felt-frame {
+  display: block;
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+  background:
+    linear-gradient(#E9C578, #E9C578) top / calc(100% - 20px) 1px,
+    linear-gradient(#E9C578, #E9C578) bottom / calc(100% - 20px) 1px,
+    linear-gradient(#E9C578, #E9C578) left / 1px calc(100% - 20px),
+    linear-gradient(#E9C578, #E9C578) right / 1px calc(100% - 20px),
+    radial-gradient(circle at 0 0, transparent 9px, #E9C578 9.4px 10.1px, transparent 10.5px) top left / 11px 11px,
+    radial-gradient(circle at 100% 0, transparent 9px, #E9C578 9.4px 10.1px, transparent 10.5px) top right / 11px 11px,
+    radial-gradient(circle at 0 100%, transparent 9px, #E9C578 9.4px 10.1px, transparent 10.5px) bottom left / 11px 11px,
+    radial-gradient(circle at 100% 100%, transparent 9px, #E9C578 9.4px 10.1px, transparent 10.5px) bottom right / 11px 11px;
+  background-repeat: no-repeat;
+  opacity: 0.42;
+}
+[data-board="board_kvartal"] .dice-tray {
+  background: radial-gradient(90% 80% at 50% 30%, rgba(0, 0, 0, 0.10), rgba(0, 0, 0, 0.30));
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(180, 230, 200, 0.10), 0 0 0 1.5px rgba(160, 120, 60, 0.55);
+}
+[data-board="board_kvartal"] .felt-deck {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #F6ECD7;
+  border-radius: 4px;
+  color: #FFF7E6;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px rgba(255, 247, 230, 0.28), 0 1px 0 #cfc0a0, 0 2px 0 #f3e8d0, 0 3px 0 #cfc0a0, 0 4px 0 #f3e8d0, 0 5px 0 #b9a680, 0 8px 9px rgba(0, 0, 0, 0.5);
+}
+[data-board="board_kvartal"] .felt-deck-chance { background: #A8301F; transform: rotate(-7deg); }
+[data-board="board_kvartal"] .felt-deck-treasury { background: #2F5C9E; transform: rotate(6deg); }
+.pb-card {
+  background-color: var(--pb-card);
+  color: var(--pb-card-ink);
+  border: 1px solid var(--pb-card-line);
+  border-radius: 12px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+}
+.pb-drawn { overflow: hidden; }
+.pb-drawn-head { padding: 5px 0; font-size: 14px; font-weight: 800; line-height: 1; color: #FFF7E6; background: #A8301F; }
+.pb-deck-treasury .pb-drawn-head { background: #2F5C9E; }
+.pb-card-auction { border-color: rgba(251, 191, 36, 0.65); }
+.pb-card-alert { border-color: rgba(251, 113, 133, 0.75); }
+.deed-photo { border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28); }
+.font-cell { font-family: "PT Sans Narrow", "Roboto Condensed", "Arial Narrow", sans-serif; }
+.pb-btn-done {
+  background-color: #10B981;
+  color: #04130D;
+  border-radius: 12px;
+}
+.pb-wait {
+  background-color: var(--pb-press);
+  border-radius: 12px;
+}
+.pb-dock { border-top: 1px solid var(--pb-line); }
+.pb-dock-icon { color: var(--t-accent); }
+
+/* Phone 2D board: the street being decided on, and dice waiting for a tap */
+.phone-cell-pending {
+  animation: phone-pending 1.1s ease-in-out infinite;
+  z-index: 5;
+}
+@keyframes phone-pending {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.7); }
+}
+.phone-dice-ready {
+  background: color-mix(in srgb, var(--t-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--t-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .phone-cell-pending { animation: none; }
+}
+
+/* The stock greys and cyan accents follow the style everywhere except the cyberpunk
+   one, which they were picked for. */
+[data-ui-theme="theme_dynasty"],
+[data-ui-theme="theme_medieval"],
+[data-ui-theme="theme_anime"],
+[data-ui-theme="theme_steampunk"],
+[data-ui-theme="theme_noir"] {
+  --color-slate-100: color-mix(in srgb, var(--t-text) 92%, var(--t-muted));
+  --color-slate-200: color-mix(in srgb, var(--t-text) 72%, var(--t-muted));
+  --color-slate-300: color-mix(in srgb, var(--t-text) 42%, var(--t-muted));
+  --color-slate-400: var(--t-muted);
+  --color-slate-500: color-mix(in srgb, var(--t-muted) 76%, var(--t-bg));
+  --color-slate-600: color-mix(in srgb, var(--t-muted) 50%, var(--t-bg));
+  --color-slate-700: color-mix(in srgb, var(--t-muted) 32%, var(--t-bg));
+  --color-slate-800: color-mix(in srgb, var(--t-muted) 20%, var(--t-bg));
+  --color-slate-900: var(--t-surface);
+  --color-slate-950: var(--t-surface-deep);
+  --color-cyan-100: color-mix(in srgb, var(--t-accent) 45%, white);
+  --color-cyan-200: color-mix(in srgb, var(--t-accent) 65%, white);
+  --color-cyan-300: color-mix(in srgb, var(--t-accent) 85%, white);
+  --color-cyan-400: var(--t-accent);
+  --color-cyan-500: color-mix(in srgb, var(--t-accent) 85%, black);
+  --color-cyan-950: color-mix(in srgb, var(--t-accent) 18%, var(--t-bg));
+}
+
+/* ============================================================================
+   «КВАРТАЛ»: a real board game on a table. Walnut, green felt, printed paper, brass.
+   ============================================================================ */
+[data-ui-theme="theme_kvartal"] {
+  --font-display: "Bitter", Georgia, serif;
+  --font-sans: "PT Sans", system-ui, sans-serif;
+  --font-mono: "PT Sans", system-ui, sans-serif;
+  --font-cell: "PT Sans Narrow", "PT Sans", sans-serif;
+  font-family: var(--font-sans);
+
+  /* The stock greys and signal colours, warmed up for wood and lamplight */
+  --color-white: #FFF7E6;
+  --color-black: #0E0704;
+  --color-slate-50: #FFF7E6;
+  --color-slate-100: #F7ECD6;
+  --color-slate-200: #EADBBF;
+  --color-slate-300: #DCC9A9;
+  --color-slate-400: #C9B292;
+  --color-slate-500: #A48C6E;
+  --color-slate-600: #7C644A;
+  --color-slate-700: #5C4430;
+  --color-slate-800: #432C1C;
+  --color-slate-900: #2A1A10;
+  --color-slate-950: #1A0F08;
+  --color-cyan-100: #FBEBC8;
+  --color-cyan-200: #F3DDA9;
+  --color-cyan-300: #E9C578;
+  --color-cyan-400: #DDB05A;
+  --color-cyan-500: #C79A4B;
+  --color-cyan-950: #35230F;
+  --color-sky-200: #CFE3EC;
+  --color-sky-300: #A9CEDF;
+  --color-sky-400: #7FB6CF;
+  --color-sky-500: #5E9FBE;
+  --color-amber-100: #FBEBC8;
+  --color-amber-200: #F3DDA9;
+  --color-amber-300: #EBCB84;
+  --color-amber-400: #DDB05A;
+  --color-amber-500: #C79A4B;
+  --color-amber-600: #A67A33;
+  --color-amber-950: #35230F;
+  --color-emerald-200: #C9E6C4;
+  --color-emerald-300: #A9D9A6;
+  --color-emerald-400: #7FBF86;
+  --color-emerald-500: #4C9A6A;
+  --color-emerald-600: #3E7F5B;
+  --color-emerald-950: #14301F;
+  --color-lime-300: #B9D69A;
+  --color-lime-400: #9CC47C;
+  --color-rose-100: #F9DDD3;
+  --color-rose-200: #F4C5B8;
+  --color-rose-300: #F0A392;
+  --color-rose-400: #DD7461;
+  --color-rose-500: #C4513D;
+  --color-rose-600: #A83F2E;
+  --color-rose-950: #3A1710;
+  --color-pink-200: #F2C9D2;
+  --color-pink-300: #E8A9B8;
+  --color-pink-400: #D9788F;
+  --color-pink-500: #C0587F;
+
+  --pb-press: rgba(247, 236, 214, 0.07);
+  --pb-line: rgba(212, 168, 96, 0.25);
+  --pb-money: #8A3A17;
+  --pb-good: #A9D9A6;
+  --pb-bad: #F0A392;
+  --pb-warn: #F0D28E;
+  --pb-chip: #F3E8D0;
+  --pb-chip-line: rgba(60, 36, 18, 0.35);
+  --pb-card: #F6ECD7;
+  --pb-card-ink: #241B12;
+  --pb-card-muted: #77614A;
+  --pb-card-line: rgba(60, 36, 18, 0.30);
+  --pb-card-money: #8A3A17;
+  --pb-card-good: #1F7044;
+  --pb-card-bad: #A03122;
+  --pb-card-link: #8A3A17;
+}
+body[data-state] { font-family: var(--font-sans); }
+
+[data-ui-theme="theme_kvartal"] .font-display { letter-spacing: 0; }
+
+/* --- the table: walnut under one warm lamp --- */
+[data-ui-theme="theme_kvartal"] .pb-screen {
+  background:
+    radial-gradient(110% 60% at 50% 32%, rgba(255, 200, 130, 0.24), transparent 66%),
+    radial-gradient(130% 90% at 50% 40%, transparent 42%, rgba(8, 4, 2, 0.6)),
+    url("./assets/images/kvartal_slab.webp") center / 576px #2a1a10;
+}
+
+/* --- buttons: brass plates and dark wood --- */
+[data-ui-theme="theme_kvartal"] .btn-theme-primary {
+  background: linear-gradient(180deg, #F0D28E 0%, #D9AC54 46%, #BE8C3C 100%);
+  color: #24150B;
+  border: 1px solid #80591F;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 225, 0.75), inset 0 -2px 3px rgba(92, 56, 14, 0.45), 0 4px 9px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 0 rgba(255, 243, 205, 0.55);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #F7DFA6 0%, #E2B862 46%, #C99845 100%);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-primary:active:not(:disabled) {
+  box-shadow: inset 0 2px 4px rgba(92, 56, 14, 0.55), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-primary:disabled { box-shadow: none; text-shadow: none; }
+[data-ui-theme="theme_kvartal"] .btn-theme-secondary {
+  background: linear-gradient(180deg, #387453, #2A5F43 60%, #245039);
+  color: #F7ECD6;
+  border: 1px solid #173A28;
+  box-shadow: inset 0 1px 0 rgba(220, 255, 230, 0.30), 0 4px 9px rgba(0, 0, 0, 0.45);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-secondary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #4A8F69, #336E50 60%, #2A5C42);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-surface {
+  background: linear-gradient(180deg, #4B3020, #37220F 100%) #3a2416;
+  color: #F7ECD6;
+  border: 1px solid rgba(212, 168, 96, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 170, 0.14), 0 3px 7px rgba(0, 0, 0, 0.42);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-surface:hover:not(:disabled) {
+  background: linear-gradient(180deg, #5A3B28, #432B15 100%) #432b1a;
+}
+/* the chosen tab is a raised piece of lighter wood: brass is kept for the main action */
+[data-ui-theme="theme_kvartal"] .tab-theme-active {
+  background: linear-gradient(180deg, #7A5535, #5F3F25);
+  color: #FFF7E6;
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 226, 170, 0.45), inset 0 0 0 1px rgba(235, 203, 132, 0.5), 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+[data-ui-theme="theme_kvartal"] .pb-tool,
+[data-ui-theme="theme_kvartal"] .pb-tabs {
+  background: rgba(18, 9, 4, 0.5);
+  border-color: transparent;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 214, 150, 0.13);
+}
+[data-ui-theme="theme_kvartal"] .pb-tool:active { background: rgba(18, 9, 4, 0.8); }
+/* over the 3D table the camera buttons need a ground of their own */
+[data-ui-theme="theme_kvartal"] [data-testid="board-3d-stage"] .pb-tabs { background: rgba(30, 17, 9, 0.88); }
+/* the front rail of the table: the action buttons and the dock */
+[data-ui-theme="theme_kvartal"] .pb-rail {
+  background: linear-gradient(180deg, #41291A 0, #2C1A0F 26px, #1D1009 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.35), 0 -1px 0 #120904, 0 -8px 16px rgba(0, 0, 0, 0.5);
+}
+[data-ui-theme="theme_kvartal"] .pb-dock { border-top-color: transparent; }
+
+/* --- windows: the lid of the game's box, dark wood with an inlaid brass line --- */
+[data-ui-theme="theme_kvartal"] [role="dialog"] > .theme-surface:not(.paper) {
+  background:
+    linear-gradient(180deg, rgba(255, 214, 150, 0.10), transparent 90px),
+    linear-gradient(rgba(26, 14, 7, 0.55), rgba(20, 10, 5, 0.72)),
+    url("./assets/images/kvartal_slab.webp") center top / 576px #24150b;
+  border-color: #100804;
+  box-shadow: inset 0 0 0 1px rgba(255, 224, 165, 0.16), inset 0 0 0 4px rgba(12, 6, 3, 0.45), inset 0 0 0 5px rgba(212, 168, 96, 0.42), 0 24px 50px rgba(0, 0, 0, 0.65);
+}
+
+/* --- phone play screen --- */
+[data-ui-theme="theme_kvartal"] .pb-chip {
+  color: #241B12;
+  border-radius: 5px;
+  background-image: url("./assets/images/kvartal_paper.webp");
+}
+[data-ui-theme="theme_kvartal"] .player-plate { box-shadow: inset 0 0 0 1px var(--pb-chip-line), inset 0 -3px 0 var(--seat), 0 3px 6px rgba(0, 0, 0, 0.5); }
+[data-ui-theme="theme_kvartal"] .player-plate[data-turn] {
+  background-image: linear-gradient(color-mix(in srgb, var(--seat) 16%, transparent), color-mix(in srgb, var(--seat) 16%, transparent)), url("./assets/images/kvartal_paper.webp");
+  box-shadow: inset 0 0 0 2px var(--seat), inset 0 -4px 0 var(--seat), 0 0 0 1px #F3DDA9, 0 5px 12px rgba(0, 0, 0, 0.6);
+}
+[data-ui-theme="theme_kvartal"] .pb-btn-done {
+  background: linear-gradient(180deg, #387453, #2A5F43 60%, #234F38);
+  color: #F7ECD6;
+  border-radius: 9px;
+  border: 1px solid #173a28;
+  box-shadow: inset 0 1px 0 rgba(220, 255, 230, 0.35), 0 4px 9px rgba(0, 0, 0, 0.5);
+}
+[data-ui-theme="theme_kvartal"] .pb-feed { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+[data-board="board_kvartal"] .phone-dice-ready {
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), 0 0 0 2px #E9C578, 0 0 18px rgba(233, 197, 120, 0.4);
+}
+/* the paper card has a thin printed line inside its edge */
+[data-ui-theme="theme_kvartal"] .street-card { box-shadow: inset 0 0 0 1px #fff8e6, 0 14px 26px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.4); }
+
+/* --- printed paper: cards, deeds, letters. Inside, the greys turn into ink --- */
+[data-ui-theme="theme_kvartal"] .pb-card,
+[data-ui-theme="theme_kvartal"] .paper {
+  border-radius: 7px;
+  background-color: #F6ECD7;
+  background-image: url("./assets/images/kvartal_paper.webp");
+  border: 1px solid #cdb890;
+  box-shadow: 0 1px 0 #fff8e6 inset, 0 12px 24px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+[data-ui-theme="theme_kvartal"] .paper {
+  color: #241B12;
+  --t-text: #241B12;
+  --t-muted: #77614A;
+  --t-accent: #8A3A17;
+  --t-accent-hover: #A3481F;
+  --t-accent-contrast: #FFF7E6;
+  --t-border: rgba(60, 36, 18, 0.28);
+  --t-border-strong: rgba(60, 36, 18, 0.55);
+  --t-surface: #F1E3C6;
+  --t-surface-deep: #EADAB9;
+  --t-surface-elev: #FBF4E4;
+  --color-white: #241B12;
+  --color-slate-100: #2E2318;
+  --color-slate-200: #3B2D1F;
+  --color-slate-300: #4F3E2C;
+  --color-slate-400: #77614A;
+  --color-slate-500: #8B745A;
+  --color-slate-600: #A8906F;
+  --color-slate-700: #C3AE8C;
+  --color-slate-800: #D6C4A3;
+  --color-slate-900: #EADAB9;
+  --color-slate-950: #EADAB9;
+  --color-cyan-200: #8A3A17;
+  --color-cyan-300: #8A3A17;
+  --color-cyan-400: #A3481F;
+  --color-amber-100: #5E3A10;
+  --color-amber-200: #6E4312;
+  --color-amber-300: #8A3A17;
+  --color-amber-400: #A3661B;
+  --color-emerald-200: #1F7044;
+  --color-emerald-300: #1F7044;
+  --color-emerald-400: #2C8455;
+  --color-rose-200: #A03122;
+  --color-rose-300: #A03122;
+  --color-rose-400: #B8372C;
+  --color-sky-300: #2F5C9E;
+  --color-lime-300: #4F7A2A;
+  --color-pink-200: #96395C;
+}
+/* a paper row or section inside a window: it lies on the window, it does not float */
+[data-ui-theme="theme_kvartal"] .paper-flat { box-shadow: 0 1px 0 #fff8e6 inset, 0 2px 5px rgba(0, 0, 0, 0.45); --tw-ring-shadow: 0 0 #0000; }
+[data-ui-theme="theme_kvartal"] .shop-card[data-equipped] { outline-color: #EBCB84; }
+/* buttons on paper stay the wooden and brass ones */
+[data-ui-theme="theme_kvartal"] .paper .btn-theme-surface { --color-white: #FFF7E6; --t-text: #F7ECD6; }
+
+/* --- themed scrollbar --- */
+[data-ui-theme="theme_kvartal"] ::-webkit-scrollbar-track { background: rgba(26, 15, 8, 0.4); }
+[data-ui-theme="theme_kvartal"] ::-webkit-scrollbar-thumb { background: rgba(212, 168, 96, 0.35); }
+
+/* ============================================================================
+   TITLE SCREEN: photo of the table, name on top, one stack of buttons under the thumb
+   ============================================================================ */
+.game-logo-word {
+  display: block;
+  font-family: var(--t-display-font);
+  font-weight: 800;
+  font-size: clamp(46px, 14.5vw, 60px);
+  line-height: 1;
+  letter-spacing: var(--t-display-tracking);
+  color: var(--t-accent);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+}
+.game-logo-tag {
+  margin-top: 8px;
+  font-size: 15px;
+  color: var(--t-text);
+  text-shadow: 0 1px 4px #000;
+}
+[data-ui-theme="theme_kvartal"] .game-logo-word {
+  color: #F3DDA9;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 0 #7a5420, 0 2px 0 #5c3c14, 0 6px 14px rgba(0, 0, 0, 0.6);
+}
+.title-hero { object-position: center; }
+.title-shade {
+  background: linear-gradient(180deg, var(--shade-mid) 0, transparent 26%, transparent 52%, var(--shade-mid) 74%, var(--shade-left) 100%);
+}
+.title-grid {
+  display: flex;
+  flex-direction: column;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+}
+.title-logo { margin-top: 14px; }
+.title-actions {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.title-rules {
+  color: var(--t-text);
+  background: color-mix(in srgb, var(--t-surface-deep) 72%, transparent);
+  border-radius: var(--t-btn-radius);
+}
+.title-mini {
+  min-height: 58px;
+  border-radius: var(--t-radius);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--t-text);
+  background: color-mix(in srgb, var(--t-surface) 76%, transparent);
+  border: 1px solid var(--t-border);
+}
+.title-mini:active { background: var(--t-surface-elev); }
+
+/* Short phones: the figurine on the far side would stand right behind the tagline */
+@media (max-aspect-ratio: 9/10) and (max-height: 680px) {
+  .game-logo-tag { display: none; }
+}
+
+/* Wide screens: the name and the buttons on the left, the table on the right */
+@media (min-aspect-ratio: 9/10) {
+  .title-hero { object-position: right center; }
+  .title-shade {
+    background: linear-gradient(90deg, var(--shade-left) 0%, var(--shade-mid) 34%, transparent 62%);
+  }
+  .title-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 460px) 1fr;
+    grid-template-rows: auto 1fr auto 1fr;
+    padding: clamp(12px, 3vh, 28px) clamp(20px, 5vw, 72px);
+  }
+  .title-top { grid-column: 1 / -1; grid-row: 1; }
+  .title-logo { grid-row: 3; margin: 0; align-self: end; }
+  .title-actions { grid-row: 4; margin-top: clamp(14px, 4vh, 34px); align-content: start; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .title-wide { grid-column: 1 / -1; }
+  .game-logo-word { font-size: clamp(44px, 11vh, 88px); }
+  .game-logo-tag { font-size: clamp(14px, 2.3vh, 19px); }
+}
+/* A phone on its side: everything in one screen */
+@media (min-aspect-ratio: 9/10) and (max-height: 460px) {
+  .title-grid { grid-template-rows: auto auto 1fr; }
+  .title-logo { grid-row: 2; margin-top: 2px; }
+  .title-actions { grid-row: 3; margin-top: 10px; gap: 7px; }
+  .title-actions button { min-height: 44px; }
+  .game-logo-tag { display: none; }
 }

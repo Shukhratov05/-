@@ -9,66 +9,38 @@ export interface PanPoint {
 }
 
 export interface Board2DBounds {
-  /** Board side in px; for the phone board that fills its viewport see width/height. */
+  /** Board side in px at 100%: the whole board just fits the view. */
   boardSize: number;
-  boardWidth: number;
-  boardHeight: number;
-  minZoom: number;
   maxZoom: number;
+  /** Smallest zoom at which the street names are easy to read. */
+  readableZoom: number;
   maxPanX: number;
   maxPanY: number;
   canSwipe: boolean;
 }
 
+/** Room around the board for its frame and shadow. */
+const BOARD_MARGIN = 16;
+/** Board side at which a street cell is about 33 px wide. */
+const READABLE_SIDE = 386;
+
 /**
- * Computes responsive 2D Monopoly board pixel size and swipe/pan boundaries
- * so that every city tile remains legible and reachable via touch/mouse swipe
- * on mobile portrait, mobile landscape, and desktop viewports.
+ * Size of the flat board and how far it can be moved: 100% is the whole board,
+ * a larger zoom overflows the view and unlocks swiping.
  */
-export function compute2DBoardBounds(
-  viewport: BoardViewportSize,
-  zoom: number,
-  minReadableSize = 640,
-  /** Phones: the board is a rectangle of this size (its viewport at 100%), not a square. */
-  fillBase?: BoardViewportSize | null
-): Board2DBounds {
+export function compute2DBoardBounds(viewport: BoardViewportSize, zoom: number): Board2DBounds {
   const vw = Math.max(200, viewport.width);
   const vh = Math.max(200, viewport.height);
-  if (fillBase) {
-    const overX = fillBase.width * zoom - vw;
-    const overY = fillBase.height * zoom - vh;
-    const zoomed = zoom > 1.001;
-    const panX = zoomed && overX > 2 ? Math.ceil(overX / 2 + 12) : 0;
-    const panY = zoomed && overY > 2 ? Math.ceil(overY / 2 + 12) : 0;
-    return {
-      boardSize: fillBase.width,
-      boardWidth: fillBase.width,
-      boardHeight: fillBase.height,
-      minZoom: 1,
-      maxZoom: 2.5,
-      maxPanX: panX,
-      maxPanY: panY,
-      canSwipe: panX > 0 || panY > 0,
-    };
-  }
-  const boardSize = Math.max(minReadableSize, Math.min(vw, 760));
-  const fitZoom = Math.min(1, Math.min(vw / boardSize, vh / boardSize));
-  const minZoom = Math.max(0.3, Math.floor(fitZoom * 20) / 20);
-  const maxZoom = 2.2;
-
-  const scaledSize = boardSize * zoom;
-  const overflowX = scaledSize - vw;
-  const overflowY = scaledSize - vh;
-
+  const boardSize = Math.min(vw, vh) - BOARD_MARGIN;
+  const scaled = boardSize * zoom + BOARD_MARGIN;
+  const overflowX = scaled - vw;
+  const overflowY = scaled - vh;
   const maxPanX = overflowX > 2 ? Math.ceil(overflowX / 2 + 12) : 0;
   const maxPanY = overflowY > 2 ? Math.ceil(overflowY / 2 + 12) : 0;
-
   return {
     boardSize,
-    boardWidth: boardSize,
-    boardHeight: boardSize,
-    minZoom,
-    maxZoom,
+    maxZoom: Math.max(2, Number((800 / boardSize).toFixed(2))),
+    readableZoom: Math.max(1, Math.ceil((READABLE_SIDE / boardSize) * 20) / 20),
     maxPanX,
     maxPanY,
     canSwipe: maxPanX > 0 || maxPanY > 0,
@@ -229,7 +201,7 @@ export function compute3DCameraPreset(
   const dirY = isPortrait ? 0.93 : 0.862;
   const dirZ = isPortrait ? 0.367 : 0.507;
   const frontCornerOffset = halfBoard * dirZ;
-  const fill = isPortrait ? 0.97 : 0.92;
+  const fill = isPortrait ? 0.97 : 0.86;
   const reqByWidth = halfBoard / (tanHalfFov * safeAspect * fill) + frontCornerOffset;
   const reqByHeight = (halfBoard * 1.04) / (tanHalfFov * 0.92) + frontCornerOffset * 0.5;
   const dist = Math.max(22.5, Math.min(41, Math.max(reqByWidth, reqByHeight)));

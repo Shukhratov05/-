@@ -7,9 +7,11 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { DISTRICT_COLORS, getBoardTiles } from '../game/catalog';
+import { getBoardTiles } from '../game/catalog';
 import { getPlayerActionHints, groupHasBuildings, type ProposeTradeInput } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TradeOffer } from '../game/types';
+import { tileAccent } from './Board2D';
+import { TradeOutlookHint } from './ProHints';
 
 export interface TradeModalProps {
   open: boolean;
@@ -144,11 +146,7 @@ export function TradeModal({
         {list.map((tile) => {
           const own = gameState.ownership[tile.id];
           const selected = selectedIds.includes(tile.id);
-          const stripeHex = tile.group
-            ? DISTRICT_COLORS[tile.group].hex
-            : tile.kind === 'station'
-            ? '#38BDF8'
-            : '#A3E635';
+          const stripeHex = tileAccent(tile, true);
           const prog = tile.group ? hints.colorGroupProgress[tile.group] : null;
 
           return (
@@ -185,7 +183,7 @@ export function TradeModal({
               <span
                 className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] font-bold shrink-0 ${
                   selected
-                    ? 'bg-cyan-400 border-cyan-300 text-slate-950'
+                    ? 'tab-theme-active border-transparent'
                     : 'border-white/25 text-transparent'
                 }`}
               >
@@ -205,7 +203,7 @@ export function TradeModal({
       } inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center sm:p-4`}
       role="dialog"
       aria-modal="true"
-      aria-label="Торг и обмен между игроками"
+      aria-label="Обмен между игроками"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -220,7 +218,7 @@ export function TradeModal({
             <h3 className="font-display text-sm sm:text-base font-bold flex items-center gap-2">
               <ArrowLeftRight className="w-4 h-4 theme-accent-text shrink-0" />
               <span className="truncate">
-                {initialCounterOffer ? 'Встречное предложение' : 'Торг и обмен'}
+                {initialCounterOffer ? 'Встречное предложение' : 'Обмен'}
               </span>
             </h3>
             <p className="text-[11px] theme-muted truncate mt-0.5">
@@ -267,7 +265,7 @@ export function TradeModal({
         {/* Two-sided Trade Builder */}
         <div className="flex-1 overflow-y-auto px-4 py-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* LEFT: MY OFFER */}
-          <div className="theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
+          <div className="paper paper-flat theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-bold flex items-center gap-1.5">
                 <span
@@ -355,14 +353,14 @@ export function TradeModal({
           </div>
 
           {/* RIGHT: REQUEST FROM PARTNER */}
-          <div className="theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
+          <div className="paper paper-flat theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-bold flex items-center gap-1.5">
                 <span
                   className="w-2.5 h-2.5 rounded-full"
                   style={{ backgroundColor: target.color }}
                 />
-                Вы просите у {target.name}
+                {target.name} отдаёт
               </div>
               <span className="font-mono-num text-[11px] theme-accent-text font-semibold">
                 {target.money.toLocaleString('ru-RU')} {cur}
@@ -374,7 +372,7 @@ export function TradeModal({
               requestTileIds,
               (id) => toggleId(requestTileIds, setRequestTileIds, id),
               targetHints,
-              `У ${target.name} нет городов без домов`
+              'Нет городов без домов для обмена'
             )}
 
             {/* Cash input + quick chips */}
@@ -448,14 +446,24 @@ export function TradeModal({
           className="px-4 py-3 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
           style={{ borderTop: '1px solid var(--t-border)' }}
         >
-          <div className="text-[11px] theme-muted flex items-center gap-1.5 min-w-0">
-            <Sparkles className="w-3.5 h-3.5 theme-accent-text shrink-0" />
-            <span className="truncate">
-              {target.isBot
-                ? 'Бот оценит выгоду сделки и ответит мгновенно'
-                : `${target.name} получит уведомление и сможет принять или сделать встречное`}
-            </span>
-          </div>
+          {canSubmit ? (
+            <div className="flex-1 min-w-0">
+              <TradeOutlookHint
+                gameState={gameState}
+                localPlayerId={me.id}
+                deal={{ fromPlayerId: me.id, toPlayerId: target.id, offerTileIds, requestTileIds, offerMoney, requestMoney, offerJailCards, requestJailCards }}
+              />
+            </div>
+          ) : (
+            <div className="text-[11px] theme-muted flex items-center gap-1.5 min-w-0">
+              <Sparkles className="w-3.5 h-3.5 theme-accent-text shrink-0" />
+              <span className="truncate">
+                {target.isBot
+                  ? 'Бот оценит выгоду сделки и ответит мгновенно'
+                  : `${target.name} получит уведомление и сможет принять или сделать встречное`}
+              </span>
+            </div>
+          )}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"

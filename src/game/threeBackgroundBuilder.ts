@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tablePhoto } from './threeTableBoard';
 
 export interface Background3DSpec {
   id: string;
@@ -18,9 +19,41 @@ export interface Background3DSpec {
   particleHex: string;
   particleCount: number;
   particleShape: 'mote' | 'petal' | 'ember' | 'snowflake' | 'diamond';
+  /** One warm lamp over the table instead of the studio light. */
+  lamp?: boolean;
+}
+
+/** The scene's lights that a background may retune. */
+export interface LightRig {
+  hemi: THREE.HemisphereLight;
+  key: THREE.DirectionalLight;
+  rim: THREE.DirectionalLight;
+  fill: THREE.DirectionalLight;
+  /** Side of the shadow map in px; 0 where shadows are off (software renderers). */
+  shadowSize: number;
 }
 
 export const BACKGROUND_3D_SPECS: Record<string, Background3DSpec> = {
+  bg_walnut: {
+    id: 'bg_walnut',
+    sceneBgHex: '#120A06',
+    fogHex: '#120A06',
+    fogNear: 34,
+    fogFar: 78,
+    rimLightHex: '#C8D4E8',
+    rimIntensity: 0.12,
+    fillLightHex: '#FFE2BC',
+    fillIntensity: 0.18,
+    skyTopHex: '#0B0604',
+    skyMidHex: '#1C1009',
+    skyHorizonHex: '#2E1A0F',
+    tableBaseHex: '#24150C',
+    tableLineHex: '#C79A4B',
+    particleHex: '#FFC478',
+    particleCount: 0,
+    particleShape: 'mote',
+    lamp: true,
+  },
   bg_obsidian: {
     id: 'bg_obsidian',
     sceneBgHex: '#060C1A',
@@ -179,7 +212,7 @@ export function getBackground3DSpec(bgId?: string): Background3DSpec {
   if (bgId && bgId in BACKGROUND_3D_SPECS) {
     return BACKGROUND_3D_SPECS[bgId];
   }
-  return BACKGROUND_3D_SPECS.bg_obsidian;
+  return BACKGROUND_3D_SPECS.bg_walnut;
 }
 
 function createSkyDomeTexture(spec: Background3DSpec): THREE.CanvasTexture {
@@ -200,7 +233,22 @@ function createSkyDomeTexture(spec: Background3DSpec): THREE.CanvasTexture {
   ctx.fillRect(0, 0, w, h);
 
   // Add distinctive sky art per background
-  if (spec.id === 'bg_synthwave') {
+  if (spec.id === 'bg_walnut') {
+    // a dim room: a few lamps far out of focus
+    for (const [x, y, r, a] of [
+      [0.12, 0.44, 46, 0.2], [0.2, 0.39, 30, 0.13], [0.37, 0.46, 38, 0.15], [0.52, 0.4, 54, 0.12],
+      [0.63, 0.45, 32, 0.2], [0.78, 0.41, 44, 0.15], [0.9, 0.46, 36, 0.18],
+    ]) {
+      const g = ctx.createRadialGradient(w * x, h * y, r * 0.2, w * x, h * y, r);
+      g.addColorStop(0, `rgba(255, 196, 120, ${a})`);
+      g.addColorStop(0.8, `rgba(255, 176, 96, ${a * 0.7})`);
+      g.addColorStop(1, 'rgba(255, 176, 96, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(w * x, h * y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (spec.id === 'bg_synthwave') {
     // Glowing striped retro-wave sun at horizon
     const sunX = w * 0.5;
     const sunY = h * 0.49;
@@ -577,11 +625,12 @@ export function apply3DBackground(
   scene: THREE.Scene,
   bgGroup: THREE.Group,
   tableMat: THREE.MeshStandardMaterial,
-  rimLight: THREE.DirectionalLight,
-  fillLight: THREE.DirectionalLight,
+  rig: LightRig,
   bgId: string,
   maxAnisotropy: number,
-  disposeGroupFn: (obj: THREE.Object3D) => void
+  disposeGroupFn: (obj: THREE.Object3D) => void,
+  /** The board on the table is paper and wood: the studio light meant for dark boards would bleach it. */
+  paperBoard = false
 ): Background3DHandle {
   const spec = getBackground3DSpec(bgId);
 
@@ -592,19 +641,50 @@ export function apply3DBackground(
   // 1. Scene background, fog, and lighting tint
   scene.background = new THREE.Color(spec.sceneBgHex);
   scene.fog = new THREE.Fog(spec.fogHex, spec.fogNear, spec.fogFar);
-  rimLight.color.set(spec.rimLightHex);
-  rimLight.intensity = spec.rimIntensity;
-  fillLight.color.set(spec.fillLightHex);
-  fillLight.intensity = spec.fillIntensity;
+  rig.rim.color.set(spec.rimLightHex);
+  rig.rim.intensity = spec.rimIntensity;
+  rig.fill.color.set(spec.fillLightHex);
+  rig.fill.intensity = spec.fillIntensity;
+  const lamp = Boolean(spec.lamp);
+  rig.hemi.color.set(lamp ? '#FFE9CC' : '#E6F0FF');
+  rig.hemi.groundColor.set(lamp ? '#3A2314' : '#1E293B');
+  const dim = paperBoard ? 0.5 : 1;
+  rig.hemi.intensity = lamp ? 0.24 : 0.96 * dim;
+  rig.key.intensity = lamp ? 0.12 : 1.52 * dim;
+  rig.rim.intensity *= dim;
+  rig.fill.intensity *= dim;
+  rig.key.castShadow = rig.shadowSize > 0 && !lamp;
+  scene.environmentIntensity = lamp ? 0.24 : dim;
+  if (lamp) {
+    // a lamp over the player's left shoulder: a pool of light that fades towards the edges
+    const spot = new THREE.SpotLight('#FFD9A6', 1240, 0, 0.74, 0.8, 2);
+    spot.position.set(-7.5, 17.5, 6.5);
+    spot.target.position.set(0.4, 0, 0.6);
+    if (rig.shadowSize > 0) {
+      spot.castShadow = true;
+      spot.shadow.mapSize.set(rig.shadowSize, rig.shadowSize);
+      spot.shadow.camera.near = 6;
+      spot.shadow.camera.far = 42;
+      spot.shadow.bias = -0.0004;
+      spot.shadow.normalBias = 0.02;
+      spot.shadow.radius = 5;
+    }
+    bgGroup.add(spot, spot.target);
+  }
 
   // 2. Textured tabletop
   if (tableMat.map) {
     tableMat.map.dispose();
   }
-  tableMat.map = createTabletopTexture(spec, maxAnisotropy);
-  tableMat.color.set('#FFFFFF');
+  const wood = lamp ? tablePhoto('walnut', 3.3, 3.3, maxAnisotropy) : null;
+  tableMat.map = lamp ? wood : createTabletopTexture(spec, maxAnisotropy);
+  tableMat.color.set(lamp ? (wood ? '#E8D8C8' : '#5A3A24') : '#FFFFFF');
   tableMat.roughness = spec.id === 'bg_gold_vault' || spec.id === 'bg_aurora' ? 0.35 : 0.62;
   tableMat.metalness = spec.id === 'bg_gold_vault' || spec.id === 'bg_synthwave' ? 0.32 : 0.14;
+  if (lamp) {
+    tableMat.roughness = 0.62;
+    tableMat.metalness = 0;
+  }
   tableMat.needsUpdate = true;
 
   // 3. 360-degree procedural sky dome
@@ -646,6 +726,8 @@ export function apply3DBackground(
     bgGroup.add(r2);
     orbitRings.push(r2);
   }
+
+  if (spec.particleCount === 0) return { particles: null, particleSeeds: [], orbitRings };
 
   // 5. Floating ambient 3D particles around the board perimeter (never obscuring board tiles)
   let pGeo: THREE.BufferGeometry;

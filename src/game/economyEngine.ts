@@ -13,6 +13,27 @@ import type {
   ShopCategory,
 } from './types.ts';
 
+/** «Квартал»: the look every player starts with. */
+export const HOUSE_STYLE = {
+  theme: 'theme_kvartal',
+  board: 'board_kvartal',
+  dice: 'dice_ivory',
+  background: 'bg_walnut',
+} as const;
+
+/**
+ * Hands the house style to a profile made before it existed and puts it on once.
+ * What the player owned stays theirs. Returns whether anything changed.
+ */
+export function grantHouseStyle(profile: PlayerProfile): boolean {
+  if (profile.ownedItems.includes(HOUSE_STYLE.theme)) return false;
+  for (const id of Object.values(HOUSE_STYLE).reverse()) {
+    if (!profile.ownedItems.includes(id)) profile.ownedItems.unshift(id);
+  }
+  profile.equipped = { ...profile.equipped, ...HOUSE_STYLE };
+  return true;
+}
+
 export function createDefaultProfile(
   userId: string,
   displayName: string,
@@ -32,23 +53,19 @@ export function createDefaultProfile(
     botWins: 0,
     botGames: 0,
     ownedItems: [
-      // Neon is the house style, matching the default board
-      'theme_cyberpunk',
+      'theme_kvartal',
       'theme_dynasty',
-      'board_neon_city',
+      'board_kvartal',
       'token_crystal',
-      'dice_plasma',
+      'dice_ivory',
       'frame_basic',
-      'bg_obsidian',
+      'bg_walnut',
       'emoji_stonks',
     ],
     equipped: {
-      theme: 'theme_cyberpunk',
-      board: 'board_neon_city',
       token: 'token_crystal',
-      dice: 'dice_plasma',
       frame: 'frame_basic',
-      background: 'bg_obsidian',
+      ...HOUSE_STYLE,
     },
     claimedAchievements: [],
     stats: {

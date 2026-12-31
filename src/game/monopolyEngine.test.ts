@@ -438,10 +438,10 @@ test('applyAfkTimeoutAction advances stalled turn and getPlayerActionHints compu
   assert.equal(hints.colorGroupProgress.brown.isMonopoly, true);
   assert.equal(hints.colorGroupProgress.brown.owned, 2);
   assert.equal(hints.colorGroupProgress.brown.total, 2);
-  assert.ok(hints.buildableTileIds.includes(1));
-  assert.ok(hints.buildableTileIds.includes(3));
+  // Only what the bank would really allow: build evenly, no mortgage in a group with houses
+  assert.deepEqual(hints.buildableTileIds, [3]);
   assert.deepEqual(hints.sellableHouseTileIds, [1]);
-  assert.deepEqual(hints.mortgageableTileIds, [3]);
+  assert.deepEqual(hints.mortgageableTileIds, []);
   assert.deepEqual(hints.redeemableTileIds, [5]);
 
   // AFK timeout on awaiting_end_turn hands turn cleanly to p2
@@ -563,4 +563,10 @@ test('a match shorter than the minimum rounds pays no coins (no surrender farmin
   assert.equal(reward.seasonalPointsEarned, 0);
   state.turnNumber = MIN_REWARD_TURNS;
   assert.ok(computeMatchRewards(state, 'p1').coinsEarned > 0);
+});
+
+test('players with the same name are told apart in a match', () => {
+  const mk = (id: string, name: string) => ({ id, name, isBot: false, equipped: baseEquipped });
+  const state = createInitialGameState([mk('a', 'Али'), mk('b', 'Али'), mk('c', 'Вера'), mk('d', 'Али')], 'friends', 'names', 'world');
+  assert.deepEqual(state.players.map((p) => p.name), ['Али', 'Али 2', 'Вера', 'Али 3']);
 });

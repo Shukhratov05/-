@@ -60,8 +60,8 @@ test('bot commands format rich HTML safely, show accurate balance, support Russi
   const leaderboard = [
     {
       userId: 'seed_1',
-      displayName: 'Артём Неон',
-      username: 'artem_neon',
+      displayName: 'Артём Белов',
+      username: 'artem_belov',
       frameId: 'frame_gold_aura',
       tokenId: 'token_crown',
       rankedPoints: 1840,
@@ -83,7 +83,7 @@ test('bot commands format rich HTML safely, show accurate balance, support Russi
   assert.equal(escapeHtml('<b>A & B</b>'), '&lt;b&gt;A &amp; B&lt;/b&gt;');
 
   const startReply = handleBotCommand('/start', ctx);
-  assert.ok(startReply.htmlText.includes('<b>3D МОНОПОЛИЯ'));
+  assert.ok(startReply.htmlText.includes('<b>КВАРТАЛ'));
   assert.ok(startReply.htmlText.includes('Elyor &lt;Pro&gt; &amp; Co'));
   assert.ok(startReply.htmlText.includes('<code>1 200</code> коинов'));
   assert.ok(!startReply.text.includes('<b>'), 'plain text strips HTML tags');
@@ -124,11 +124,11 @@ test('bot commands format rich HTML safely, show accurate balance, support Russi
   assert.equal(inviteReply.buttons[0].url, 'https://demo.example.com/?startapp=room_ABC123');
 
   const profileReply = handleBotCommand('/profile', ctx);
-  assert.ok(profileReply.htmlText.includes('Киберпанк 2099'));
+  assert.ok(profileReply.htmlText.includes('Стиль: Квартал'));
   assert.ok(profileReply.htmlText.includes('1 200'));
 
   const topReply = handleBotCommand('/top', ctx);
-  assert.ok(topReply.htmlText.includes('Артём Неон'));
+  assert.ok(topReply.htmlText.includes('Артём Белов'));
   assert.ok(topReply.htmlText.includes('🥇'));
 
   const roomReply = handleBotCommand('/room', ctx);

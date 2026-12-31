@@ -76,6 +76,7 @@ export type ShopCategory =
 export type ItemRarity = 'standard' | 'rare' | 'epic' | 'seasonal';
 
 export type BoardSculptureStyle =
+  | 'table'
   | 'tower'
   | 'pagoda'
   | 'pyramid'
@@ -375,6 +376,16 @@ export interface MonopolyGameState {
   worthHistory?: Record<string, number[]>;
   /** Bot trade offers already made: `${botId}:${tileId}` -> round, so bots don't repeat them every turn. */
   botTradeAttempts?: Record<string, number>;
+  /** More players short of cash (a card made everyone pay); they settle one after another. */
+  debtQueue?: Array<{ debtorId: string; creditorId: string | null }>;
+  /** The third failed try in jail: this roll is walked once the fine is paid. */
+  jailExitRoll?: number | null;
+  /** Streets of players who went bankrupt to the bank, waiting to be auctioned. */
+  bankAuctionQueue?: number[];
+  /** After the running auctions the current player starts their turn (the previous one gave up). */
+  rollAfterAuction?: boolean;
+  /** Decks whose jail pass is in some player's hand. */
+  jailPassesOut?: string[];
   /** Set only while a card's "double rent" landing resolves. */
   nextRentMultiplier?: number;
   logs: GameLogEntry[];
