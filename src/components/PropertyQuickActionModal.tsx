@@ -22,6 +22,7 @@ import {
 import type { BoardTile, MonopolyGameState, TileOwnership } from '../game/types';
 import { tileAccent } from './Board2D';
 import { CityPhotoTile } from './CityPhotoTile';
+import { BankStockLine, BuildPlanLine } from './ProHints';
 
 export type QuickPropertyActionKind = 'build' | 'mortgage' | 'redeem' | 'sell' | null;
 
@@ -204,9 +205,19 @@ export function PropertyQuickActionModal({
                       </button>
                     );
                   })}
+                  {groups.map((t) => (
+                    <BuildPlanLine
+                      key={`plan_${t.group}`}
+                      gameState={gameState}
+                      localPlayerId={localPlayerId}
+                      tileId={t.id}
+                      label={groups.length > 1 ? t.shortName : undefined}
+                    />
+                  ))}
                 </div>
               );
             })()}
+            {mode === 'build' && <BankStockLine gameState={gameState} />}
             {filteredEntries.map(({ tile, own }) => {
               const stripeHex = tileAccent(tile);
               const isMono = hasFullMonopoly(gameState, localPlayerId, tile);

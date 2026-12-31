@@ -38,6 +38,7 @@ import type { MonopolyGameState } from '../game/types';
 import { Board2D, BoardCentre, fmt, type BoardSkin2D, type Peek } from './Board2D';
 import { TokenSprite } from './IconsAndSprites';
 import type { BoardViewMode } from './MonopolyBoard';
+import { CustomBid, DecisionHint } from './ProHints';
 
 export interface PhoneBoard2DProps {
   gameState: MonopolyGameState;
@@ -104,6 +105,8 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   // What the player tapped: a street or a player. A new decision of theirs closes it.
   const [peek, setPeek] = useState<Peek>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [ownBid, setOwnBid] = useState(false);
+  useEffect(() => setOwnBid(false), [myBid]);
   const needsMe = (isMyTurn && gameState.phase === 'awaiting_buy') || myBid || myDebt;
   useEffect(() => {
     if (needsMe) setPeek(null);
@@ -185,8 +188,10 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     const price = tiles[auction.tileId].price;
     const step = (k: number) => Math.max(50, Math.round((price * k) / 50) * 50);
     const min = auction.highestBidderId === null ? auction.currentBid : auction.currentBid + auction.minIncrement;
-    const bids = Array.from(new Set([min, auction.currentBid + step(0.1), auction.currentBid + step(0.25)])).filter((b) => b >= min);
-    actions = (
+    const bids = Array.from(new Set([min, auction.currentBid + step(0.1)])).filter((b) => b >= min);
+    actions = ownBid ? (
+      <CustomBid min={min} max={myCash} step={auction.minIncrement} onBid={props.onAuctionBid} onClose={() => setOwnBid(false)} />
+    ) : (
       <>
         <button type="button" className={`${secondary} pb-text-bad`} onClick={props.onAuctionPass}>
           Пас
@@ -196,6 +201,9 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
             {fmt(b)}
           </button>
         ))}
+        <button type="button" disabled={myCash < min} className={secondary} onClick={() => setOwnBid(true)}>
+          Своя
+        </button>
       </>
     );
   } else if (isMyTurn && gameState.phase === 'awaiting_buy' && pending) {
@@ -446,12 +454,18 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
 
       {/* Actions: always here, under the thumb */}
       <section className="shrink-0 px-1.5 pb-1.5" aria-label="Действия хода" data-testid="phone-actions">
-        <div className="flex items-center justify-between h-6 px-1 text-[12px]" data-testid="turn-owner">
+        <div className="flex items-center justify-between gap-2 h-6 px-1 text-[12px]" data-testid="turn-owner">
           <span className="truncate font-bold" style={{ color: isMyTurn || !active ? undefined : seatInk(active.color) }}>
             {isMyTurn ? 'Ваш ход' : active?.name}
             <span className="theme-muted font-semibold"> · {isMyTurn && gameState.phase === 'awaiting_buy' ? 'Покупка' : phaseText}</span>
           </span>
-          {props.timer ?? (gameState.lastDice && <span className="theme-muted font-mono-num">🎲 {gameState.lastDice[0]}+{gameState.lastDice[1]}</span>)}
+          <DecisionHint
+            gameState={gameState}
+            localPlayerId={localPlayerId}
+            quiet={rollingAnim}
+            otherwise={!props.timer && gameState.lastDice && <span className="theme-muted font-mono-num whitespace-nowrap">🎲 {gameState.lastDice[0]}+{gameState.lastDice[1]}</span>}
+          />
+          {props.timer}
         </div>
         <div className="flex items-stretch gap-1.5">{actions}</div>
       </section>

@@ -11,6 +11,7 @@ import { getBoardTiles } from '../game/catalog';
 import { getPlayerActionHints, groupHasBuildings, type ProposeTradeInput } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TradeOffer } from '../game/types';
 import { tileAccent } from './Board2D';
+import { TradeOutlookHint } from './ProHints';
 
 export interface TradeModalProps {
   open: boolean;
@@ -439,6 +440,16 @@ export function TradeModal({
             </div>
           </div>
         </div>
+
+        {canSubmit && (
+          <div className="px-4 pt-2 shrink-0">
+            <TradeOutlookHint
+              gameState={gameState}
+              localPlayerId={me.id}
+              deal={{ fromPlayerId: me.id, toPlayerId: target.id, offerTileIds, requestTileIds, offerMoney, requestMoney, offerJailCards, requestJailCards }}
+            />
+          </div>
+        )}
 
         {/* Footer Summary + Submit */}
         <div

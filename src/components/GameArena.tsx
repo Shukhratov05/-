@@ -81,6 +81,7 @@ import {
 import { RareComboOverlay } from './RareComboOverlay';
 import { GameOverModal, PauseModal } from './StatusModals';
 import { TradeModal } from './TradeModal';
+import { CustomBid, DecisionHint, TradeOutlookHint } from './ProHints';
 
 interface RollToastData {
   id: number;
@@ -207,6 +208,7 @@ export function GameArena({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [quickActionModal, setQuickActionModal] = useState<QuickPropertyActionKind>(null);
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
+  const [ownBidOpen, setOwnBidOpen] = useState(false);
   const [counterOfferTarget, setCounterOfferTarget] = useState<TradeOffer | null>(null);
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
   const [floatingReactions, setFloatingReactions] = useState<
@@ -1202,11 +1204,11 @@ export function GameArena({
         auction.highestBidderId === null
           ? auction.currentBid
           : auction.currentBid + auction.minIncrement;
-      // Steps grow with the street's price: 5%, 10% and 25% (in 50s)
+      // Steps grow with the street's price: 5% and 10% (in 50s); anything else is «Своя»
       const step = (k: number) => Math.max(50, Math.round((auctionTile.price * k) / 50) * 50);
       const bidOptions = [
         { label: `Ставка ${minBid}`, amount: minBid },
-        ...[0.1, 0.25]
+        ...[0.1]
           .map((k) => auction.currentBid + step(k))
           .filter((amount) => amount > minBid)
           .map((amount) => ({ label: `${amount}`, amount })),
@@ -1230,7 +1232,23 @@ export function GameArena({
               {renderTimerBadge()}
             </div>
           </div>
-          {isMyAuctionTurn ? (
+          {isMyAuctionTurn && (
+            <div className="flex text-[12px]">
+              <DecisionHint gameState={gameState} localPlayerId={localPlayerId} />
+            </div>
+          )}
+          {isMyAuctionTurn && ownBidOpen && myCash >= minBid ? (
+            <CustomBid
+              min={minBid}
+              max={myCash}
+              step={auction.minIncrement}
+              onBid={(amount) => {
+                setOwnBidOpen(false);
+                onAuctionBid(amount);
+              }}
+              onClose={() => setOwnBidOpen(false)}
+            />
+          ) : isMyAuctionTurn ? (
             <div className="flex items-center gap-1.5">
               {bidOptions.map((opt) => (
                 <button
@@ -1243,6 +1261,14 @@ export function GameArena({
                   {opt.label}
                 </button>
               ))}
+              <button
+                type="button"
+                disabled={myCash < minBid}
+                onClick={() => setOwnBidOpen(true)}
+                className="btn-theme-surface px-2.5 py-1.5 min-h-[44px] text-[11px] font-semibold whitespace-nowrap disabled:opacity-40"
+              >
+                Своя
+              </button>
               <button
                 type="button"
                 onClick={onAuctionPass}
@@ -2173,6 +2199,11 @@ export function GameArena({
                         ? `Покупка: ${pendingTile.name}`
                         : 'Завершение хода'}
                     </div>
+                    {gameState.phase !== 'awaiting_auction' && (
+                      <div className="flex text-[12px] mt-0.5">
+                        <DecisionHint gameState={gameState} localPlayerId={localPlayerId} />
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <NeonDiceFace
@@ -2634,6 +2665,8 @@ export function GameArena({
                   Эта улица закроет сопернику весь квартал — он сможет строить дома.
                 </div>
               )}
+
+              <TradeOutlookHint gameState={gameState} localPlayerId={localPlayerId} deal={pendingTrade} onPaper />
 
               <div className="flex items-center gap-2 pt-1">
                 <button

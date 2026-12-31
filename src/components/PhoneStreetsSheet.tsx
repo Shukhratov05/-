@@ -16,6 +16,7 @@ import {
 } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState } from '../game/types';
 import { tileAccent } from './Board2D';
+import { BankStockLine, BuildPlanLine } from './ProHints';
 
 const fmt = (n: number) => n.toLocaleString('ru-RU');
 
@@ -83,6 +84,7 @@ export function PhoneStreetsSheet({
           {mine.length === 0 && (
             <p className="py-8 text-center text-[13.5px] theme-muted">Улиц пока нет. Встаньте на свободную и купите её.</p>
           )}
+          {mine.some((g) => hasFullMonopoly(gameState, localPlayerId, g[0])) && <BankStockLine gameState={gameState} />}
           {mine.map((group) => {
             const first = group.find(owns)!;
             const count = group.filter(owns).length;
@@ -106,6 +108,7 @@ export function PhoneStreetsSheet({
                     </button>
                   ) : null}
                 </div>
+                {full && !debt && <BuildPlanLine gameState={gameState} localPlayerId={localPlayerId} tileId={first.id} />}
                 {group.filter(owns).map((t) => {
                   const own = gameState.ownership[t.id]!;
                   const buildBlock = getBuildBlockReason(gameState, t.id, localPlayerId);

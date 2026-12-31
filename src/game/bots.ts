@@ -126,7 +126,7 @@ function dangerReserve(state: MonopolyGameState, playerId: string): number {
 
 /* ---------- trades ---------- */
 
-type Deal = Pick<
+export type Deal = Pick<
   TradeOffer,
   'fromPlayerId' | 'toPlayerId' | 'offerTileIds' | 'requestTileIds' | 'offerMoney' | 'requestMoney'
 > & { offerJailCards?: number; requestJailCards?: number };
@@ -151,6 +151,9 @@ export interface TradeOutlook {
   /** Change of each side's chances: 0.1 = ten percent better than before. */
   from: number;
   to: number;
+  /** Chances to win (0-1) before and after the deal. */
+  fromChances: [number, number];
+  toChances: [number, number];
   /** Colour groups the deal completes, as a tile of the group. */
   completesFrom: number[];
   completesTo: number[];
@@ -169,7 +172,15 @@ export function tradeOutlook(state: MonopolyGameState, deal: Deal): TradeOutlook
       .filter((g) => g.every((id) => after.owner[id] === seat) && !g.every((id) => before.owner[id] === seat))
       .map((g) => g[0]);
   const gain = (seat: number) => (seat < 0 || !a[seat] ? 0 : b[seat] / a[seat] - 1);
-  return { from: gain(from), to: gain(to), completesFrom: closes(from), completesTo: closes(to) };
+  const chances = (seat: number): [number, number] => [a[seat] ?? 0, b[seat] ?? 0];
+  return {
+    from: gain(from),
+    to: gain(to),
+    fromChances: chances(from),
+    toChances: chances(to),
+    completesFrom: closes(from),
+    completesTo: closes(to),
+  };
 }
 
 /** What a beginner sees: prices on the cards, a little extra for the last street of a colour. */
