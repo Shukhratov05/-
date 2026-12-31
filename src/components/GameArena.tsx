@@ -1077,8 +1077,23 @@ export function GameArena({
   }, [turnPanelEl]);
   // Phones held upright: the tip is part of the turn panel, not a layer over the board
   const coachInline = !isLandscape && viewport.w < 1024;
+  const phonePortrait = viewport.w < 640 && viewport.h > viewport.w;
+  // On the phone 2D map the turn panel is inside the board, so the tip goes under the board
+  const tipUnderBoard = phonePortrait && viewMode === 'map';
   const coachShownRef = useRef({ matchId: gameState.id, count: 0 });
   const dismissCoachTip = useCallback(() => setCoachTip(null), []);
+  const phoneTipCard =
+    coachTip && coachInline ? (
+      <CoachTipCard
+                    inline
+                    tipId={coachTip}
+                    onDismiss={dismissCoachTip}
+                    onTurnOff={() => {
+                      coach.turnOff();
+                      setCoachTip(null);
+                    }}
+                  />
+    ) : null;
   const coachWantsKey = coachWants.join(',');
   useEffect(() => {
     // keep the shown tip while its situation lasts; otherwise show the next new one
@@ -2023,7 +2038,8 @@ export function GameArena({
                   Boolean(coachTip && coachInline)
                 }
                 turnPanelPx={turnPanelPx || undefined}
-                phonePortrait={viewport.w < 640 && viewport.h > viewport.w}
+                phonePortrait={phonePortrait}
+                phoneTip={tipUnderBoard ? phoneTipCard : null}
                 // Phone turn panel: who moves, what to do, one big action button
                 turnPanel={
               <div ref={setTurnPanelEl} className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
@@ -2066,18 +2082,7 @@ export function GameArena({
                     </span>
                   )}
                 </div>
-                {/* on very short phones the 2D board's centre has no room for a tip */}
-                {coachTip && coachInline && !(viewMode === 'map' && viewport.w < 640 && viewport.h < 700) && (
-                  <CoachTipCard
-                    inline
-                    tipId={coachTip}
-                    onDismiss={dismissCoachTip}
-                    onTurnOff={() => {
-                      coach.turnOff();
-                      setCoachTip(null);
-                    }}
-                  />
-                )}
+{!tipUnderBoard && phoneTipCard}
                 {renderPrimaryTurnControls(false, false)}
               </div>
                 }

@@ -65,7 +65,7 @@ describe('2D Board Swipe/Pan & Rotated Landscape Camera Math', () => {
   });
 });
 
-describe('Phone 2D map that fills the screen', () => {
+describe('Phone 2D map that spans the screen', () => {
   it('uses the whole viewport at 100% and pans only when zoomed in', () => {
     const view = { width: 396, height: 552 };
     const fit = compute2DBoardBounds(view, 1, 640, view);

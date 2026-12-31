@@ -124,6 +124,7 @@ export function MonopolyBoard({
   tallTurnPanel = false,
   turnPanelPx,
   turnPanel,
+  phoneTip,
   phonePortrait = false,
 }: {
   gameState: MonopolyGameState;
@@ -146,6 +147,8 @@ export function MonopolyBoard({
   turnPanelPx?: number;
   /** The phone turn panel. The board places it: in its own centre on the phone 2D map, else below. */
   turnPanel?: React.ReactNode;
+  /** Beginner's tip for the phone 2D map: shown under the board in place of the event feed. */
+  phoneTip?: React.ReactNode;
   /** A phone held upright: the 2D map fills the screen between the header and the bottom menu. */
   phonePortrait?: boolean;
 }) {
@@ -238,8 +241,8 @@ export function MonopolyBoard({
   });
   const trackScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Phone 2D map: the board is a rectangle as tall as the screen allows, with the turn
-  // panel in its empty centre. Zoomed in, the panel moves below so its buttons stay reachable.
+  // Phone 2D map: a square board across the whole screen width, with the turn panel in its
+  // empty centre and the latest events under it. Zoomed in, the panel moves below so its buttons stay reachable.
   const fillMode = phonePortrait && !landscapeMode && viewMode === 'map';
   const panelInCentre = fillMode && zoom <= 1.001;
   const [fillBase, setFillBase] = useState<{ width: number; height: number } | null>(null);
@@ -247,6 +250,12 @@ export function MonopolyBoard({
   const CORNER_FR = fillMode ? 1.45 : 1.16;
   const cellW = bounds.boardWidth / (9 + CORNER_FR * 2);
   const cellH = bounds.boardHeight / (9 + CORNER_FR * 2);
+  // room left under the square board (header, toolbar and bottom menu take 230 px)
+  const underBoardH =
+    panelInCentre && typeof window !== 'undefined' ? window.innerHeight - 230 - bounds.boardHeight - 12 : 0;
+  const showTip = Boolean(phoneTip) && underBoardH >= 76;
+  const feedH = underBoardH - (showTip ? 86 : 0);
+  const feedLines = Math.min(7, Math.floor((feedH - 34) / 18));
   const centreH = (bounds.boardHeight / (9 + CORNER_FR * 2)) * 9;
 
   // Track exact 2D board viewport dimensions on mobile, desktop, and landscape toggle
@@ -661,7 +670,7 @@ export function MonopolyBoard({
             landscapeMode
               ? 'flex-1 min-h-0'
               : panelInCentre
-                ? 'h-[calc(100dvh-230px)] min-h-[320px]'
+                ? 'aspect-square mx-auto min-w-[300px]'
               : turnPanelPx
                 ? // phone: the map leaves exactly the turn panel's room, so «Купить» stays above the menu
                   'h-[min(104vw,calc(100dvh-var(--board-reserve)))] min-h-[220px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
@@ -670,6 +679,7 @@ export function MonopolyBoard({
           style={{
             borderColor: theme.border,
             boxShadow: `0 0 36px ${theme.centerGlow}`,
+            ...(panelInCentre ? { width: 'min(100%, calc(100dvh - 230px))' } : {}),
             ...(turnPanelPx ? ({ ['--board-reserve' as string]: `${232 + turnPanelPx}px` } as React.CSSProperties) : {}),
           }}
           onPointerDown={handlePointerDown}
@@ -741,7 +751,7 @@ export function MonopolyBoard({
                 <div
                   className={`relative z-10 flex-col items-center gap-2 ${
                     fillMode ? 'w-full flex-1 min-h-0 justify-center text-center' : 'max-w-[90%]'
-                  } ${bounds.canSwipe || (panelInCentre && centreH - (turnPanelPx ?? 220) < 130) ? 'hidden' : 'flex'}`}
+                  } ${bounds.canSwipe || (panelInCentre && centreH - (turnPanelPx ?? 220) < 160) ? 'hidden' : 'flex'}`}
                 >
                   <div className="text-[10px] sm:text-xs font-medium tracking-wider text-cyan-300/90">
                     {edition.name} · Ход {gameState.turnNumber} ·{' '}
@@ -897,7 +907,7 @@ export function MonopolyBoard({
                 const sideTile = tile.gridCol === 0 || tile.gridCol === 10;
                 const textW = cellW * (sideTile ? CORNER_FR : 1) - (owner ? 12 : 8);
                 // Side cells are low: an occupied one shows the token and the name, without the price
-                const lowAndBusy = fillMode && sideTile && tile.gridRow > 0 && tile.gridRow < 10 && (occupants.length > 0 || cellH < 33);
+                const lowAndBusy = fillMode && sideTile && tile.gridRow > 0 && tile.gridRow < 10 && (occupants.length > 0 || cellH < 30.5);
                 const sideRow = fillMode && sideTile && tile.gridRow > 0 && tile.gridRow < 10;
                 // short phones: one line for the name, a smaller price, and none at all in the lowest cells
                 const lowRow = sideRow && cellH < 40;
@@ -943,7 +953,7 @@ export function MonopolyBoard({
                           ? owner.color
                           : 'rgba(71, 85, 105, 0.72)',
                       // owned: a thick ring in the owner's colour, readable on the zoomed-out map
-                      borderWidth: owner && !isSelected && !isPending ? 3 : undefined,
+                      borderWidth: owner && !isSelected && !isPending ? (lowRow ? 2 : 3) : undefined,
                       boxShadow: isActiveHere
                         ? `inset 0 0 12px ${activePlayer.color}66`
                         : isMonopoly && owner
@@ -1050,7 +1060,7 @@ export function MonopolyBoard({
                     </div>
 
                       {/* Owner Strip at Bottom Edge */}
-                      {owner && (
+                      {owner && !lowRow && (
                         <div
                           className="relative z-10 h-[3px] w-full rounded-full mt-[1px] shrink-0"
                           style={{ backgroundColor: owner.color }}
@@ -1062,6 +1072,34 @@ export function MonopolyBoard({
               })}
             </div>
         </div>
+      )}
+
+      {/* Phone 2D map: what just happened, in the room left under the square board */}
+      {showTip && <div className="overflow-hidden max-h-[76px] shrink-0">{phoneTip}</div>}
+      {feedLines >= 1 && (
+        <button
+          type="button"
+          onClick={onOpenChronicle}
+          data-testid="board-feed"
+          aria-label="Открыть хронику партии"
+          className="w-full theme-surface px-3 py-2 text-left overflow-hidden flex flex-col justify-start"
+          style={{ height: feedH }}
+        >
+          <span className="w-full flex items-center justify-between text-[11px] font-bold leading-[18px]">
+            <span className="inline-flex items-center gap-1 theme-accent-text">
+              <ScrollText className="w-3 h-3" /> Хроника
+            </span>
+            <span className="theme-muted font-semibold">Вся ›</span>
+          </span>
+          {gameState.logs.slice(0, feedLines).map((l, i) => (
+            <span
+              key={l.id}
+              className={`block w-full truncate shrink-0 text-[11.5px] leading-[18px] ${i === 0 ? 'text-white' : 'theme-muted'}`}
+            >
+              {l.text}
+            </span>
+          ))}
+        </button>
       )}
 
       {/* MODE 2: PORTRAIT-OPTIMIZED SWIPEABLE STREET TRACK ("ЛЕНТА ПУТИ") WITH CITY PHOTOS */}
