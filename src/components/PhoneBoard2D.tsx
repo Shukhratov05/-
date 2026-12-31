@@ -324,7 +324,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
           role="tab"
           aria-selected={viewMode === mode}
           onClick={() => props.onChangeViewMode(mode)}
-          className={`relative h-[38px] px-2.5 rounded-md text-[13px] font-bold inline-flex items-center justify-center gap-1 before:absolute before:-inset-y-1 before:inset-x-0 ${sideways ? 'flex-1' : ''} ${viewMode === mode ? 'tab-theme-active' : 'theme-muted'}`}
+          className={`relative h-[38px] min-w-[44px] px-2 min-[390px]:px-2.5 rounded-md text-[13px] font-bold inline-flex items-center justify-center gap-1 before:absolute before:-inset-y-1 before:inset-x-0 ${sideways ? 'flex-1' : ''} ${viewMode === mode ? 'tab-theme-active' : 'theme-muted'}`}
         >
           {!sideways && <Icon className="w-3.5 h-3.5 hidden min-[430px]:block" />} {label}
         </button>
@@ -341,7 +341,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
       aria-label="Скорость ботов"
       className="pb-tool shrink-0 max-[339px]:hidden h-11 px-2 text-[13px] font-bold inline-flex items-center gap-1"
     >
-      {!sideways && <FastForward className="w-4 h-4 fill-current" strokeWidth={0} />} {props.botsFast ? '×2' : '×1'}
+      {!sideways && <FastForward className="w-4 h-4 fill-current max-[389px]:hidden" strokeWidth={0} />} {props.botsFast ? '×2' : '×1'}
     </button>
   );
   const more = (
@@ -587,7 +587,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   return (
     <div className="pb-screen h-dvh w-full flex flex-col overflow-hidden select-none" data-testid="phone-board">
       {/* Match controls: only what is used during play; the rest is behind «⋯» */}
-      <header className="pb-bar shrink-0 flex items-center gap-2 px-1.5 pt-1.5 relative z-30">
+      <header className="pb-bar shrink-0 flex items-center gap-1 min-[390px]:gap-2 px-1.5 pt-1.5 relative z-30">
         {controls}
         <div className="flex-1 flex justify-center">{tabs}</div>
         {speed}

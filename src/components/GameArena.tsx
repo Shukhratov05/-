@@ -1277,7 +1277,7 @@ export function GameArena({
 
               <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <div className="p-2.5 rounded-xl theme-surface-deep border border-emerald-500/30 space-y-1">
-                  <div className="text-[10px] font-bold text-emerald-300 uppercase">
+                  <div className="text-[12.5px] font-bold text-emerald-300">
                     Вы получите
                   </div>
                   {pendingTrade.offerTileIds.map((tid) => {
@@ -1289,8 +1289,8 @@ export function GameArena({
                           className="w-2 h-2 rounded-sm shrink-0"
                           style={{ backgroundColor: t ? tileAccent(t, true) : undefined }}
                         />
-                        <span className="font-semibold text-white truncate flex-1">{t?.shortName}</span>
-                        <span className="font-mono-num text-[10px] theme-muted shrink-0">
+                        <span className="text-[13.5px] font-semibold text-white truncate flex-1">{t?.shortName}</span>
+                        <span className="font-mono-num text-[12px] theme-muted shrink-0">
                           {t?.price}
                           {own?.mortgaged ? ' · залог' : ''}
                         </span>
@@ -1313,7 +1313,7 @@ export function GameArena({
                 </div>
 
                 <div className="p-2.5 rounded-xl theme-surface-deep border border-rose-500/30 space-y-1">
-                  <div className="text-[10px] font-bold text-rose-300 uppercase">
+                  <div className="text-[12.5px] font-bold text-rose-300">
                     Вы отдадите
                   </div>
                   {pendingTrade.requestTileIds.map((tid) => {
@@ -1325,8 +1325,8 @@ export function GameArena({
                           className="w-2 h-2 rounded-sm shrink-0"
                           style={{ backgroundColor: t ? tileAccent(t, true) : undefined }}
                         />
-                        <span className="font-semibold text-white truncate flex-1">{t?.shortName}</span>
-                        <span className="font-mono-num text-[10px] theme-muted shrink-0">
+                        <span className="text-[13.5px] font-semibold text-white truncate flex-1">{t?.shortName}</span>
+                        <span className="font-mono-num text-[12px] theme-muted shrink-0">
                           {t?.price}
                           {own?.mortgaged ? ' · залог' : ''}
                         </span>
@@ -1366,7 +1366,7 @@ export function GameArena({
                 <button
                   type="button"
                   onClick={onAcceptTrade}
-                  className="flex-1 btn-theme-primary py-2.5 min-h-[44px] font-display text-xs font-bold"
+                  className="flex-1 btn-theme-primary py-2.5 min-h-[48px] font-display text-[15px] font-bold"
                 >
                   Принять
                 </button>
@@ -1376,14 +1376,14 @@ export function GameArena({
                     setCounterOfferTarget(pendingTrade);
                     setTradeModalOpen(true);
                   }}
-                  className="btn-theme-secondary px-3 py-2.5 min-h-[44px] text-xs font-semibold whitespace-nowrap"
+                  className="btn-theme-secondary px-3 py-2.5 min-h-[48px] text-[13px] font-bold whitespace-nowrap"
                 >
                   Встречное
                 </button>
                 <button
                   type="button"
                   onClick={onDeclineTrade}
-                  className="btn-theme-surface px-3 py-2.5 min-h-[44px] text-xs font-semibold"
+                  className="btn-theme-surface px-3 py-2.5 min-h-[48px] text-[13px] font-bold"
                 >
                   Отклонить
                 </button>

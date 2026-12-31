@@ -432,32 +432,15 @@
   50% { transform: translate3d(0, -2.5px, 0); }
 }
 
-@keyframes token-hop {
-  0%, 100% { transform: translateY(0) scale(1); }
-  45% { transform: translateY(-9px) scale(1.15); }
-}
-
 @keyframes shockwave-ring {
   0% { transform: scale(0.4); opacity: 0.95; }
   100% { transform: scale(2.4); opacity: 0; }
-}
-
-@keyframes float-drift {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-6px); }
 }
 
 @keyframes coin-rise {
   0% { transform: translateY(14px) scale(0.8); opacity: 0; }
   25% { opacity: 1; }
   100% { transform: translateY(-38px) scale(1.05); opacity: 0; }
-}
-
-@keyframes cash-float-up {
-  0% { transform: translateY(8px) scale(0.86); opacity: 0; }
-  18% { transform: translateY(-2px) scale(1.06); opacity: 1; }
-  75% { transform: translateY(-22px) scale(1); opacity: 1; }
-  100% { transform: translateY(-34px) scale(0.95); opacity: 0; }
 }
 
 @keyframes reaction-pop {
@@ -500,24 +483,12 @@
   animation: tg-dice-ready-float 1.8s ease-in-out infinite;
 }
 
-.animate-token-hop {
-  animation: token-hop 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 .animate-shockwave {
   animation: shockwave-ring 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-float-drift {
-  animation: float-drift 4.5s ease-in-out infinite;
-}
-
 .animate-coin-rise {
   animation: coin-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-cash-float {
-  animation: cash-float-up 1550ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-reaction-pop {
@@ -549,11 +520,8 @@
   .animate-tg-shadow-land,
   .animate-tg-shadow-full,
   .animate-tg-dice-ready,
-  .animate-token-hop,
   .animate-shockwave,
-  .animate-float-drift,
   .animate-coin-rise,
-  .animate-cash-float,
   .animate-reaction-pop {
     animation: none !important;
   }
@@ -656,7 +624,6 @@
   --pb-card-ink: #FFFFFF;
   --pb-card-muted: #A8B4C6;
   --pb-card-line: rgba(255, 255, 255, 0.15);
-  --pb-card-tile: rgba(255, 255, 255, 0.07);
   --pb-card-money: #FCD34D;
   --pb-card-good: var(--pb-good);
   --pb-card-bad: var(--pb-bad);
@@ -1085,7 +1052,6 @@
   --pb-card-ink: #241B12;
   --pb-card-muted: #77614A;
   --pb-card-line: rgba(60, 36, 18, 0.30);
-  --pb-card-tile: rgba(90, 58, 28, 0.10);
   --pb-card-money: #8A3A17;
   --pb-card-good: #1F7044;
   --pb-card-bad: #A03122;
@@ -1096,7 +1062,6 @@ body[data-state] { font-family: var(--font-sans); }
 [data-ui-theme="theme_kvartal"] .font-display { letter-spacing: 0; }
 
 /* --- the table: walnut under one warm lamp --- */
-[data-ui-theme="theme_kvartal"] .on-table,
 [data-ui-theme="theme_kvartal"] .pb-screen {
   background:
     radial-gradient(110% 60% at 50% 32%, rgba(255, 200, 130, 0.24), transparent 66%),
@@ -1120,7 +1085,7 @@ body[data-state] { font-family: var(--font-sans); }
 }
 [data-ui-theme="theme_kvartal"] .btn-theme-primary:disabled { box-shadow: none; text-shadow: none; }
 [data-ui-theme="theme_kvartal"] .btn-theme-secondary {
-  background: linear-gradient(180deg, #3F7F5C, #2B6045 60%, #245039);
+  background: linear-gradient(180deg, #387453, #2A5F43 60%, #245039);
   color: #F7ECD6;
   border: 1px solid #173A28;
   box-shadow: inset 0 1px 0 rgba(220, 255, 230, 0.30), 0 4px 9px rgba(0, 0, 0, 0.45);
@@ -1151,6 +1116,8 @@ body[data-state] { font-family: var(--font-sans); }
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 214, 150, 0.13);
 }
 [data-ui-theme="theme_kvartal"] .pb-tool:active { background: rgba(18, 9, 4, 0.8); }
+/* over the 3D table the camera buttons need a ground of their own */
+[data-ui-theme="theme_kvartal"] [data-testid="board-3d-stage"] .pb-tabs { background: rgba(30, 17, 9, 0.88); }
 /* the front rail of the table: the action buttons and the dock */
 [data-ui-theme="theme_kvartal"] .pb-rail {
   background: linear-gradient(180deg, #41291A 0, #2C1A0F 26px, #1D1009 100%);
@@ -1180,7 +1147,7 @@ body[data-state] { font-family: var(--font-sans); }
   box-shadow: inset 0 0 0 2px var(--seat), inset 0 -4px 0 var(--seat), 0 0 0 1px #F3DDA9, 0 5px 12px rgba(0, 0, 0, 0.6);
 }
 [data-ui-theme="theme_kvartal"] .pb-btn-done {
-  background: linear-gradient(180deg, #3E7F5B, #2A5F43 60%, #234F38);
+  background: linear-gradient(180deg, #387453, #2A5F43 60%, #234F38);
   color: #F7ECD6;
   border-radius: 9px;
   border: 1px solid #173a28;
