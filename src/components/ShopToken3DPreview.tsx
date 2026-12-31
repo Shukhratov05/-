@@ -185,7 +185,7 @@ async function flushSnapshots() {
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 0.84;
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
     const pmrem = new THREE.PMREMGenerator(renderer);

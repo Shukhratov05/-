@@ -874,7 +874,7 @@
   border-radius: 3px;
   box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.55);
 }
-[data-board="board_kvartal"] .pb-brand { color: #E9C578; opacity: 0.72; font-family: "Bitter", Georgia, serif; padding-top: 0.22em; }
+[data-board="board_kvartal"] .pb-brand { color: #E9C578; opacity: 0.72; font-family: "Bitter", Georgia, serif; padding-top: 0.75em; }
 /* printed on the cloth in gold: a thin frame with cut corners */
 [data-board="board_kvartal"] .felt-frame {
   display: block;

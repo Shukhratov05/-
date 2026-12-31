@@ -202,7 +202,7 @@ export function TradeModal({
       } inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center sm:p-4`}
       role="dialog"
       aria-modal="true"
-      aria-label="Торг и обмен между игроками"
+      aria-label="Обмен между игроками"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -217,7 +217,7 @@ export function TradeModal({
             <h3 className="font-display text-sm sm:text-base font-bold flex items-center gap-2">
               <ArrowLeftRight className="w-4 h-4 theme-accent-text shrink-0" />
               <span className="truncate">
-                {initialCounterOffer ? 'Встречное предложение' : 'Торг и обмен'}
+                {initialCounterOffer ? 'Встречное предложение' : 'Обмен'}
               </span>
             </h3>
             <p className="text-[11px] theme-muted truncate mt-0.5">

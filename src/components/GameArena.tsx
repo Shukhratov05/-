@@ -941,7 +941,7 @@ export function GameArena({
   const dockActions = [
     {
       id: 'trade' as const,
-      label: 'Торг',
+      label: 'Обмен',
       icon: TradeIcon,
       active: canOpenTrade || hasIncomingTrade,
       badge: hasIncomingTrade ? 1 : 0,

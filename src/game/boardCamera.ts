@@ -201,7 +201,7 @@ export function compute3DCameraPreset(
   const dirY = isPortrait ? 0.93 : 0.862;
   const dirZ = isPortrait ? 0.367 : 0.507;
   const frontCornerOffset = halfBoard * dirZ;
-  const fill = isPortrait ? 0.97 : 0.92;
+  const fill = isPortrait ? 0.97 : 0.86;
   const reqByWidth = halfBoard / (tanHalfFov * safeAspect * fill) + frontCornerOffset;
   const reqByHeight = (halfBoard * 1.04) / (tanHalfFov * 0.92) + frontCornerOffset * 0.5;
   const dist = Math.max(22.5, Math.min(41, Math.max(reqByWidth, reqByHeight)));
