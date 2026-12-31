@@ -65,10 +65,10 @@ export function PhoneStreetsSheet({
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="w-full max-h-[86%] theme-surface rounded-t-2xl flex flex-col overflow-hidden" data-testid="phone-streets">
-        <div className="shrink-0 flex items-center justify-between pl-4 pr-2 py-2 border-b border-white/10">
+        <div className="shrink-0 flex items-center justify-between pl-4 pr-2 py-2 border-b border-[var(--pb-line)]">
           <div>
             <h2 className="font-display text-[16px] font-bold">Мои улицы</h2>
-            <p className={`text-[12.5px] ${debt ? 'text-rose-300 font-bold' : 'theme-muted'}`}>
+            <p className={`text-[12.5px] ${debt ? 'pb-text-bad font-bold' : 'theme-muted'}`}>
               {debt && cash < 0 ? `Осталось собрать ${fmt(-cash)} ${cur}` : `Наличные ${fmt(cash)} ${cur}`}
             </p>
           </div>
@@ -78,7 +78,7 @@ export function PhoneStreetsSheet({
         </div>
         <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 space-y-2.5 pb-[max(12px,env(safe-area-inset-bottom))]">
           {!open && (
-            <p className="text-[12.5px] text-amber-200 px-1">Сейчас идёт аукцион или чужой долг: управлять улицами можно будет после него.</p>
+            <p className="text-[12.5px] pb-text-warn px-1">Сейчас идёт аукцион или чужой долг: управлять улицами можно будет после него.</p>
           )}
           {mine.length === 0 && (
             <p className="py-8 text-center text-[13.5px] theme-muted">Улиц пока нет. Встаньте на свободную и купите её.</p>
@@ -90,7 +90,7 @@ export function PhoneStreetsSheet({
             const roundCost = group.reduce((n, t) => n + (getBuildBlockReason(gameState, t.id, localPlayerId) ? 0 : t.houseCost ?? 0), 0);
             const missing = group.filter((t) => !owns(t));
             return (
-              <section key={first.id} className="rounded-xl bg-white/[0.04] ring-1 ring-white/10 overflow-hidden">
+              <section key={first.id} className="rounded-xl bg-[var(--pb-press)] ring-1 ring-[var(--pb-line)] overflow-hidden">
                 <div className="flex items-center gap-2 px-3 min-h-[38px]" style={{ borderLeft: `6px solid ${tileAccent(first)}` }}>
                   <span className="text-[12.5px] font-bold flex-1 min-w-0 truncate">
                     {first.kind === 'station' ? 'Аэропорты' : first.kind === 'utility' ? 'Энергия' : full ? 'Квартал собран' : 'Квартал'} {count}/{group.length}
@@ -115,7 +115,7 @@ export function PhoneStreetsSheet({
                   const canMortgage = open && (own.mortgaged ? !debt && cash >= redeem : !groupHasBuildings(gameState, t.id));
                   const showHouses = t.kind === 'property' && (full || own.houses > 0);
                   return (
-                    <div key={t.id} className="flex items-center gap-2 px-3 py-1.5 border-t border-white/10">
+                    <div key={t.id} className="flex items-center gap-2 px-3 py-1.5 border-t border-[var(--pb-line)]">
                       <div className="min-w-0 flex-1">
                         <div className="text-[13.5px] font-bold truncate">{t.shortName}</div>
                         <div className="text-[11.5px] theme-muted truncate">
@@ -123,7 +123,7 @@ export function PhoneStreetsSheet({
                         </div>
                       </div>
                       {showHouses && (
-                        <div className="flex items-center rounded-lg ring-1 ring-white/15" title={buildBlock ?? undefined}>
+                        <div className="flex items-center rounded-lg ring-1 ring-[var(--pb-line)]" title={buildBlock ?? undefined}>
                           <button type="button" disabled={!canSell} onClick={() => onSellHouse(t.id)} aria-label={`${t.shortName}: продать дом`} className="w-10 h-11 flex items-center justify-center disabled:opacity-30">
                             <Minus className="w-4 h-4" />
                           </button>
@@ -140,7 +140,7 @@ export function PhoneStreetsSheet({
                       {!groupHasBuildings(gameState, t.id) && (
                         <button type="button" disabled={!canMortgage} onClick={() => onToggleMortgage(t.id)} className="btn-theme-surface min-h-[44px] min-w-[74px] px-2 text-[11.5px] font-bold leading-tight disabled:opacity-40">
                           {own.mortgaged ? 'Выкупить' : 'Заложить'}
-                          <span className={`block font-mono-num ${own.mortgaged ? 'text-rose-300' : 'text-emerald-300'}`}>
+                          <span className={`block font-mono-num ${own.mortgaged ? 'pb-text-bad' : 'pb-text-good'}`}>
                             {own.mortgaged ? `−${fmt(redeem)}` : `+${fmt(Math.floor(t.price * 0.5))}`}
                           </span>
                         </button>

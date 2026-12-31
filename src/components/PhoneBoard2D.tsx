@@ -59,6 +59,8 @@ export interface PhoneBoard2DProps {
   localPlayerId: string;
   boardTileBg: string;
   boardInnerBg: string;
+  /** The style's face for street names: how wide it runs against the default one, and its size cap. */
+  cellFont?: { width: number; max: number };
   centerImage?: string;
   diceSkinId: string;
   coins: number;
@@ -104,13 +106,28 @@ export interface PhoneBoard2DProps {
 
 const fmt = (n: number) => n.toLocaleString('ru-RU');
 
-export function tileAccent(tile: BoardTile): string {
+/** Is this ground light, so that dark ink reads on it? (board skins come in both kinds) */
+export function isLightHex(hex: string): boolean {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
+  if (!m) return false;
+  const [r, g, b] = m.slice(1).map((v) => parseInt(v, 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5;
+}
+
+/** Inks for a cell: name, price, tax, salary, outline. */
+function cellInk(light: boolean) {
+  return light
+    ? { name: '#241B12', price: '#7C4310', tax: '#B3261E', salary: '#1B6E45', line: 'rgba(36, 27, 18, 0.26)', tint: '66' }
+    : { name: '#FFFFFF', price: '#FDE68A', tax: '#FDA4AF', salary: '#6EE7B7', line: 'rgba(148, 163, 184, 0.28)', tint: '5C' };
+}
+
+export function tileAccent(tile: BoardTile, onLight = false): string {
   if (tile.group) return DISTRICT_COLORS[tile.group].hex;
   switch (tile.kind) {
     case 'station':
-      return '#E2E8F0';
+      return onLight ? '#465469' : '#E2E8F0';
     case 'utility':
-      return '#A3E635';
+      return onLight ? '#6A9A1F' : '#A3E635';
     case 'chance':
       return '#F472B6';
     case 'treasury':
@@ -172,8 +189,8 @@ function useSteppedPositions(players: GamePlayer[]): Record<string, number> {
   return shown;
 }
 
-function SpecialIcon({ tile, size }: { tile: BoardTile; size: number }) {
-  const color = tileAccent(tile);
+function SpecialIcon({ tile, size, onLight = false }: { tile: BoardTile; size: number; onLight?: boolean }) {
+  const color = tileAccent(tile, onLight);
   const cls = 'shrink-0';
   switch (tile.kind) {
     case 'station':
@@ -200,6 +217,8 @@ const Cell = React.memo(function Cell({
   tile,
   unit,
   bg,
+  fontWidth,
+  fontMax,
   ownerColor,
   houses,
   mortgaged,
@@ -213,6 +232,8 @@ const Cell = React.memo(function Cell({
   tile: BoardTile;
   unit: number;
   bg: string;
+  fontWidth: number;
+  fontMax: number;
   ownerColor?: string;
   houses: number;
   mortgaged: boolean;
@@ -231,11 +252,11 @@ const Cell = React.memo(function Cell({
   const w = (vertical || corner ? long : unit) - 2;
   const textW = w - (vertical ? band : 0) - 5;
   const name = corner
-    ? { lines: [tile.shortName], font: fitFont(tile.shortName, textW, 9.5, 5.5) }
-    : fitTileName(tile.shortName, textW, 9.5);
+    ? { lines: [tile.shortName], font: fitFont(tile.shortName, textW / fontWidth, fontMax, 5.5) }
+    : fitTileName(tile.shortName, textW / fontWidth, fontMax);
   // two lines and the number must fit the cell's height too
   const cellH = (vertical ? unit : long) - 2 - (vertical ? 0 : band);
-  const numberFont = Math.min(10, cellH * 0.3);
+  const numberFont = Math.min(fontMax + 0.5, cellH * 0.31);
   if (name.lines.length > 1) name.font = Math.min(name.font, (cellH - 2 - numberFont * 1.15) / 2.16);
   const number =
     tile.price > 0
@@ -248,7 +269,9 @@ const Cell = React.memo(function Cell({
       ? `+${goSalary}`
       : '';
   const icon = !corner && !tile.group && tile.price === 0;
-  const accent = tileAccent(tile);
+  const light = isLightHex(bg);
+  const ink = cellInk(light);
+  const accent = tileAccent(tile, light);
   const bandSide = { top: 'bottom', bottom: 'top', left: 'right', right: 'left', corner: 'top' }[tile.side];
   const pad = { [`padding${bandSide[0].toUpperCase()}${bandSide.slice(1)}`]: band } as React.CSSProperties;
 
@@ -258,7 +281,7 @@ const Cell = React.memo(function Cell({
       onClick={() => onTap(tile.id)}
       aria-label={`${tile.name}${tile.price ? `, цена ${tile.price}` : ''}${ownerColor ? `, рента ${rent}` : ''}`}
       data-tile={tile.id}
-      className={`relative overflow-hidden rounded-[5px] transition-opacity duration-200 ${dimmed ? 'opacity-25' : ''} ${
+      className={`pb-cell relative overflow-hidden rounded-[var(--pb-cell-radius)] transition-opacity duration-200 ${dimmed ? 'opacity-25' : ''} ${
         state === 'pending' ? 'phone-cell-pending' : ''
       }`}
       style={{
@@ -268,10 +291,10 @@ const Cell = React.memo(function Cell({
         backgroundImage: ownerColor
           ? mortgaged
             ? `repeating-linear-gradient(135deg, ${ownerColor}40 0 4px, transparent 4px 9px)`
-            : `linear-gradient(${ownerColor}5C, ${ownerColor}5C)`
+            : `linear-gradient(${ownerColor}${ink.tint}, ${ownerColor}${ink.tint})`
           : undefined,
         boxShadow: `inset 0 0 0 ${state || ownerColor ? 1.5 : 1}px ${
-          state === 'peek' ? '#FFFFFF' : state ? 'var(--t-accent)' : ownerColor ?? 'rgba(148,163,184,0.28)'
+          state === 'peek' ? ink.name : state ? 'var(--t-accent)' : ownerColor ?? ink.line
         }`,
         ...pad,
       }}
@@ -298,22 +321,23 @@ const Cell = React.memo(function Cell({
         </span>
       )}
       <span className={`absolute inset-0 flex flex-col items-center text-center ${corner ? 'justify-end pb-[3px]' : 'justify-center'}`} style={corner ? undefined : pad}>
-        {icon && tile.kind !== 'tax' && <SpecialIcon tile={tile} size={Math.min(15, unit * 0.42)} />}
+        {icon && tile.kind !== 'tax' && <SpecialIcon tile={tile} size={Math.min(15, unit * 0.42)} onLight={light} />}
         {name.lines.map((line, i) => (
           <span
             key={i}
-            className="font-bold text-white leading-[1.08] whitespace-nowrap"
-            style={{ fontSize: name.font }}
+            className="font-bold leading-[1.08] whitespace-nowrap"
+            style={{ fontSize: name.font, color: ink.name }}
           >
             {line}
           </span>
         ))}
         {number && !(corner && busy) && (
           <span
-            className={`font-mono-num font-bold leading-[1.15] whitespace-nowrap ${
-              tile.taxAmount ? 'text-rose-300' : tile.kind === 'corner_go' ? 'text-emerald-300' : ownerColor ? 'text-white' : 'text-amber-200'
-            }`}
-            style={{ fontSize: Math.min(numberFont, textW / (number.length * 0.61)) }}
+            className="font-mono-num font-bold leading-[1.15] whitespace-nowrap"
+            style={{
+              fontSize: Math.min(numberFont, textW / (number.length * 0.61 * fontWidth)),
+              color: tile.taxAmount ? ink.tax : tile.kind === 'corner_go' ? ink.salary : ownerColor ? ink.name : ink.price,
+            }}
           >
             {number}
           </span>
@@ -389,7 +413,7 @@ function StreetCard({
   };
 
   return (
-    <div className="w-full h-full flex flex-col rounded-xl overflow-hidden bg-[#0A1120] ring-1 ring-white/15 shadow-2xl" data-testid="street-card">
+    <div className="pb-card w-full h-full flex flex-col overflow-hidden" data-testid="street-card">
       <div className="relative flex-1 min-h-[42px] shrink">
         {tile.photo ? (
           <CityPhotoTile photo={tile.photo} className="absolute inset-0" />
@@ -398,7 +422,7 @@ function StreetCard({
             <SpecialIcon tile={tile} size={34} />
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0A1120] via-[#0A1120]/55 to-transparent" />
+        <div className="absolute inset-0 pb-card-fade" />
         <div className="absolute top-0 inset-x-0 h-1.5" style={{ backgroundColor: tileAccent(tile) }} />
         {headline && (
           <div className="absolute top-3 left-2.5 px-2 py-0.5 rounded-md bg-black/65 text-[11px] font-bold text-white">{headline}</div>
@@ -416,27 +440,27 @@ function StreetCard({
           </button>
         )}
         <div className="absolute inset-x-2.5 bottom-0.5 flex items-end justify-between gap-2">
-          <span className="font-display font-bold text-white text-[15px] leading-tight truncate">{tile.name}</span>
+          <span className="font-display font-bold text-[15px] leading-tight truncate">{tile.name}</span>
           {tile.price > 0 && (
-            <span className="font-mono-num font-bold text-amber-300 text-[15px] whitespace-nowrap leading-tight">
+            <span className="font-mono-num font-bold text-[var(--pb-card-money)] text-[15px] whitespace-nowrap leading-tight">
               {fmt(tile.price)} {cur}
             </span>
           )}
         </div>
       </div>
       <div className={`px-2.5 ${tight ? 'pb-1.5 pt-1 space-y-1' : 'pb-2.5 pt-1.5 space-y-2'}`}>
-        {about[tile.kind] && <p className="text-[12.5px] text-slate-200 leading-snug">{about[tile.kind]}</p>}
+        {about[tile.kind] && <p className="text-[12.5px] leading-snug">{about[tile.kind]}</p>}
         {rents.length > 0 && (
           <div>
-            {!tight && <div className="text-[10.5px] text-slate-400 mb-0.5">Рента{tile.kind === 'utility' ? ' от суммы броска' : ''}</div>}
+            {!tight && <div className="text-[10.5px] text-[var(--pb-card-muted)] mb-0.5">Рента{tile.kind === 'utility' ? ' от суммы броска' : ''}</div>}
             <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${rents.length}, minmax(0, 1fr))` }}>
               {rents.map((r) => (
                 <div
                   key={r.label}
-                  className={`rounded-md py-0.5 text-center ${r.on ? 'bg-[var(--t-accent)] text-slate-950' : 'bg-white/[0.07] text-white'}`}
+                  className={`rounded-md py-0.5 text-center ${r.on ? 'bg-[var(--t-accent)] text-[var(--t-accent-contrast)]' : 'bg-[var(--pb-card-tile)]'}`}
                 >
                   <div className="font-mono-num font-bold leading-tight" style={{ fontSize: tight ? 10.5 : 11.5 }}>{r.value}</div>
-                  <div className={`text-[9px] leading-tight ${r.on ? 'text-slate-900' : 'text-slate-400'}`}>{r.label}</div>
+                  <div className={`text-[9px] leading-tight ${r.on ? 'opacity-80' : 'text-[var(--pb-card-muted)]'}`}>{r.label}</div>
                 </div>
               ))}
             </div>
@@ -451,11 +475,11 @@ function StreetCard({
                 <span
                   key={t.id}
                   className={`flex-1 min-w-0 truncate text-center rounded-md px-1 py-0.5 text-[10px] font-semibold ${
-                    t.id === tile.id ? 'text-white' : 'text-slate-300'
+                    t.id === tile.id ? '' : 'opacity-85'
                   }`}
                   style={{
-                    backgroundColor: holder ? `${holder.color}40` : 'rgba(255,255,255,0.05)',
-                    boxShadow: `inset 0 0 0 1px ${holder ? holder.color : 'rgba(255,255,255,0.14)'}`,
+                    backgroundColor: holder ? `${holder.color}40` : 'var(--pb-card-tile)',
+                    boxShadow: `inset 0 0 0 1px ${holder ? holder.color : 'var(--pb-card-line)'}`,
                   }}
                 >
                   {t.shortName}
@@ -465,7 +489,7 @@ function StreetCard({
           </div>
         )}
         {(owner || canClose || (tile.houseCost && !tight)) && (
-          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300 leading-tight">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--pb-card-muted)] leading-tight">
             <span className="truncate">
               {owner ? (
                 <>
@@ -474,13 +498,13 @@ function StreetCard({
                   {own?.mortgaged ? ' · в залоге' : ''}
                 </>
               ) : canClose ? (
-                <b className="text-emerald-300">Соберёт вам весь квартал!</b>
+                <b className="text-[var(--pb-card-good)]">Соберёт вам весь квартал!</b>
               ) : (
                 `Дом ${fmt(tile.houseCost ?? 0)} ${cur}`
               )}
             </span>
             {onMore && tile.price > 0 && (
-              <button type="button" onClick={onMore} className="theme-accent-text font-bold whitespace-nowrap -my-2 py-2 pl-2">
+              <button type="button" onClick={onMore} className="text-[var(--pb-card-link)] font-bold whitespace-nowrap -my-2 py-2 pl-2">
                 Подробнее ›
               </button>
             )}
@@ -591,6 +615,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   const peekTile = peek?.kind === 'tile' ? tiles[peek.id] : null;
   const peekPlayer = peek?.kind === 'player' ? gameState.players.find((p) => p.id === peek.id) ?? null : null;
 
+  const centreLight = isLightHex(props.boardInnerBg);
   let centre: React.ReactNode;
   if (peekTile) {
     centre = (
@@ -607,8 +632,8 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     const streets = tiles.filter((t) => gameState.ownership[t.id]?.ownerId === peekPlayer.id);
     const houses = streets.reduce((n, t) => n + Math.min(4, gameState.ownership[t.id]?.houses ?? 0), 0);
     centre = (
-      <div className="w-full h-full rounded-xl bg-[#0A1120] ring-1 ring-white/15 p-3 gap-2 flex flex-col justify-between relative">
-        <button type="button" onClick={() => setPeek(null)} aria-label="Закрыть карточку" className="absolute top-0 right-0 w-11 h-11 flex items-center justify-center text-white">
+      <div className="pb-card w-full h-full p-3 gap-2 flex flex-col justify-between relative">
+        <button type="button" onClick={() => setPeek(null)} aria-label="Закрыть карточку" className="absolute top-0 right-0 w-11 h-11 flex items-center justify-center">
           <X className="w-4 h-4" />
         </button>
         <div className="flex items-center gap-2 pr-8">
@@ -617,7 +642,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
             <div className="font-display text-[15px] font-bold truncate" style={{ color: peekPlayer.color }}>
               {peekPlayer.name}
             </div>
-            {!tight && <div className="text-[11.5px] text-slate-300">Улицы подсвечены на доске</div>}
+            {!tight && <div className="text-[11.5px] text-[var(--pb-card-muted)]">Улицы подсвечены на доске</div>}
           </div>
         </div>
         <dl className="grid grid-cols-2 gap-1.5">
@@ -627,9 +652,9 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
             ['Улицы', String(streets.length)],
             ['Дома', String(houses)],
           ].map(([k, v]) => (
-            <div key={k} className={`rounded-lg bg-white/[0.06] px-2 ${tight ? 'py-0.5' : 'py-1.5'}`}>
-              <dt className="text-[10.5px] text-slate-400">{k}</dt>
-              <dd className="font-mono-num text-[13px] font-bold text-white truncate">{v}</dd>
+            <div key={k} className={`rounded-lg bg-[var(--pb-card-tile)] px-2 ${tight ? 'py-0.5' : 'py-1.5'}`}>
+              <dt className="text-[10.5px] text-[var(--pb-card-muted)]">{k}</dt>
+              <dd className="font-mono-num text-[13px] font-bold truncate">{v}</dd>
             </div>
           ))}
         </dl>
@@ -652,14 +677,14 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
         <div className="flex-1 min-h-0">
           <StreetCard tile={tiles[auction.tileId]} gameState={gameState} localPlayerId={localPlayerId} tight headline="Аукцион" />
         </div>
-        <div className="shrink-0 rounded-xl bg-[#0A1120] ring-1 ring-amber-400/60 px-3 py-1.5 flex items-center justify-between gap-2">
+        <div className="pb-card pb-card-auction shrink-0 px-3 py-1.5 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[10.5px] text-slate-400">{leader ? 'Лидирует' : 'Ставок пока нет'}</div>
-            <div className="text-[13px] font-bold truncate" style={{ color: leader?.color ?? '#fff' }}>
+            <div className="text-[10.5px] text-[var(--pb-card-muted)]">{leader ? 'Лидирует' : 'Ставок пока нет'}</div>
+            <div className="text-[13px] font-bold truncate" style={{ color: leader?.color }}>
               {leader ? (leader.id === localPlayerId ? 'Вы' : leader.name) : 'Начните первым'}
             </div>
           </div>
-          <div className="font-mono-num text-[19px] font-black text-amber-300 whitespace-nowrap">
+          <div className="font-mono-num text-[19px] font-black text-[var(--pb-card-money)] whitespace-nowrap">
             {fmt(auction.currentBid)} {cur}
           </div>
         </div>
@@ -677,12 +702,12 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     );
   } else if (myDebt) {
     centre = (
-      <div className={`w-full rounded-xl bg-[#0A1120] ring-1 p-4 text-center ${creditTile ? 'ring-amber-400/70' : 'ring-rose-400/70'}`}>
-        <div className="text-[12.5px] text-slate-300">{creditTile ? `Чтобы купить «${creditTile.shortName}», соберите` : 'Не хватает денег. Соберите'}</div>
-        <div className={`font-mono-num text-[26px] font-black my-1 ${creditTile ? 'text-amber-300' : 'text-rose-300'}`}>
+      <div className={`pb-card w-full p-4 text-center ${creditTile ? 'pb-card-auction' : 'pb-card-alert'}`}>
+        <div className="text-[12.5px]">{creditTile ? `Чтобы купить «${creditTile.shortName}», соберите` : 'Не хватает денег. Соберите'}</div>
+        <div className={`font-mono-num text-[26px] font-black my-1 ${creditTile ? 'text-[var(--pb-card-money)]' : 'text-[var(--pb-bad)]'}`}>
           {fmt(Math.max(0, -myCash))} {cur}
         </div>
-        <div className="text-[12.5px] text-slate-300 leading-snug">Заложите улицы или продайте дома: кнопка внизу.</div>
+        <div className="text-[12.5px] text-[var(--pb-card-muted)] leading-snug">Заложите улицы или продайте дома: кнопка внизу.</div>
       </div>
     );
   } else {
@@ -690,7 +715,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     const log = gameState.logs[0];
     const myRoll = isMyTurn && gameState.phase === 'awaiting_roll';
     centre = (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-1">
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-1" style={{ color: centreLight ? '#241B12' : '#FFFFFF' }}>
         <button
           type="button"
           disabled={!myRoll || rollingAnim}
@@ -701,20 +726,22 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
           {dice(Math.min(58, side * 0.145))}
         </button>
         {card && !myRoll ? (
-          <div className="w-full rounded-xl bg-[#0A1120] px-3 py-2 ring-1" style={{ boxShadow: `inset 0 0 0 1px ${card.deck === 'chance' ? '#F472B6' : '#38BDF8'}` }}>
-            <div className="text-[13px] font-bold text-white">
+          <div className="pb-card w-full px-3 py-2" style={{ borderColor: card.deck === 'chance' ? '#F472B6' : '#38BDF8' }}>
+            <div className="text-[13px] font-bold">
               {card.deck === 'chance' ? 'Шанс' : 'Казна'}: {card.title}
             </div>
-            <div className="text-[12px] text-slate-300 leading-snug mt-0.5">{card.description}</div>
+            <div className="text-[12px] text-[var(--pb-card-muted)] leading-snug mt-0.5">{card.description}</div>
           </div>
-        ) : myRoll ? (
-          <div className="text-[14px] font-bold text-white">{active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}</div>
         ) : (
-          <div className="text-[14px] font-semibold text-white leading-snug line-clamp-3">{log?.text}</div>
-        )}
-        {gameState.parkingPool > 0 && !tight && (
-          <div className="text-[11.5px] text-slate-400">
-            Джекпот стоянки <b className="font-mono-num text-lime-300">{fmt(gameState.parkingPool)} {cur}</b>
+          <div className="pb-note max-w-full">
+            <div className={`text-[14px] leading-snug line-clamp-3 ${myRoll ? 'font-bold' : 'font-semibold'}`}>
+              {!myRoll ? log?.text : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}
+            </div>
+            {gameState.parkingPool > 0 && !tight && (
+              <div className="mt-1.5 text-[11.5px] opacity-75">
+                Джекпот стоянки <b className="font-mono-num">{fmt(gameState.parkingPool)} {cur}</b>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -743,7 +770,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
             Отказаться
           </button>
         ) : (
-          <button type="button" className={`${secondary} text-rose-200`} onClick={props.onDeclareBankruptcy}>
+          <button type="button" className={`${secondary} pb-text-bad`} onClick={props.onDeclareBankruptcy}>
             Сдаться
           </button>
         )}
@@ -756,7 +783,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     const bids = Array.from(new Set([min, auction.currentBid + step(0.1), auction.currentBid + step(0.25)])).filter((b) => b >= min);
     actions = (
       <>
-        <button type="button" className={`${secondary} text-rose-200`} onClick={props.onAuctionPass}>
+        <button type="button" className={`${secondary} pb-text-bad`} onClick={props.onAuctionPass}>
           Пас
         </button>
         {bids.map((b) => (
@@ -807,13 +834,13 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
       <button
         type="button"
         onClick={props.onEndTurn}
-        className="relative overflow-hidden flex-1 min-h-[54px] rounded-xl bg-emerald-500 text-slate-950 text-[15px] font-display font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98]"
+        className="pb-btn-done relative overflow-hidden flex-1 min-h-[54px] text-[15px] font-display font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98]"
       >
         <Check className="w-5 h-5 stroke-[2.8]" /> Завершить ход
         {props.autoEndMs ? (
           <span
             key={`${gameState.turnNumber}_${gameState.lastDiceRollSeq}`}
-            className="absolute bottom-0 left-0 h-1 bg-slate-950/50 animate-auto-end"
+            className="absolute bottom-0 left-0 h-1 bg-current opacity-60 animate-auto-end"
             style={{ animationDuration: `${props.autoEndMs}ms` }}
           />
         ) : null}
@@ -826,7 +853,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
       ? gameState.players.find((p) => p.id === gameState.debtorId)
       : active;
     actions = (
-      <div className="flex-1 min-h-[54px] rounded-xl bg-white/[0.05] flex items-center justify-center gap-2 text-[13.5px] text-slate-200 px-3">
+      <div className="pb-wait flex-1 min-h-[54px] flex items-center justify-center gap-2 text-[13.5px] px-3">
         <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: who?.color }} />
         <span className="truncate">
           {auction ? `Ставит ${who?.name}` : gameState.phase === 'awaiting_debt' ? `${who?.name} гасит долг` : `Ходит ${who?.name}`}…
@@ -847,15 +874,15 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   const myStreets = Object.values(gameState.ownership).filter((o) => o.ownerId === localPlayerId).length;
 
   return (
-    <div className="h-dvh w-full flex flex-col overflow-hidden select-none" data-testid="phone-board">
+    <div className="pb-screen h-dvh w-full flex flex-col overflow-hidden select-none" data-testid="phone-board">
       {/* Match controls: only what is used during play; the rest is behind «⋯» */}
-      <header className="shrink-0 flex items-center gap-1.5 px-1.5 pt-1.5 relative z-30">
+      <header className="pb-bar shrink-0 flex items-center gap-1.5 px-1.5 pt-1.5 relative z-30">
         <button type="button" onClick={props.onExit} aria-label="Пауза и выход" className="shrink-0 w-10 h-10 btn-theme-surface flex items-center justify-center">
           <LogOut className="w-4 h-4" />
         </button>
         <div className="px-1 leading-tight" title="После последнего раунда побеждает самый богатый" data-testid="round-counter">
           <div className="text-[10px] theme-muted">Раунд</div>
-          <div className="font-mono-num text-[13px] font-bold text-white">{round}</div>
+          <div className="font-mono-num text-[13px] font-bold">{round}</div>
         </div>
         <div className="flex-1 flex justify-center" role="tablist" aria-label="Вид доски">
           <div className="inline-flex theme-surface p-0.5">
@@ -914,7 +941,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
                     setMenuOpen(false);
                     act();
                   }}
-                  className="w-full min-h-[44px] px-3 rounded-lg flex items-center gap-3 text-left text-[13.5px] font-semibold text-white active:bg-white/10"
+                  className="w-full min-h-[44px] px-3 rounded-lg flex items-center gap-3 text-left text-[13.5px] font-semibold active:bg-[var(--pb-press)]"
                 >
                   <Icon className="w-4 h-4 theme-accent-text shrink-0" /> {label}
                 </button>
@@ -940,22 +967,23 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
                 onClick={() => setPeek(on ? null : { kind: 'player', id: p.id })}
                 aria-pressed={on}
                 aria-label={`${p.name}: ${fmt(p.money)} ${cur}. Показать улицы`}
-                className={`w-full rounded-lg px-1 py-1 text-center overflow-hidden ${p.bankrupt ? 'opacity-40' : ''}`}
+                className={`pb-chip w-full px-1 py-1 text-center overflow-hidden ${p.bankrupt ? 'opacity-40' : ''}`}
+                data-turn={turn || undefined}
                 style={{
-                  backgroundColor: turn ? `${p.color}38` : 'rgba(8,12,23,0.85)',
-                  boxShadow: `inset 0 0 0 ${turn || on ? 2 : 1}px ${turn ? p.color : on ? '#fff' : 'rgba(255,255,255,0.12)'}`,
+                  backgroundImage: turn ? `linear-gradient(${p.color}38, ${p.color}38)` : undefined,
+                  boxShadow: `inset 0 0 0 ${turn || on ? 2 : 1}px ${turn ? p.color : on ? 'var(--t-text)' : 'var(--pb-chip-line)'}`,
                 }}
               >
-                <span className="flex items-center justify-center gap-1 text-[10.5px] font-bold text-white leading-tight">
+                <span className="flex items-center justify-center gap-1 text-[10.5px] font-bold leading-tight">
                   <TokenSprite tokenId={p.equipped.token} color={p.color} size={13} />
                   <span className="truncate">{p.id === localPlayerId ? 'Вы' : p.name}</span>
                   {p.inJail && <Lock className="w-2.5 h-2.5 text-rose-400 shrink-0" aria-label="В тюрьме" />}
                 </span>
-                <span className="block font-mono-num text-[13px] font-extrabold text-amber-300 leading-[1.25] whitespace-nowrap">
+                <span className="block font-mono-num text-[13px] font-extrabold text-[var(--pb-money)] leading-[1.25] whitespace-nowrap">
                   {p.bankrupt ? 'банкрот' : fmt(p.money)}
                 </span>
                 {Boolean(gameState.maxRounds) && !p.bankrupt && !short && (
-                  <span className="block text-[10px] text-slate-300 leading-[1.15] whitespace-nowrap" title="Капитал: деньги, улицы и дома. По нему решается победа">
+                  <span className="block text-[10px] opacity-75 leading-[1.15] whitespace-nowrap" title="Капитал: деньги, улицы и дома. По нему решается победа">
                     капитал {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
                   </span>
                 )}
@@ -983,23 +1011,21 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
       <main ref={stageRef} className="flex-1 min-h-0 mx-1 my-1.5 flex flex-col items-center">
         {stage.w > 0 && (
           <div
-            className="relative shrink-0 rounded-xl p-[3px] grid gap-[2px]"
+            className="pb-board relative shrink-0 p-[3px] grid gap-[2px]"
             style={{
               width: side,
               height: side,
-              backgroundColor: '#050912',
-              boxShadow: '0 0 0 1px var(--t-border), 0 0 28px rgba(0,0,0,0.5)',
               gridTemplateColumns: `minmax(0,${CORNER_FR}fr) repeat(9, minmax(0,1fr)) minmax(0,${CORNER_FR}fr)`,
               gridTemplateRows: `minmax(0,${CORNER_FR}fr) repeat(9, minmax(0,1fr)) minmax(0,${CORNER_FR}fr)`,
             }}
             data-testid="phone-board-grid"
           >
             <div
-              className="relative rounded-lg overflow-hidden flex items-center justify-center"
+              className="pb-centre relative rounded-lg overflow-hidden flex items-center justify-center"
               style={{ gridColumn: '2 / 11', gridRow: '2 / 11', background: props.boardInnerBg, padding: tight ? 12 : 16 }}
             >
               {props.centerImage && (
-                <img src={props.centerImage} alt="" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover opacity-20" onError={(e) => (e.currentTarget.style.display = 'none')} />
+                <img src={props.centerImage} alt="" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover opacity-[var(--pb-centre-img)]" onError={(e) => (e.currentTarget.style.display = 'none')} />
               )}
               <div className="relative w-full h-full flex items-center justify-center" data-testid="phone-centre">
                 {centre}
@@ -1014,6 +1040,8 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
                   tile={tile}
                   unit={unit}
                   bg={props.boardTileBg}
+                  fontWidth={props.cellFont?.width ?? 1}
+                  fontMax={props.cellFont?.max ?? 9.5}
                   ownerColor={owner?.color}
                   houses={own?.houses ?? 0}
                   mortgaged={Boolean(own?.mortgaged)}
@@ -1044,7 +1072,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
                 return (
                   <span
                     key={p.id}
-                    className="pointer-events-none absolute flex items-center justify-center rounded-full bg-[#050912]"
+                    className="pb-token pointer-events-none absolute flex items-center justify-center rounded-full"
                     style={{
                       left: `calc(${spot.x}% + ${spot.along === 'x' ? shift : 0}px)`,
                       top: `calc(${spot.y}% + ${spot.along === 'y' ? shift : 0}px)`,
@@ -1067,7 +1095,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
         {feedLines > 0 && (
           <button type="button" onClick={props.onOpenLog} aria-label="Открыть хронику" className="w-full mt-2 px-2 text-left" data-testid="phone-feed">
             {gameState.logs.slice(0, feedLines).map((l, i) => (
-              <span key={l.id} className="block truncate text-[12px] leading-[19px]" style={{ opacity: Math.max(0.4, 1 - i * 0.16), color: '#E2E8F0' }}>
+              <span key={l.id} className="block truncate text-[12px] leading-[19px]" style={{ opacity: Math.max(0.45, 1 - i * 0.14) }}>
                 {l.text}
               </span>
             ))}
@@ -1078,7 +1106,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
       {/* Actions: always here, under the thumb */}
       <section className="shrink-0 px-1.5 pb-1.5" aria-label="Действия хода" data-testid="phone-actions">
         <div className="flex items-center justify-between h-6 px-1 text-[12px]" data-testid="turn-owner">
-          <span className="truncate font-bold" style={{ color: isMyTurn ? '#fff' : active?.color }}>
+          <span className="truncate font-bold" style={{ color: isMyTurn ? undefined : active?.color }}>
             {isMyTurn ? 'Ваш ход' : active?.name}
             <span className="theme-muted font-semibold"> · {isMyTurn && gameState.phase === 'awaiting_buy' ? 'Покупка' : phaseText}</span>
           </span>
@@ -1087,7 +1115,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
         <div className="flex items-stretch gap-1.5">{actions}</div>
       </section>
 
-      <nav className="shrink-0 grid grid-cols-4 gap-1 px-1.5 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] border-t border-white/10" aria-label="Меню партии">
+      <nav className="shrink-0 grid grid-cols-4 gap-1 px-1.5 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] pb-dock" aria-label="Меню партии">
         {(
           [
             ['trade', ArrowLeftRight, 'Обмен', props.onOpenTrade, props.tradeBadge ? '!' : '', props.canTrade || props.tradeBadge],
@@ -1101,14 +1129,14 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
             type="button"
             data-dock-action={id}
             onClick={act}
-            className={`relative min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold active:bg-white/10 ${on ? 'text-white' : 'text-slate-500'}`}
+            className={`relative min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold active:bg-[var(--pb-press)] ${on ? '' : 'opacity-45'}`}
           >
-            <Icon className={`w-5 h-5 ${on ? 'theme-accent-text' : ''}`} />
+            <Icon className="w-5 h-5 pb-dock-icon" />
             {label}
             {badge && (
               <span
                 className={`absolute top-0.5 left-1/2 ml-2 min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-black flex items-center justify-center ${
-                  badge === '!' || badge === '+' ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-white'
+                  badge === '!' || badge === '+' ? 'bg-amber-400 text-slate-950' : 'bg-[var(--t-text)] text-[var(--t-bg)]'
                 }`}
               >
                 {badge}
