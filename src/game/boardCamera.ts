@@ -9,7 +9,10 @@ export interface PanPoint {
 }
 
 export interface Board2DBounds {
+  /** Board side in px; for the phone board that fills its viewport see width/height. */
   boardSize: number;
+  boardWidth: number;
+  boardHeight: number;
   minZoom: number;
   maxZoom: number;
   maxPanX: number;
@@ -25,10 +28,29 @@ export interface Board2DBounds {
 export function compute2DBoardBounds(
   viewport: BoardViewportSize,
   zoom: number,
-  minReadableSize = 640
+  minReadableSize = 640,
+  /** Phones: the board is a rectangle of this size (its viewport at 100%), not a square. */
+  fillBase?: BoardViewportSize | null
 ): Board2DBounds {
   const vw = Math.max(200, viewport.width);
   const vh = Math.max(200, viewport.height);
+  if (fillBase) {
+    const overX = fillBase.width * zoom - vw;
+    const overY = fillBase.height * zoom - vh;
+    const zoomed = zoom > 1.001;
+    const panX = zoomed && overX > 2 ? Math.ceil(overX / 2 + 12) : 0;
+    const panY = zoomed && overY > 2 ? Math.ceil(overY / 2 + 12) : 0;
+    return {
+      boardSize: fillBase.width,
+      boardWidth: fillBase.width,
+      boardHeight: fillBase.height,
+      minZoom: 1,
+      maxZoom: 2.5,
+      maxPanX: panX,
+      maxPanY: panY,
+      canSwipe: panX > 0 || panY > 0,
+    };
+  }
   const boardSize = Math.max(minReadableSize, Math.min(vw, 760));
   const fitZoom = Math.min(1, Math.min(vw / boardSize, vh / boardSize));
   const minZoom = Math.max(0.3, Math.floor(fitZoom * 20) / 20);
@@ -43,12 +65,50 @@ export function compute2DBoardBounds(
 
   return {
     boardSize,
+    boardWidth: boardSize,
+    boardHeight: boardSize,
     minZoom,
     maxZoom,
     maxPanX,
     maxPanY,
     canSwipe: maxPanX > 0 || maxPanY > 0,
   };
+}
+
+/** Rough width of a bold label in em: Cyrillic wide letters count more. */
+function labelEm(text: string): number {
+  let em = 0;
+  for (const ch of text) em += /[ШЩЖЮМФЫшщжюмфыWM]/.test(ch) ? 0.88 : /[-.\sгтrtilj]/.test(ch) ? 0.48 : /\p{Lu}/u.test(ch) ? 0.72 : 0.61;
+  return em;
+}
+
+/** Largest font (within limits) at which the label fits the width. */
+export function fitFont(text: string, widthPx: number, maxFont = 10, minFont = 6): number {
+  const font = Math.min(maxFont, widthPx / Math.max(0.5, labelEm(text)));
+  return Math.floor(Math.max(minFont, font) * 10) / 10;
+}
+
+/**
+ * Fits a tile name into a narrow cell: on one line while it stays readable, else on
+ * two (at a space or a dash, or after a vowel near the middle).
+ */
+export function fitTileName(name: string, widthPx: number, maxFont = 10): { lines: string[]; font: number } {
+  const oneLine = fitFont(name, widthPx, maxFont, 0);
+  if (oneLine >= 7) return { lines: [name], font: oneLine };
+
+  let lines: string[] = [name];
+  const gap = name.search(/[\s-]/);
+  if (gap > 0) {
+    lines = [name.slice(0, name[gap] === '-' ? gap + 1 : gap), name.slice(gap + 1)];
+  } else if (name.length >= 7) {
+    let cut = -1;
+    for (let i = 3; i <= name.length - 3; i++) {
+      const good = /[аеёиоуыэюяaeiouy]/i.test(name[i - 1]) && /\p{L}/u.test(name[i]) && !/[ьъйы]/i.test(name[i]);
+      if (good && (cut < 0 || Math.abs(i - name.length / 2) < Math.abs(cut - name.length / 2))) cut = i;
+    }
+    if (cut > 0) lines = [`${name.slice(0, cut)}-`, name.slice(cut)];
+  }
+  return { lines, font: Math.min(...lines.map((l) => fitFont(l, widthPx, maxFont))) };
 }
 
 export function clamp2DPan(

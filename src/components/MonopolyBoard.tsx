@@ -19,6 +19,8 @@ import {
 import {
   clamp2DPan,
   compute2DBoardBounds,
+  fitFont,
+  fitTileName,
   computeFocusTilePan,
   mapRotatedPointerDelta,
 } from '../game/boardCamera';
@@ -121,6 +123,8 @@ export function MonopolyBoard({
   onOpenChronicle,
   tallTurnPanel = false,
   turnPanelPx,
+  turnPanel,
+  phonePortrait = false,
 }: {
   gameState: MonopolyGameState;
   boardSkinId: string;
@@ -140,6 +144,10 @@ export function MonopolyBoard({
   tallTurnPanel?: boolean;
   /** Measured height of the phone turn panel: the board leaves exactly that room. */
   turnPanelPx?: number;
+  /** The phone turn panel. The board places it: in its own centre on the phone 2D map, else below. */
+  turnPanel?: React.ReactNode;
+  /** A phone held upright: the 2D map fills the screen between the header and the bottom menu. */
+  phonePortrait?: boolean;
 }) {
   const skinItem = getShopItemById(boardSkinId);
   const uiTheme = getUiTheme(uiThemeId);
@@ -230,7 +238,16 @@ export function MonopolyBoard({
   });
   const trackScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const bounds = compute2DBoardBounds(viewportSize, zoom);
+  // Phone 2D map: the board is a rectangle as tall as the screen allows, with the turn
+  // panel in its empty centre. Zoomed in, the panel moves below so its buttons stay reachable.
+  const fillMode = phonePortrait && !landscapeMode && viewMode === 'map';
+  const panelInCentre = fillMode && zoom <= 1.001;
+  const [fillBase, setFillBase] = useState<{ width: number; height: number } | null>(null);
+  const bounds = compute2DBoardBounds(viewportSize, zoom, 640, fillMode ? (fillBase ?? viewportSize) : null);
+  const CORNER_FR = fillMode ? 1.45 : 1.16;
+  const cellW = bounds.boardWidth / (9 + CORNER_FR * 2);
+  const cellH = bounds.boardHeight / (9 + CORNER_FR * 2);
+  const centreH = (bounds.boardHeight / (9 + CORNER_FR * 2)) * 9;
 
   // Track exact 2D board viewport dimensions on mobile, desktop, and landscape toggle
   useEffect(() => {
@@ -242,6 +259,11 @@ export function MonopolyBoard({
       const w = el.clientWidth;
       const h = el.clientHeight;
       if (w > 0 && h > 0) {
+        if (panelInCentre) {
+          setFillBase((prev) =>
+            prev && Math.abs(prev.width - w) <= 2 && Math.abs(prev.height - h) <= 2 ? prev : { width: w, height: h }
+          );
+        }
         setViewportSize((prev) =>
           Math.abs(prev.width - w) > 2 || Math.abs(prev.height - h) > 2
             ? { width: w, height: h }
@@ -254,7 +276,7 @@ export function MonopolyBoard({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [viewMode, landscapeMode, landscapeRotated]);
+  }, [viewMode, landscapeMode, landscapeRotated, panelInCentre]);
 
   // Open the 2D map zoomed out to the whole board (on phones too); the
   // player can still pinch or press + to look closer.
@@ -264,14 +286,14 @@ export function MonopolyBoard({
   useEffect(() => {
     if (viewMode !== 'map') return;
     if (viewportSize.width === 640 && viewportSize.height === 640) return; // not measured yet
-    const fit = compute2DBoardBounds(viewportSize, 1).minZoom;
+    const fit = fillMode ? 1 : compute2DBoardBounds(viewportSize, 1).minZoom;
     const stillFitted = fittedZoomRef.current === null || Math.abs(zoom - fittedZoomRef.current) < 0.001;
     if (!stillFitted) return;
     fittedZoomRef.current = fit;
     setZoom(fit);
     setPan({ x: 0, y: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode, viewportSize]);
+  }, [viewMode, viewportSize, fillMode]);
 
   // Keep pan clamped whenever viewport or zoom changes
   useEffect(() => {
@@ -308,12 +330,12 @@ export function MonopolyBoard({
   }, [activePlayer?.position, viewMode]);
 
   const handleZoomIn = () => {
-    setZoom((z) => Math.min(bounds.maxZoom, Number((z + 0.25).toFixed(2))));
+    setZoom((z) => Math.min(bounds.maxZoom, Number((z + (fillMode ? 0.5 : 0.25)).toFixed(2))));
   };
 
   const handleZoomOut = () => {
     setZoom((z) => {
-      const next = Math.max(bounds.minZoom, Number((z - 0.25).toFixed(2)));
+      const next = Math.max(bounds.minZoom, Number((z - (fillMode ? 0.5 : 0.25)).toFixed(2)));
       return next;
     });
   };
@@ -638,6 +660,8 @@ export function MonopolyBoard({
           } ${
             landscapeMode
               ? 'flex-1 min-h-0'
+              : panelInCentre
+                ? 'h-[calc(100dvh-230px)] min-h-[320px]'
               : turnPanelPx
                 ? // phone: the map leaves exactly the turn panel's room, so «Купить» stays above the menu
                   'h-[min(104vw,calc(100dvh-var(--board-reserve)))] min-h-[220px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
@@ -670,17 +694,19 @@ export function MonopolyBoard({
               isDragging ? '' : 'transition-transform duration-200 ease-out'
             }`}
             style={{
-              width: `${bounds.boardSize}px`,
-              height: `${bounds.boardSize}px`,
-              gridTemplateColumns: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
-              gridTemplateRows: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
+              width: `${bounds.boardWidth}px`,
+              height: `${bounds.boardHeight}px`,
+              gridTemplateColumns: `${CORNER_FR}fr repeat(9, minmax(0, 1fr)) ${CORNER_FR}fr`,
+              gridTemplateRows: `${CORNER_FR}fr repeat(9, minmax(0, 1fr)) ${CORNER_FR}fr`,
               transform: `translate3d(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px), 0) scale(${zoom})`,
               transformOrigin: 'center center',
             }}
           >
               {/* Center Medallion spanning rows 2..10, cols 2..10 */}
               <div
-                className="relative z-0 rounded-xl overflow-hidden flex flex-col items-center justify-center p-5 sm:p-6 text-center border border-slate-800/80"
+                className={`relative z-0 rounded-xl overflow-hidden flex flex-col items-center justify-center border border-slate-800/80 ${
+                  fillMode ? 'p-1.5' : 'p-5 sm:p-6 text-center'
+                }`}
                 style={{
                   gridColumn: '2 / 11',
                   gridRow: '2 / 11',
@@ -711,14 +737,19 @@ export function MonopolyBoard({
 
                 {/* Zoomed in on a phone, the centre is panned off-screen and would be
                     cut: hide it (the turn panel has the dice button and the news). */}
-                <div className={`relative z-10 flex-col items-center gap-2 max-w-[90%] ${bounds.canSwipe ? 'hidden' : 'flex'}`}>
+                {/* On the phone map the turn panel stands here; the dice show above it when they fit. */}
+                <div
+                  className={`relative z-10 flex-col items-center gap-2 ${
+                    fillMode ? 'w-full flex-1 min-h-0 justify-center text-center' : 'max-w-[90%]'
+                  } ${bounds.canSwipe || (panelInCentre && centreH - (turnPanelPx ?? 220) < 130) ? 'hidden' : 'flex'}`}
+                >
                   <div className="text-[10px] sm:text-xs font-medium tracking-wider text-cyan-300/90">
                     {edition.name} · Ход {gameState.turnNumber} ·{' '}
                     <span className="font-mono-num text-lime-300">
                       {gameState.parkingPool} {cur}
                     </span>
                   </div>
-                  <div className="font-display text-sm sm:text-lg font-bold text-white tracking-tight leading-tight">
+                  <div className={`font-display text-sm sm:text-lg font-bold text-white tracking-tight leading-tight ${fillMode ? 'hidden' : ''}`}>
                     {uiTheme.logoOverline} {uiTheme.logoTitle}
                   </div>
 
@@ -782,6 +813,7 @@ export function MonopolyBoard({
                     </span>
                   </button>
 
+                  {!fillMode && (
                   <button
                     type="button"
                     data-testid="board-2d-chronicle-btn"
@@ -818,11 +850,24 @@ export function MonopolyBoard({
                         : gameState.logs[0]?.text || 'Нажмите для просмотра хроники партии'}
                     </div>
                   </button>
+                  )}
 
-                  <div className="text-[10px] text-slate-300/80">
-                    Клик по городу — карточка собственности
-                  </div>
+                  {!fillMode && (
+                    <div className="text-[10px] text-slate-300/80">
+                      Клик по городу — карточка собственности
+                    </div>
+                  )}
                 </div>
+
+                {panelInCentre && turnPanel && (
+                  <div
+                    className="relative z-10 w-full max-h-full overflow-y-auto overscroll-contain shrink-0 [touch-action:pan-y]"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    data-testid="board-centre-panel"
+                  >
+                    {turnPanel}
+                  </div>
+                )}
               </div>
 
               {/* 40 Official Perimeter Tiles with Full Non-Truncated Names & Amounts */}
@@ -848,13 +893,28 @@ export function MonopolyBoard({
                     ? 'text-[10px] sm:text-[10.5px]'
                     : 'text-[11px] sm:text-[11.5px]';
 
+                // Phone map: real pixels, so the name is fitted to the cell (long ones break once)
+                const sideTile = tile.gridCol === 0 || tile.gridCol === 10;
+                const textW = cellW * (sideTile ? CORNER_FR : 1) - (owner ? 12 : 8);
+                // Side cells are low: an occupied one shows the token and the name, without the price
+                const lowAndBusy = fillMode && sideTile && tile.gridRow > 0 && tile.gridRow < 10 && (occupants.length > 0 || cellH < 33);
+                const sideRow = fillMode && sideTile && tile.gridRow > 0 && tile.gridRow < 10;
+                // short phones: one line for the name, a smaller price, and none at all in the lowest cells
+                const lowRow = sideRow && cellH < 40;
+                const fitted = !fillMode
+                  ? null
+                  : lowRow
+                  ? { lines: [tile.shortName], font: fitFont(tile.shortName, textW, 9) }
+                  : fitTileName(tile.shortName, textW);
+                const unit = fillMode ? '' : ` ${cur}`;
+
                 const amountText =
                   tile.price > 0
                     ? own
-                      ? `${currentRent} ${cur}`
-                      : `${tile.price} ${cur}`
+                      ? `${currentRent}${unit}`
+                      : `${tile.price}${unit}`
                     : tile.kind === 'tax' && tile.taxAmount
-                    ? `-${tile.taxAmount} ${cur}`
+                    ? `-${tile.taxAmount}${unit}`
                     : tile.kind === 'corner_go'
                     ? `+${gameState.goSalary}`
                     : null;
@@ -895,9 +955,9 @@ export function MonopolyBoard({
                     }`}
                   >
                     {/* Owner Crest Badge anchored on the inner board-facing rim outside the city card */}
-                    {owner && <OwnerCrestBadge owner={owner} side={tile.side} />}
+                    {owner && !fillMode && <OwnerCrestBadge owner={owner} side={tile.side} />}
 
-                    <div className="relative w-full h-full flex flex-col justify-between p-[2px] rounded-md overflow-hidden">
+                    <div className={`relative w-full h-full flex flex-col justify-between ${lowRow ? 'p-px' : 'p-[2px]'} rounded-md overflow-hidden`}>
                       {/* City Landmark Photo Background */}
                       {tile.photo && (
                         <CityPhotoTile
@@ -917,7 +977,7 @@ export function MonopolyBoard({
 
                     {/* Top District Color Bar + Houses/Hotel/Monopoly Indicator */}
                     <div
-                      className={`relative z-10 w-full ${own && own.houses > 0 ? 'h-[12px]' : 'h-[6px] sm:h-[8px]'} rounded-[2px] shrink-0 flex items-center justify-end gap-0.5 px-0.5`}
+                      className={`relative z-10 w-full ${own && own.houses > 0 ? 'h-[12px]' : lowRow ? 'h-[4px]' : 'h-[6px] sm:h-[8px]'} rounded-[2px] shrink-0 flex items-center justify-end gap-0.5 px-0.5`}
                       style={{ backgroundColor: accent }}
                     >
                       {own && own.houses > 0 && own.houses < 5 && (
@@ -950,7 +1010,7 @@ export function MonopolyBoard({
                             <TokenSprite
                               tokenId={occ.equipped.token}
                               color={occ.color}
-                              size={occupants.length > 2 ? 14 : occupants.length > 1 ? 16 : 19}
+                              size={occupants.length > 2 ? 14 : occupants.length > 1 ? 16 : fillMode && !lowAndBusy ? 22 : lowAndBusy ? 17 : 19}
                             />
                           </div>
                         ))}
@@ -958,14 +1018,22 @@ export function MonopolyBoard({
                     )}
 
                     {/* High-Contrast Bottom Nameplate: Always Full Name + Always Full Amount */}
-                    <div className="relative z-10 w-full mt-auto rounded-[3px] bg-[#060A14]/90 px-[2px] py-[2px] flex flex-col items-center justify-center text-center">
+                    <div className={`relative z-10 w-full mt-auto rounded-[3px] bg-[#060A14]/90 ${fillMode ? 'px-0 py-[1px]' : 'px-[2px] py-[2px]'} flex flex-col items-center justify-center text-center`}>
                       <span
-                        className={`${nameSizeClass} font-bold text-white leading-[1.06] whitespace-normal break-words w-full`}
+                        className={`${fitted ? 'block whitespace-nowrap' : `${nameSizeClass} whitespace-normal break-words`} font-bold text-white leading-[1.06] w-full`}
+                        style={fitted ? { fontSize: fitted.font } : undefined}
                       >
-                        {tile.shortName}
+                        {fitted
+                          ? fitted.lines.map((line, i) => (
+                              <span key={i} className="block">
+                                {line}
+                              </span>
+                            ))
+                          : tile.shortName}
                       </span>
-                      {amountText && (
+                      {amountText && !lowAndBusy && (
                         <span
+                          style={fillMode ? { fontSize: Math.min(lowRow ? 8.5 : 10, textW / (amountText.length * 0.61)) } : undefined}
                           className={`font-mono-num text-[9.5px] sm:text-[10px] leading-[1.1] font-bold whitespace-nowrap mt-[1px] ${
                             tile.kind === 'tax'
                               ? 'text-rose-300'
@@ -1215,6 +1283,7 @@ export function MonopolyBoard({
           </div>
         </div>
       )}
+      {!panelInCentre && turnPanel}
     </div>
   );
 }
