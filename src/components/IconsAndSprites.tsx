@@ -585,7 +585,7 @@ export function getArenaBackgroundClass(bgId: string): React.CSSProperties {
     case 'bg_walnut':
       return {
         background:
-          'radial-gradient(90% 70% at 50% 30%, rgba(255,196,120,0.20), transparent 62%), radial-gradient(120% 100% at 50% 40%, transparent 45%, rgba(8,4,2,0.70)), url(/src/assets/images/kvartal_walnut.webp) center / cover #2a1a10',
+          'radial-gradient(90% 70% at 50% 30%, rgba(255,200,130,0.22), transparent 66%), radial-gradient(120% 100% at 50% 40%, transparent 45%, rgba(8,4,2,0.60)), url(/src/assets/images/kvartal_slab.webp) center / 576px #2a1a10',
       };
     case 'bg_synthwave':
       return {

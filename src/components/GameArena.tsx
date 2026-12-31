@@ -356,7 +356,7 @@ export function GameArena({
   const isPhoneLandscape = viewport.w > viewport.h && viewport.h < 560;
   const isLandscape = orientationMode === 'landscape' || isPhoneLandscape;
   /** A phone held upright in the 2D view has a screen of its own. */
-  const phone2D = !isLandscape && viewport.w < 640 && viewMode === 'map';
+  const phoneLayout = isLandscape || viewport.w < 640;
   const landscapeRotated = isLandscape && viewport.h > viewport.w;
 
   // Prevent background page bounce/scroll while fixed rotated landscape mode is active
@@ -1093,8 +1093,6 @@ export function GameArena({
     ro.observe(el);
     return () => ro.disconnect();
   });
-  // Upright phones and desktop: the tip is part of the turn panel, not a layer over the board
-  const coachInline = !isLandscape;
   const coachShownRef = useRef({ matchId: gameState.id, count: 0 });
   const dismissCoachTip = useCallback(() => setCoachTip(null), []);
   const coachWantsKey = coachWants.join(',');
@@ -1116,10 +1114,7 @@ export function GameArena({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coachWantsKey]);
 
-  const renderPrimaryTurnControls = (
-    compactLandscape = false,
-    boardInlineRoll = false
-  ) => {
+  const renderPrimaryTurnControls = () => {
     if (gameState.phase === 'awaiting_debt') {
       const debtor = gameState.players.find((p) => p.id === gameState.debtorId);
       // Bought on credit: collect the money, or call the purchase off
@@ -1128,9 +1123,7 @@ export function GameArena({
         return (
           <div
             data-testid="debt-recovery-bar"
-            className={`rounded-xl border shadow-xl ${creditBuy ? 'border-amber-400/60 bg-[var(--t-surface-elev)]/95' : 'border-rose-500/60 bg-rose-950/90'} ${
-              compactLandscape ? 'p-2 space-y-1.5 max-w-[380px] w-full' : 'p-3 space-y-2 w-full'
-            }`}
+            className={`rounded-xl border shadow-xl ${creditBuy ? 'border-amber-400/60 bg-[var(--t-surface-elev)]/95' : 'border-rose-500/60 bg-rose-950/90'} p-3 space-y-2 w-full`}
           >
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className={`font-bold inline-flex items-center gap-1.5 truncate ${creditBuy ? 'text-amber-200' : 'text-rose-200'}`}>
@@ -1184,9 +1177,7 @@ export function GameArena({
       }
       return (
         <div
-          className={`theme-surface-deep border border-rose-500/40 text-xs text-rose-200 text-center flex items-center justify-center gap-2 ${
-            compactLandscape ? 'px-3 py-1.5 rounded-xl' : 'px-3 py-2.5 rounded-xl w-full'
-          }`}
+          className="theme-surface-deep border border-rose-500/40 text-xs text-rose-200 text-center flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl w-full"
         >
           <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
           <span className="truncate">
@@ -1213,9 +1204,7 @@ export function GameArena({
       ];
       return (
         <div
-          className={`rounded-xl border border-amber-400/50 bg-[var(--t-surface)]/95 shadow-xl ${
-            compactLandscape ? 'p-2 space-y-1.5 max-w-[340px] w-full' : 'p-3 space-y-2'
-          }`}
+          className="rounded-xl border border-amber-400/50 bg-[var(--t-surface)]/95 shadow-xl p-3 space-y-2"
         >
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-bold text-amber-300 inline-flex items-center gap-1 truncate">
@@ -1263,9 +1252,7 @@ export function GameArena({
     if (!isMyTurn) {
       return (
         <div
-          className={`theme-surface-deep border border-white/10 text-xs theme-muted text-center flex items-center justify-center gap-2 ${
-            compactLandscape ? 'px-3 py-1.5 rounded-xl' : 'px-3 py-2.5 rounded-xl w-full'
-          }`}
+          className="theme-surface-deep border border-white/10 text-xs theme-muted text-center flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl w-full"
         >
           <span
             className="w-2 h-2 rounded-full shrink-0"
@@ -1282,58 +1269,13 @@ export function GameArena({
     }
 
     if (gameState.phase === 'awaiting_roll') {
-      if (boardInlineRoll) {
-        if (!activePlayer.inJail && secondsLeft === null) {
-          return null;
-        }
-        return (
-          <div
-            className={`flex items-center justify-center gap-1.5 flex-wrap ${
-              compactLandscape
-                ? 'px-2.5 py-1 rounded-xl bg-[var(--t-surface)]/90 border border-white/10'
-                : 'w-full'
-            }`}
-          >
-            {activePlayer.inJail && (
-              <>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-300 px-1.5">
-                  <Lock className="w-3 h-3" />В Тюрьме
-                </span>
-                <button
-                  type="button"
-                  disabled={activePlayer.money < JAIL_BAIL}
-                  onClick={onPayBail}
-                  className="px-2.5 py-1.5 min-h-[44px] rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold whitespace-nowrap disabled:opacity-40"
-                >
-                  Штраф {JAIL_BAIL}
-                </button>
-                {activePlayer.jailFreeCards > 0 && (
-                  <button
-                    type="button"
-                    onClick={onUseJailCard}
-                    className="px-2.5 py-1.5 min-h-[44px] rounded-xl bg-pink-500/20 border border-pink-500/50 text-pink-200 text-[11px] font-bold whitespace-nowrap"
-                  >
-                    Пропуск
-                  </button>
-                )}
-              </>
-            )}
-            {renderTimerBadge()}
-          </div>
-        );
-      }
-
       return (
-        <div className={`flex items-center gap-2 ${compactLandscape ? '' : 'w-full'}`}>
+        <div className="flex items-center gap-2 w-full">
           <button
             type="button"
             disabled={rollingAnim}
             onClick={onRoll}
-            className={`btn-theme-primary inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg ${
-              compactLandscape
-                ? 'px-5 py-2 min-h-[44px] text-sm rounded-xl whitespace-nowrap'
-                : 'flex-1 py-3 min-h-[48px] text-sm sm:text-base rounded-xl'
-            }`}
+            className="btn-theme-primary inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg flex-1 py-3 min-h-[48px] text-sm sm:text-base rounded-xl"
           >
             <Dices className="w-4 h-4 sm:w-5 sm:h-5" />
             {rollingAnim ? 'Бросаем...' : 'Бросить кубики'}
@@ -1367,13 +1309,9 @@ export function GameArena({
     if (gameState.phase === 'awaiting_buy' && pendingTile) {
       return (
         <div
-          className={`flex items-center gap-1.5 ${
-            compactLandscape
-              ? 'px-2.5 py-1.5 rounded-xl bg-[var(--t-surface)]/95 border border-[var(--t-accent)]/60 shadow-xl'
-              : 'w-full flex-col sm:flex-row'
-          }`}
+          className="flex items-center gap-1.5 w-full flex-col sm:flex-row"
         >
-          <div className={`${compactLandscape ? 'pr-1' : 'w-full flex items-center justify-between px-1'}`}>
+          <div className="w-full flex items-center justify-between px-1">
             <span className="text-xs font-bold text-white truncate block max-w-[120px] sm:max-w-none">
               {pendingTile.shortName}
             </span>
@@ -1385,8 +1323,8 @@ export function GameArena({
             </div>
           </div>
           {/* What the street is worth: rents, house cost, how far the colour group is
-              (the flat board shows the whole card in its middle, but a phone on its side crops it) */}
-          {(viewMode !== 'map' || isLandscape) && (() => {
+              (the flat board shows the whole card in its middle) */}
+          {viewMode !== 'map' && (() => {
             const mult = gameState.rentMultiplier || 1;
             const r = pendingTile.rents;
             const group = pendingTile.group
@@ -1403,7 +1341,7 @@ export function GameArena({
             const short = pendingTile.price - myCash;
             return (
               <div
-                className={`px-1 leading-snug theme-muted ${compactLandscape ? 'text-[10px] max-w-[260px]' : 'w-full text-[10.5px]'}`}
+                className="px-1 leading-snug theme-muted w-full text-[10.5px]"
                 data-testid="buy-info"
               >
                 {r && pendingTile.kind === 'property' ? (
@@ -1454,15 +1392,11 @@ export function GameArena({
     }
 
     return (
-      <div className={`flex items-center gap-1.5 ${compactLandscape ? '' : 'w-full'}`}>
+      <div className="flex items-center gap-1.5 w-full">
         <button
           type="button"
           onClick={onEndTurn}
-          className={`inline-flex items-center justify-center gap-2 font-display font-bold transition-transform active:scale-95 pb-btn-done ${
-            compactLandscape
-              ? 'px-6 py-2 min-h-[44px] text-sm whitespace-nowrap'
-              : 'flex-1 py-3 min-h-[48px] text-sm sm:text-base'
-          }`}
+          className="inline-flex items-center justify-center gap-2 font-display font-bold transition-transform active:scale-95 pb-btn-done flex-1 py-3 min-h-[48px] text-sm sm:text-base"
         >
           <Check className="w-4 h-4 stroke-[2.8]" />
           Готово
@@ -1549,18 +1483,7 @@ export function GameArena({
       data-orientation-mode={orientationMode}
       data-landscape-rotated={String(landscapeRotated)}
     >
-      {coachTip && !coachInline && !phone2D && (
-        <CoachTipCard
-          tipId={coachTip}
-          raised={['awaiting_buy', 'awaiting_auction', 'awaiting_debt'].includes(gameState.phase)}
-          onDismiss={dismissCoachTip}
-          onTurnOff={() => {
-            coach.turnOff();
-            setCoachTip(null);
-          }}
-        />
-      )}
-      {phone2D ? (
+      {phoneLayout ? (
         <PhoneBoard2D
           gameState={gameState}
           localPlayerId={localPlayerId}
@@ -1572,12 +1495,30 @@ export function GameArena({
           rollingAnim={rollingAnim}
           jailBail={JAIL_BAIL}
           viewMode={viewMode}
+          sideways={isLandscape}
+          renderBoard={(peekTileId, onTapTile) => (
+            <MonopolyBoard
+              bare
+              gameState={gameState}
+              boardSkinId={profile.equipped.board}
+              backgroundSkinId={profile.equipped.background}
+              uiThemeId={profile.equipped.theme}
+              rollingAnim={rollingAnim}
+              landscapeRotated={landscapeRotated}
+              viewMode={viewMode}
+              onChangeViewMode={setViewMode}
+              onSelectTile={onTapTile}
+              selectedTileId={peekTileId}
+              canRollDice={isMyTurn && gameState.phase === 'awaiting_roll'}
+              onRoll={onRoll}
+              localPlayerId={localPlayerId}
+            />
+          )}
           botsFast={botsFast}
           cashDeltas={cashDeltas}
           tip={
             coachTip ? (
               <CoachTipCard
-                inline
                 tipId={coachTip}
                 onDismiss={dismissCoachTip}
                 onTurnOff={() => {
@@ -1621,243 +1562,6 @@ export function GameArena({
           onDeclareBankruptcy={onDeclareBankruptcy}
           onEndTurn={onEndTurn}
         />
-      ) : isLandscape ? (
-        /* =====================================================================
-           LANDSCAPE MODE — Inspired by Reference Photo 2 (Left Actions | Center Board | Right Players)
-           Styled natively in our active UI Theme
-           ===================================================================== */
-        <div
-          className="flex-1 min-h-0 w-full flex items-stretch gap-2 p-1.5 sm:p-2 overflow-hidden"
-          data-testid="landscape-arena"
-        >
-          {/* LEFT RAIL: Top Utilities + 5 Labeled Property Action Buttons + Live Dice Readout */}
-          <div className="w-[132px] sm:w-[154px] shrink-0 flex flex-col justify-between gap-1.5 min-h-0">
-            {/* Top-left compact utility row */}
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => onOpenHub('shop')}
-                aria-label={`Магазин и кошелёк ${profile.coins} коинов`}
-                className="flex-1 h-8 px-1.5 btn-theme-surface inline-flex items-center justify-center gap-1 text-[11px] font-mono-num font-bold theme-accent-text whitespace-nowrap min-w-0"
-              >
-                <Coins className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{profile.coins}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setReactionPickerOpen((v) => !v)}
-                aria-label="Отправить быструю реакцию-стикер"
-                title="Реакция поверх доски"
-                className={`w-8 h-8 flex items-center justify-center shrink-0 rounded-lg ${
-                  reactionPickerOpen ? 'tab-theme-active' : 'btn-theme-surface theme-muted hover:text-white'
-                }`}
-              >
-                <SmilePlus className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onToggleMute();
-                }}
-                aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-                className="w-8 h-8 btn-theme-surface flex items-center justify-center theme-muted hover:text-white shrink-0"
-              >
-                {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-
-            {/* Vertical stack of 5 labeled action buttons with action-hint counts */}
-            <div className="flex flex-col gap-1.5 my-auto">
-              {dockActions.map((act) => {
-                const Icon = act.icon;
-                return (
-                  <button
-                    key={act.id}
-                    type="button"
-                    data-dock-action={act.id}
-                    onClick={act.onClick}
-                    className={`relative w-full px-2.5 py-2 min-h-[38px] rounded-xl border flex items-center justify-between gap-1.5 text-left transition-all active:scale-95 ${
-                      act.active
-                        ? 'dock-action-available'
-                        : 'btn-theme-surface opacity-60 hover:opacity-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span className="font-display text-[11px] sm:text-xs font-bold tracking-wide uppercase truncate">
-                        {act.label}
-                      </span>
-                    </span>
-                    {act.badge > 0 && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded font-mono-num text-[10px] font-black leading-none shrink-0 ${
-                          act.highlightBadge
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-black/30 text-white'
-                        }`}
-                      >
-                        {act.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* CENTER STAGE: Full-Height Board + Anchored Primary Turn CTA */}
-          <div className="flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
-            <div className="flex-1 min-h-0 flex flex-col">
-              <MonopolyBoard
-                gameState={gameState}
-                boardSkinId={profile.equipped.board}
-                backgroundSkinId={profile.equipped.background}
-                uiThemeId={profile.equipped.theme}
-                rollingAnim={rollingAnim}
-                landscapeMode={true}
-                landscapeRotated={landscapeRotated}
-                viewMode={viewMode}
-                onChangeViewMode={setViewMode}
-                onSelectTile={setSelectedTileId}
-                selectedTileId={selectedTileId}
-                canRollDice={isMyTurn && gameState.phase === 'awaiting_roll'}
-                onRoll={onRoll}
-                onOpenChronicle={() => openDrawerToTab('log')}
-                localPlayerId={localPlayerId}
-                onBusyChange={setPhoneBusy}
-              />
-            </div>
-            {/* Anchored bottom-center turn CTA bar (collapsed when in-board dice is awaiting roll) */}
-            {(() => {
-              const landscapeCta = renderPrimaryTurnControls(true, false);
-              if (!landscapeCta) return null;
-              return (
-                <div
-                  className="pt-1 shrink-0 flex items-center justify-center z-20"
-                  data-testid="landscape-turn-cta"
-                >
-                  {landscapeCta}
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* RIGHT RAIL: Top Utilities + Compact Stacked Player Cards */}
-          <div className="w-[162px] sm:w-[178px] shrink-0 flex flex-col justify-between gap-1 min-h-0">
-            {/* Top-right utility buttons */}
-            <div className="flex items-center justify-end gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => openDrawerToTab(dockTab)}
-                aria-label="Открыть хронику, чат и меню партии"
-                title="Хроника и чат"
-                className="w-8 h-7 btn-theme-primary flex items-center justify-center rounded-lg"
-              >
-                <List className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                tabIndex={-1}
-                data-orientation-toggle="true"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  handleToggleOrientation();
-                }}
-                aria-pressed={true}
-                aria-label="Переключить в вертикальный режим"
-                title="Вернуть вертикальный режим"
-                className="w-8 h-7 tab-theme-active rounded-lg flex items-center justify-center"
-              >
-                <ScreenRotateIcon className="w-3.5 h-3.5" rotated />
-              </button>
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onOpenPause();
-                }}
-                aria-label="Пауза и выход"
-                title="Пауза / Выход"
-                className="w-8 h-7 btn-theme-surface flex items-center justify-center theme-muted hover:text-white rounded-lg"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Compact vertically stacked Player Cards */}
-            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-center gap-1 py-0.5">
-              {gameState.players.map((p, idx) => {
-                const isTurn = idx === gameState.currentPlayerIndex;
-                const playerDeltas = cashDeltas.filter((d) => d.playerId === p.id);
-                return (
-                  <div key={p.id} className="relative">
-                    <button
-                      type="button"
-                      onClick={() => openDrawerToTab('players')}
-                      className={`pb-chip w-full text-left px-1.5 py-1 flex items-center gap-1.5 relative overflow-hidden ${
-                        p.bankrupt ? 'opacity-45' : ''
-                      }`}
-                      style={{
-                        backgroundImage: isTurn && !p.bankrupt ? `linear-gradient(${p.color}38, ${p.color}38)` : undefined,
-                        boxShadow: `inset 0 0 0 ${isTurn ? 2 : 1}px ${isTurn ? p.color : 'var(--pb-chip-line)'}`,
-                      }}
-                    >
-                      <div className="w-7 h-7 shrink-0 flex items-center justify-center overflow-visible">
-                        <div className="scale-[0.75] origin-center">
-                          <AvatarWithFrame
-                            name={p.name}
-                            avatarUrl={p.avatarUrl}
-                            frameId={p.equipped.frame}
-                            tokenId={p.equipped.token}
-                            color={p.color}
-                            size="sm"
-                          />
-                        </div>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-mono-num text-[12px] font-extrabold text-[var(--pb-money)] leading-tight whitespace-nowrap flex items-center gap-1">
-                          <span>
-                            {p.money.toLocaleString('ru-RU')} {cur}
-                          </span>
-                          {p.inJail && (
-                            <Lock
-                              className="w-2.5 h-2.5 text-rose-400 shrink-0"
-                              aria-label="В тюрьме"
-                            />
-                          )}
-                        </div>
-                        <div className="text-[11px] font-bold truncate">{p.name}</div>
-                        {/* capital on its own line: inline it was cut to «кап. 1…» */}
-                        {Boolean(gameState.maxRounds) && !p.bankrupt && (
-                          <div className="text-[10px] font-mono-num opacity-75 leading-tight" title="Капитал">
-                            капитал {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
-                          </div>
-                        )}
-                      </div>
-                      {p.avatarUrl && <TokenSprite tokenId={p.equipped.token} color={p.color} size={18} />}
-                    </button>
-                    {playerDeltas.map((d) => (
-                      <div
-                        key={d.id}
-                        data-testid="floating-cash-delta"
-                        className={`pointer-events-none absolute -top-2 right-2 z-30 font-mono-num text-xs font-black px-1.5 py-0.5 rounded-md shadow-lg animate-cash-float ${
-                          d.amount > 0
-                            ? 'bg-emerald-500/95 text-slate-950'
-                            : 'bg-rose-500/95 text-white'
-                        }`}
-                      >
-                        {d.amount > 0 ? `+${d.amount.toLocaleString('ru-RU')}` : d.amount.toLocaleString('ru-RU')} {cur}
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
       ) : (
         /* =====================================================================
            PORTRAIT & DESKTOP MODE
@@ -2076,8 +1780,6 @@ export function GameArena({
                 backgroundSkinId={profile.equipped.background}
                 uiThemeId={profile.equipped.theme}
                 rollingAnim={rollingAnim}
-                landscapeMode={false}
-                landscapeRotated={false}
                 viewMode={viewMode}
                 onChangeViewMode={setViewMode}
                 onSelectTile={setSelectedTileId}
@@ -2091,7 +1793,7 @@ export function GameArena({
                   gameState.phase === 'awaiting_auction' ||
                   gameState.phase === 'awaiting_debt' ||
                   (gameState.phase === 'awaiting_buy' && isMyTurn) ||
-                  Boolean(coachTip && coachInline)
+                  Boolean(coachTip)
                 }
                 turnPanelPx={turnPanelPx || undefined}
               />
@@ -2137,9 +1839,8 @@ export function GameArena({
                     </span>
                   )}
                 </div>
-                {coachTip && coachInline && viewport.w < 1024 && (
+                {coachTip && viewport.w < 1024 && (
                   <CoachTipCard
-                    inline
                     tipId={coachTip}
                     onDismiss={dismissCoachTip}
                     onTurnOff={() => {
@@ -2148,7 +1849,7 @@ export function GameArena({
                     }}
                   />
                 )}
-                {renderPrimaryTurnControls(false, false)}
+                {renderPrimaryTurnControls()}
               </div>
             </div>
 
@@ -2197,10 +1898,9 @@ export function GameArena({
                     />
                   </div>
                 </div>
-                {renderPrimaryTurnControls(false)}
+                {renderPrimaryTurnControls()}
                 {coachTip && viewport.w >= 1024 && (
                   <CoachTipCard
-                    inline
                     tipId={coachTip}
                     onDismiss={dismissCoachTip}
                     onTurnOff={() => {
@@ -2323,7 +2023,7 @@ export function GameArena({
         </div>
       )}
 
-      {phone2D && streetsOpen && (
+      {phoneLayout && streetsOpen && (
         <PhoneStreetsSheet
           gameState={gameState}
           localPlayerId={localPlayerId}
@@ -2340,11 +2040,9 @@ export function GameArena({
         />
       )}
 
-      {rollToast && !activeCombo && !phone2D && (
+      {rollToast && !activeCombo && !phoneLayout && (
         <div
-          className={`${
-            landscapeRotated ? 'absolute top-10' : 'fixed top-[150px] sm:top-[96px] lg:top-[108px]'
-          } inset-x-0 z-40 flex justify-center pointer-events-none px-3`}
+          className="fixed top-[150px] sm:top-[96px] lg:top-[108px] inset-x-0 z-40 flex justify-center pointer-events-none px-3"
           data-testid="dice-roll-popup"
           role="status"
           aria-live="polite"

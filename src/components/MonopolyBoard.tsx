@@ -38,7 +38,7 @@ export function MonopolyBoard({
   backgroundSkinId,
   uiThemeId,
   rollingAnim,
-  landscapeMode = false,
+  bare = false,
   landscapeRotated = false,
   viewMode,
   onChangeViewMode,
@@ -57,7 +57,8 @@ export function MonopolyBoard({
   backgroundSkinId?: string;
   uiThemeId?: string;
   rollingAnim?: boolean;
-  landscapeMode?: boolean;
+  /** The phone screen: only the board itself, it has its own view tabs and round counter. */
+  bare?: boolean;
   landscapeRotated?: boolean;
   viewMode: BoardViewMode;
   onChangeViewMode: (m: BoardViewMode) => void;
@@ -153,7 +154,7 @@ export function MonopolyBoard({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [viewMode, landscapeMode, landscapeRotated]);
+  }, [viewMode, bare, landscapeRotated]);
 
   // The whole board is shown, unless its names would be too small to read (a phone on
   // its side): then it opens closer and follows the player. Re-fits when the view changes
@@ -316,10 +317,10 @@ export function MonopolyBoard({
   });
 
   return (
-    <div className={`flex flex-col w-full h-full ${landscapeMode ? 'gap-1.5' : 'gap-2.5'}`}>
+    <div className="flex flex-col w-full h-full gap-2.5">
       {/* Compact Camera & View Toolbar */}
       {/* one row on phones: view tabs and zoom controls share it, so the turn panel keeps its room */}
-      <div className="flex items-center justify-between gap-1 sm:gap-1.5 px-0.5 flex-nowrap shrink-0 min-w-0">
+      {!bare && <div className="flex items-center justify-between gap-1 sm:gap-1.5 px-0.5 flex-nowrap shrink-0 min-w-0">
         <div
           className="inline-flex items-center p-0.5 sm:p-1 theme-surface"
           role="tablist"
@@ -330,54 +331,42 @@ export function MonopolyBoard({
             role="tab"
             aria-selected={viewMode === '3d'}
             onClick={() => onChangeViewMode('3d')}
-            className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              landscapeMode
-                ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-2 lg:px-3 py-1 lg:py-1.5 min-h-[40px] lg:min-h-[36px] text-xs'
-            } ${
+            className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 px-2 lg:px-3 py-1 lg:py-1.5 min-h-[40px] lg:min-h-[36px] text-xs ${
               viewMode === '3d'
                 ? 'tab-theme-active'
                 : 'theme-muted hover:text-white'
             }`}
           >
             <Box className="w-3.5 h-3.5" />
-            {landscapeMode ? '3D' : <>3D<span className="hidden lg:inline"> Доска</span></>}
+            3D<span className="hidden lg:inline"> Доска</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'map'}
             onClick={() => onChangeViewMode('map')}
-            className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              landscapeMode
-                ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-2 lg:px-3 py-1 lg:py-1.5 min-h-[40px] lg:min-h-[36px] text-xs'
-            } ${
+            className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 px-2 lg:px-3 py-1 lg:py-1.5 min-h-[40px] lg:min-h-[36px] text-xs ${
               viewMode === 'map'
                 ? 'tab-theme-active'
                 : 'theme-muted hover:text-white'
             }`}
           >
             <Grid2X2 className="w-3.5 h-3.5" />
-            {landscapeMode ? '2D' : <>2D<span className="hidden lg:inline"> Карта</span></>}
+            2D<span className="hidden lg:inline"> Карта</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'track'}
             onClick={() => onChangeViewMode('track')}
-            className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              landscapeMode
-                ? 'px-2 py-1 min-h-[30px] text-[11px]'
-                : 'px-2 lg:px-3 py-1 lg:py-1.5 min-h-[40px] lg:min-h-[36px] text-xs'
-            } ${
+            className={`inline-flex items-center gap-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 px-2 lg:px-3 py-1 lg:py-1.5 min-h-[40px] lg:min-h-[36px] text-xs ${
               viewMode === 'track'
                 ? 'tab-theme-active'
                 : 'theme-muted hover:text-white'
             }`}
           >
             <Rows3 className="w-3.5 h-3.5" />
-            {landscapeMode ? 'Лента' : <>Лента<span className="hidden lg:inline"> пути</span></>}
+            Лента<span className="hidden lg:inline"> пути</span>
           </button>
         </div>
         {Boolean(gameState.maxRounds) && (
@@ -401,29 +390,25 @@ export function MonopolyBoard({
                 if (next && !bounds.canSwipe) zoomTo(1.6);
               }}
               aria-label="Авто-фокус на активного игрока"
-              className={`inline-flex items-center gap-1 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
-                landscapeMode ? 'px-2 h-7' : 'px-2 sm:px-2.5 py-1.5 min-h-[34px]'
-              } ${
+              className={`inline-flex items-center gap-1 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 px-2 sm:px-2.5 py-1.5 min-h-[34px] ${
                 autoFollow && bounds.canSwipe
                   ? 'dock-action-available'
                   : 'btn-theme-surface theme-muted'
               }`}
             >
               <Focus className="w-3.5 h-3.5" />
-              {!landscapeMode && <span className="hidden sm:inline">Фокус</span>}
+              <span className="hidden sm:inline">Фокус</span>
             </button>
             <button
               type="button"
               onClick={() => zoomTo(zoom - 0.25)}
               disabled={zoom <= 1.01}
               aria-label="Уменьшить масштаб доски"
-              className={`inline-flex items-center justify-center rounded-lg btn-theme-surface disabled:opacity-40 ${
-                landscapeMode ? 'w-7 h-7' : 'w-8 h-8 sm:w-9 sm:h-9'
-              }`}
+              className="inline-flex items-center justify-center rounded-lg btn-theme-surface disabled:opacity-40 w-8 h-8 sm:w-9 sm:h-9"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
-            <span className={`${landscapeMode ? 'hidden min-[840px]:inline' : 'hidden min-[400px]:inline'} font-mono-num text-[11px] sm:text-xs text-slate-300 w-9 text-center`}>
+            <span className="hidden min-[400px]:inline font-mono-num text-[11px] sm:text-xs text-slate-300 w-9 text-center">
               {Math.round(zoom * 100)}%
             </span>
             <button
@@ -431,9 +416,7 @@ export function MonopolyBoard({
               onClick={() => zoomTo(zoom + 0.25)}
               disabled={zoom >= bounds.maxZoom - 0.01}
               aria-label="Увеличить масштаб доски"
-              className={`inline-flex items-center justify-center rounded-lg btn-theme-surface disabled:opacity-40 ${
-                landscapeMode ? 'w-7 h-7' : 'w-8 h-8 sm:w-9 sm:h-9'
-              }`}
+              className="inline-flex items-center justify-center rounded-lg btn-theme-surface disabled:opacity-40 w-8 h-8 sm:w-9 sm:h-9"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -442,9 +425,7 @@ export function MonopolyBoard({
                 type="button"
                 onClick={handleResetView}
                 aria-label="Сбросить масштаб и позицию"
-                className={`inline-flex items-center justify-center rounded-lg btn-theme-surface ${
-                  landscapeMode ? 'w-7 h-7' : 'w-8 h-8 sm:w-9 sm:h-9'
-                }`}
+                className="inline-flex items-center justify-center rounded-lg btn-theme-surface w-8 h-8 sm:w-9 sm:h-9"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -461,13 +442,13 @@ export function MonopolyBoard({
             Свайп ← →
           </div>
         )}
-      </div>
+      </div>}
 
       {/* MODE 0: FULL INTERACTIVE 3D THREE.JS BOARD */}
       {viewMode === '3d' && (
         <div
           className={
-            landscapeMode
+            bare
               ? 'w-full flex-1 min-h-0'
               : `w-full ${
                   turnPanelPx
@@ -504,7 +485,7 @@ export function MonopolyBoard({
           className={`relative w-full overflow-hidden select-none ${
             bounds.canSwipe ? `touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}` : 'touch-pan-y'
           } ${
-            landscapeMode
+            bare
               ? 'flex-1 min-h-0'
               : turnPanelPx
                 ? // tablets: the board leaves exactly the turn panel's room
