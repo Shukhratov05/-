@@ -9,10 +9,7 @@ export interface PanPoint {
 }
 
 export interface Board2DBounds {
-  /** Board side in px; for the phone board that fills its viewport see width/height. */
   boardSize: number;
-  boardWidth: number;
-  boardHeight: number;
   minZoom: number;
   maxZoom: number;
   maxPanX: number;
@@ -28,29 +25,10 @@ export interface Board2DBounds {
 export function compute2DBoardBounds(
   viewport: BoardViewportSize,
   zoom: number,
-  minReadableSize = 640,
-  /** Phones: the board is a rectangle of this size (its viewport at 100%), not a square. */
-  fillBase?: BoardViewportSize | null
+  minReadableSize = 640
 ): Board2DBounds {
   const vw = Math.max(200, viewport.width);
   const vh = Math.max(200, viewport.height);
-  if (fillBase) {
-    const overX = fillBase.width * zoom - vw;
-    const overY = fillBase.height * zoom - vh;
-    const zoomed = zoom > 1.001;
-    const panX = zoomed && overX > 2 ? Math.ceil(overX / 2 + 12) : 0;
-    const panY = zoomed && overY > 2 ? Math.ceil(overY / 2 + 12) : 0;
-    return {
-      boardSize: fillBase.width,
-      boardWidth: fillBase.width,
-      boardHeight: fillBase.height,
-      minZoom: 1,
-      maxZoom: 2.5,
-      maxPanX: panX,
-      maxPanY: panY,
-      canSwipe: panX > 0 || panY > 0,
-    };
-  }
   const boardSize = Math.max(minReadableSize, Math.min(vw, 760));
   const fitZoom = Math.min(1, Math.min(vw / boardSize, vh / boardSize));
   const minZoom = Math.max(0.3, Math.floor(fitZoom * 20) / 20);
@@ -65,8 +43,6 @@ export function compute2DBoardBounds(
 
   return {
     boardSize,
-    boardWidth: boardSize,
-    boardHeight: boardSize,
     minZoom,
     maxZoom,
     maxPanX,

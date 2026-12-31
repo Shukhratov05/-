@@ -615,3 +615,20 @@
 @media (prefers-reduced-motion: reduce) {
   .confetti-piece { display: none; }
 }
+
+/* Phone 2D board: the street being decided on, and dice waiting for a tap */
+.phone-cell-pending {
+  animation: phone-pending 1.1s ease-in-out infinite;
+  z-index: 5;
+}
+@keyframes phone-pending {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.7); }
+}
+.phone-dice-ready {
+  background: color-mix(in srgb, var(--t-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--t-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .phone-cell-pending { animation: none; }
+}

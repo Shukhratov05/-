@@ -36,6 +36,7 @@ import {
   DISTRICT_COLORS,
   JAIL_BAIL,
   SHOP_ITEMS,
+  getShopItemById,
   getBoardTiles,
   getEdition,
 } from '../game/catalog';
@@ -71,6 +72,8 @@ import {
 import { CityPhotoTile } from './CityPhotoTile';
 import type { HubTab } from './HubOverlay';
 import { BoardViewMode, MonopolyBoard } from './MonopolyBoard';
+import { PhoneBoard2D } from './PhoneBoard2D';
+import { PhoneStreetsSheet } from './PhoneStreetsSheet';
 import {
   PropertyQuickActionModal,
   QuickPropertyActionKind,
@@ -180,7 +183,25 @@ export function GameArena({
   onToggleBotsFast?: () => void;
   onSendChat: (text?: string, emojiId?: string) => void;
 }) {
-  const [viewMode, setViewMode] = useState<BoardViewMode>('3d');
+  // The board view the player chose last is kept for the next match
+  const [viewMode, setViewModeState] = useState<BoardViewMode>(() => {
+    try {
+      const saved = localStorage.getItem('neon_board_view');
+      return saved === 'map' || saved === 'track' ? saved : '3d';
+    } catch {
+      return '3d';
+    }
+  });
+  const setViewMode = useCallback((mode: BoardViewMode) => {
+    setViewModeState(mode);
+    try {
+      localStorage.setItem('neon_board_view', mode);
+    } catch {
+      // private mode: the choice lasts for this match only
+    }
+  }, []);
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const [streetsOpen, setStreetsOpen] = useState(false);
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
   const [dockTab, setDockTab] = useState<'log' | 'players' | 'assets' | 'chat'>('log');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -221,6 +242,7 @@ export function GameArena({
     setDockTab('log');
     setDrawerOpen(false);
     setQuickActionModal(null);
+    setStreetsOpen(false);
     setTradeModalOpen(false);
     setCounterOfferTarget(null);
     setReactionPickerOpen(false);
@@ -333,6 +355,8 @@ export function GameArena({
   // A phone held sideways (wide and short) gets the landscape layout on its own
   const isPhoneLandscape = viewport.w > viewport.h && viewport.h < 560;
   const isLandscape = orientationMode === 'landscape' || isPhoneLandscape;
+  /** A phone held upright in the 2D view has a screen of its own. */
+  const phone2D = !isLandscape && viewport.w < 640 && viewMode === 'map';
   const landscapeRotated = isLandscape && viewport.h > viewport.w;
 
   // Prevent background page bounce/scroll while fixed rotated landscape mode is active
@@ -1033,6 +1057,8 @@ export function GameArena({
     !gameState.pendingTrade &&
     !tradeModalOpen &&
     !quickActionModal &&
+    !phoneBusy &&
+    !streetsOpen &&
     !drawerOpen &&
     selectedTileId === null &&
     !canBuildSomewhere;
@@ -1063,10 +1089,10 @@ export function GameArena({
   }
   const [coachTip, setCoachTip] = useState<CoachTipId | null>(null);
   // Phone turn panel height, measured, so the board above it never pushes it under the bottom menu
-  const [turnPanelEl, setTurnPanelEl] = useState<HTMLDivElement | null>(null);
+  const turnPanelRef = useRef<HTMLDivElement | null>(null);
   const [turnPanelPx, setTurnPanelPx] = useState(0);
   useEffect(() => {
-    const el = turnPanelEl;
+    const el = turnPanelRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
       const h = Math.round(el.getBoundingClientRect().height);
@@ -1074,26 +1100,11 @@ export function GameArena({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [turnPanelEl]);
+  });
   // Phones held upright: the tip is part of the turn panel, not a layer over the board
   const coachInline = !isLandscape && viewport.w < 1024;
-  const phonePortrait = viewport.w < 640 && viewport.h > viewport.w;
-  // On the phone 2D map the turn panel is inside the board, so the tip goes under the board
-  const tipUnderBoard = phonePortrait && viewMode === 'map';
   const coachShownRef = useRef({ matchId: gameState.id, count: 0 });
   const dismissCoachTip = useCallback(() => setCoachTip(null), []);
-  const phoneTipCard =
-    coachTip && coachInline ? (
-      <CoachTipCard
-                    inline
-                    tipId={coachTip}
-                    onDismiss={dismissCoachTip}
-                    onTurnOff={() => {
-                      coach.turnOff();
-                      setCoachTip(null);
-                    }}
-                  />
-    ) : null;
   const coachWantsKey = coachWants.join(',');
   useEffect(() => {
     // keep the shown tip while its situation lasts; otherwise show the next new one
@@ -1545,7 +1556,7 @@ export function GameArena({
       data-orientation-mode={orientationMode}
       data-landscape-rotated={String(landscapeRotated)}
     >
-      {coachTip && !coachInline && (
+      {coachTip && !coachInline && !phone2D && (
         <CoachTipCard
           tipId={coachTip}
           raised={['awaiting_buy', 'awaiting_auction', 'awaiting_debt'].includes(gameState.phase)}
@@ -1556,7 +1567,70 @@ export function GameArena({
           }}
         />
       )}
-      {isLandscape ? (
+      {phone2D ? (
+        <PhoneBoard2D
+          gameState={gameState}
+          localPlayerId={localPlayerId}
+          boardTileBg={getShopItemById(profile.equipped.board)?.board3D?.tileBgHex || '#0D1322'}
+          boardInnerBg={getShopItemById(profile.equipped.board)?.board3D?.innerHex || '#080C17'}
+          centerImage={getShopItemById(profile.equipped.board)?.previewImage}
+          diceSkinId={activePlayer.equipped.dice}
+          coins={profile.coins}
+          muted={muted}
+          online={Boolean(roomCode)}
+          rollingAnim={rollingAnim}
+          jailBail={JAIL_BAIL}
+          viewMode={viewMode}
+          botsFast={botsFast}
+          cashDeltas={cashDeltas}
+          tip={
+            coachTip ? (
+              <CoachTipCard
+                inline
+                tipId={coachTip}
+                onDismiss={dismissCoachTip}
+                onTurnOff={() => {
+                  coach.turnOff();
+                  setCoachTip(null);
+                }}
+              />
+            ) : null
+          }
+          timer={renderTimerBadge()}
+          tradeBadge={hasIncomingTrade}
+          canTrade={canOpenTrade}
+          autoEndMs={autoEndTurn ? AUTO_END_TURN_MS : null}
+          onChangeViewMode={setViewMode}
+          onToggleBotsFast={onToggleBotsFast}
+          onExit={onOpenPause}
+          onToggleMute={onToggleMute}
+          onRotate={handleToggleOrientation}
+          onReactions={() => setReactionPickerOpen(true)}
+          onLeaderboard={() => onOpenHub('leaderboard')}
+          onShop={() => onOpenHub('shop')}
+          onOpenLog={() => openDrawerToTab('log')}
+          onOpenPlayers={() => openDrawerToTab('players')}
+          onOpenChat={() => openDrawerToTab('chat')}
+          onOpenTrade={() => {
+            setCounterOfferTarget(null);
+            setStreetsOpen(false);
+            setTradeModalOpen(true);
+          }}
+          onOpenStreets={() => setStreetsOpen(true)}
+          onOpenTileDetails={setSelectedTileId}
+          onBusyChange={setPhoneBusy}
+          onRoll={onRoll}
+          onBuy={onBuy}
+          onDecline={onDecline}
+          onAuctionBid={onAuctionBid}
+          onAuctionPass={onAuctionPass}
+          onPayBail={onPayBail}
+          onUseJailCard={onUseJailCard}
+          onCancelPurchase={onCancelPurchase}
+          onDeclareBankruptcy={onDeclareBankruptcy}
+          onEndTurn={onEndTurn}
+        />
+      ) : isLandscape ? (
         /* =====================================================================
            LANDSCAPE MODE — Inspired by Reference Photo 2 (Left Actions | Center Board | Right Players)
            Styled natively in our active UI Theme
@@ -2038,11 +2112,10 @@ export function GameArena({
                   Boolean(coachTip && coachInline)
                 }
                 turnPanelPx={turnPanelPx || undefined}
-                phonePortrait={phonePortrait}
-                phoneTip={tipUnderBoard ? phoneTipCard : null}
-                // Phone turn panel: who moves, what to do, one big action button
-                turnPanel={
-              <div ref={setTurnPanelEl} className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
+              />
+
+              {/* Mobile portrait turn panel: who moves, what to do, one big action button */}
+              <div ref={turnPanelRef} className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
                 <div className="flex items-center gap-2 px-0.5">
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0 shadow-[0_0_8px_currentColor]"
@@ -2082,12 +2155,19 @@ export function GameArena({
                     </span>
                   )}
                 </div>
-{!tipUnderBoard && phoneTipCard}
+                {coachTip && coachInline && (
+                  <CoachTipCard
+                    inline
+                    tipId={coachTip}
+                    onDismiss={dismissCoachTip}
+                    onTurnOff={() => {
+                      coach.turnOff();
+                      setCoachTip(null);
+                    }}
+                  />
+                )}
                 {renderPrimaryTurnControls(false, false)}
               </div>
-                }
-              />
-
             </div>
 
             {/* DESKTOP RIGHT SIDEBAR: Dice/Turn Tray + Quick Property Actions + 4-Tab Dock (Chronicle default) */}
@@ -2250,7 +2330,24 @@ export function GameArena({
         </div>
       )}
 
-      {rollToast && !activeCombo && (
+      {phone2D && streetsOpen && (
+        <PhoneStreetsSheet
+          gameState={gameState}
+          localPlayerId={localPlayerId}
+          onBuild={onBuildHouse}
+          onBuildRound={onBuildRound}
+          onSellHouse={onSellHouse}
+          onToggleMortgage={onToggleMortgage}
+          onTrade={() => {
+            setStreetsOpen(false);
+            setCounterOfferTarget(null);
+            setTradeModalOpen(true);
+          }}
+          onClose={() => setStreetsOpen(false)}
+        />
+      )}
+
+      {rollToast && !activeCombo && !phone2D && (
         <div
           className={`${
             landscapeRotated ? 'absolute top-10' : 'fixed top-[150px] sm:top-[96px] lg:top-[108px]'

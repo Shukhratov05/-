@@ -65,18 +65,7 @@ describe('2D Board Swipe/Pan & Rotated Landscape Camera Math', () => {
   });
 });
 
-describe('Phone 2D map that spans the screen', () => {
-  it('uses the whole viewport at 100% and pans only when zoomed in', () => {
-    const view = { width: 396, height: 552 };
-    const fit = compute2DBoardBounds(view, 1, 640, view);
-    assert.equal(fit.boardWidth, 396);
-    assert.equal(fit.boardHeight, 552);
-    assert.equal(fit.canSwipe, false);
-    const zoomed = compute2DBoardBounds({ width: 396, height: 320 }, 1.5, 640, view);
-    assert.equal(zoomed.boardHeight, 552, 'cells keep their shape when the view gets shorter');
-    assert.ok(zoomed.maxPanX > 90 && zoomed.maxPanY > 240);
-  });
-
+describe('Tile names on the phone 2D board', () => {
   it('breaks long names once and keeps every line inside the cell', () => {
     assert.deepEqual(fitTileName('Рим', 26).lines, ['Рим']);
     assert.equal(fitTileName('Барселона', 26).lines.join('').replace('-', ''), 'Барселона');
