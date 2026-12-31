@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Compass, Eye, LocateFixed, ScrollText } from 'lucide-react';
+import { Compass, Eye, LocateFixed } from 'lucide-react';
 import { compute3DCameraPreset, computeRaycasterNDC } from '../game/boardCamera';
 import { getBoardTiles, getEdition, getShopItemById } from '../game/catalog';
 import { GAME_NAME, getUiTheme } from '../game/themes';
@@ -49,7 +49,6 @@ interface MonopolyBoard3DProps {
   onSelectTile: (tileId: number) => void;
   canRollDice?: boolean;
   onRoll?: () => void;
-  onOpenChronicle?: () => void;
 }
 
 type CameraPreset = 'overview' | 'follow' | 'top';
@@ -192,10 +191,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   onSelectTile,
   canRollDice = false,
   onRoll,
-  onOpenChronicle,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const chronicleOverlayRef = useRef<HTMLDivElement | null>(null);
 
   // On a phone held upright the whole board is too small to read: start
   // with the camera close to the active player instead.
@@ -282,7 +279,6 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   const activeDiceSkin = activePlayer?.equipped.dice || 'dice_ivory';
   const lastDie1 = gameState.lastDice?.[0] ?? 5;
   const lastDie2 = gameState.lastDice?.[1] ?? 6;
-  const latestLog = gameState.logs[0];
 
   // Mutable scene handles created once on mount
   const sceneCtxRef = useRef<{
@@ -585,7 +581,6 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     let lastClock = performance.now();
     let elapsed = 0;
     const particleDummy = new THREE.Object3D();
-    const scratchLogProj = new THREE.Vector3();
 
     const afterDraw = (done: () => void) => {
       if (!isSoftwareGl || !(gl instanceof WebGL2RenderingContext)) {
@@ -658,30 +653,6 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       cameraGoalPos: null as THREE.Vector3 | null,
       cameraGoalTarget: null as THREE.Vector3 | null,
       requestRender: () => {},
-    };
-
-    const syncProjectedOverlays = () => {
-      const { w, h } = ctxObj.viewportSize;
-      if (w <= 0 || h <= 0) return;
-
-      // Project clickable Chronicle plaque inside the lower inner court below the 3D dice
-      const chronBtn = chronicleOverlayRef.current;
-      if (chronBtn) {
-        scratchLogProj.set(0, 0.22, 3.72).project(camera);
-        if (scratchLogProj.z >= -1 && scratchLogProj.z <= 1) {
-          const rawX = (scratchLogProj.x * 0.5 + 0.5) * w;
-          const rawY = (-scratchLogProj.y * 0.5 + 0.5) * h;
-          const cx = Math.max(w * 0.28, Math.min(w * 0.72, rawX));
-          const minTop = h * 0.56;
-          const maxTop = Math.max(minTop, h - 98);
-          const topY = Math.max(minTop, Math.min(maxTop, rawY));
-          chronBtn.style.left = `${cx}px`;
-          chronBtn.style.top = `${topY}px`;
-          chronBtn.style.opacity = '1';
-        } else {
-          chronBtn.style.opacity = '0';
-        }
-      }
     };
 
     const drawFrame = () => {
@@ -895,7 +866,6 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       }
 
       controls.update();
-      syncProjectedOverlays();
       renderer.render(scene, camera);
 
       if (needsMoreFrames) {
@@ -1651,7 +1621,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       {/* Dedicated HUD & In-Board Overlay Layer strictly above WebGL canvas */}
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
         {/* Solid (no backdrop-blur over WebGL) camera preset controls */}
-        <div className="pointer-events-auto absolute top-2 right-2 flex items-center gap-1 theme-surface p-1 shadow-lg">
+        <div className="pointer-events-auto absolute top-2 right-2 flex items-center gap-1 pb-tabs p-[3px]">
           <button
             type="button"
             onClick={() => applyCameraPreset('overview')}
@@ -1691,45 +1661,6 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
             <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             <span className="hidden sm:inline [@media(max-height:520px)]:hidden">Сверху</span>
           </button>
-        </div>
-
-        {/* Clickable Chronicle text inside 3D board center (opens Chronicle drawer/tab!) */}
-        {onOpenChronicle && (
-          <div
-            ref={chronicleOverlayRef}
-            style={{ left: '50%', top: '64%', opacity: 1 }}
-            className="pointer-events-auto absolute -translate-x-1/2 w-[56%] max-w-[235px] sm:max-w-[275px] hidden sm:block [@media(max-height:700px)]:hidden"
-          >
-            <button
-              type="button"
-              onClick={onOpenChronicle}
-              data-testid="board-3d-chronicle-btn"
-              aria-label="Открыть хронику партии"
-              className="pb-card w-full px-2.5 py-1.5 text-left transition-transform active:scale-[0.98]"
-            >
-              <div className="flex items-center justify-between gap-2 text-[11px] font-bold leading-none">
-                <span className="inline-flex items-center gap-1 min-w-0 flex-1">
-                  <ScrollText className="w-3 h-3 shrink-0" />
-                  <span className="truncate">
-                    {gameState.lastCard
-                      ? `${gameState.lastCard.deck === 'chance' ? 'Шанс' : 'Казна'} · ${gameState.lastCard.title}`
-                      : `Хроника · Ход ${gameState.turnNumber}`}
-                  </span>
-                </span>
-                <span className="text-[10.5px] text-[var(--pb-card-muted)] shrink-0">Открыть ›</span>
-              </div>
-              <div className="text-[11.5px] line-clamp-2 leading-tight mt-1">
-                {gameState.lastCard
-                  ? gameState.lastCard.description
-                  : latestLog?.text || 'Нажмите, чтобы открыть хронику партии'}
-              </div>
-            </button>
-          </div>
-        )}
-
-        {/* Subtle top-left interaction hint on desktop */}
-        <div className="pointer-events-none hidden lg:block absolute top-2 left-2 theme-surface px-2.5 py-1 text-[10px] font-medium theme-muted">
-          Нажмите на кубики — бросок · на улицу — карточка
         </div>
       </div>
     </div>

@@ -146,7 +146,7 @@ export function TradeModal({
         {list.map((tile) => {
           const own = gameState.ownership[tile.id];
           const selected = selectedIds.includes(tile.id);
-          const stripeHex = tileAccent(tile);
+          const stripeHex = tileAccent(tile, true);
           const prog = tile.group ? hints.colorGroupProgress[tile.group] : null;
 
           return (
@@ -265,7 +265,7 @@ export function TradeModal({
         {/* Two-sided Trade Builder */}
         <div className="flex-1 overflow-y-auto px-4 py-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* LEFT: MY OFFER */}
-          <div className="theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
+          <div className="paper paper-flat theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-bold flex items-center gap-1.5">
                 <span
@@ -353,7 +353,7 @@ export function TradeModal({
           </div>
 
           {/* RIGHT: REQUEST FROM PARTNER */}
-          <div className="theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
+          <div className="paper paper-flat theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-bold flex items-center gap-1.5">
                 <span
@@ -441,29 +441,29 @@ export function TradeModal({
           </div>
         </div>
 
-        {canSubmit && (
-          <div className="px-4 pt-2 shrink-0">
-            <TradeOutlookHint
-              gameState={gameState}
-              localPlayerId={me.id}
-              deal={{ fromPlayerId: me.id, toPlayerId: target.id, offerTileIds, requestTileIds, offerMoney, requestMoney, offerJailCards, requestJailCards }}
-            />
-          </div>
-        )}
-
         {/* Footer Summary + Submit */}
         <div
           className="px-4 py-3 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
           style={{ borderTop: '1px solid var(--t-border)' }}
         >
-          <div className="text-[11px] theme-muted flex items-center gap-1.5 min-w-0">
-            <Sparkles className="w-3.5 h-3.5 theme-accent-text shrink-0" />
-            <span className="truncate">
-              {target.isBot
-                ? 'Бот оценит выгоду сделки и ответит мгновенно'
-                : `${target.name} получит уведомление и сможет принять или сделать встречное`}
-            </span>
-          </div>
+          {canSubmit ? (
+            <div className="flex-1 min-w-0">
+              <TradeOutlookHint
+                gameState={gameState}
+                localPlayerId={me.id}
+                deal={{ fromPlayerId: me.id, toPlayerId: target.id, offerTileIds, requestTileIds, offerMoney, requestMoney, offerJailCards, requestJailCards }}
+              />
+            </div>
+          ) : (
+            <div className="text-[11px] theme-muted flex items-center gap-1.5 min-w-0">
+              <Sparkles className="w-3.5 h-3.5 theme-accent-text shrink-0" />
+              <span className="truncate">
+                {target.isBot
+                  ? 'Бот оценит выгоду сделки и ответит мгновенно'
+                  : `${target.name} получит уведомление и сможет принять или сделать встречное`}
+              </span>
+            </div>
+          )}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"

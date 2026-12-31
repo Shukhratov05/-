@@ -162,20 +162,22 @@ export function BuildPlanLine({
   localPlayerId,
   tileId,
   label,
+  onPaper = false,
 }: {
   gameState: MonopolyGameState;
   localPlayerId: string;
   tileId: number;
   /** Names the group where several are listed. */
   label?: string;
+  onPaper?: boolean;
 }) {
   const plan = buildPlan(gameState, localPlayerId, tileId);
   if (!plan) return null;
   return (
-    <p className="text-[12px] leading-snug theme-muted px-3 pb-1.5" data-testid="build-plan">
+    <p className="text-[12px] leading-snug theme-muted px-3 py-1.5" data-testid="build-plan">
       {label && <b>{label}. </b>}
       {plan.level === 5 ? 'Отели на всех улицах' : `По ${plan.level} дома на каждой улице`} за {fmt(plan.cost)}: рента{' '}
-      {fmt(plan.rentNow)} → <b className="pb-text-good">{fmt(plan.rentThen)}</b>, окупится примерно за {plan.rounds}{' '}
+      {fmt(plan.rentNow)} → <b style={{ color: `var(--pb-${onPaper ? 'card-' : ''}good)` }}>{fmt(plan.rentThen)}</b>, окупится примерно за {plan.rounds}{' '}
       {plural(plan.rounds, 'раунд', 'раунда', 'раундов')}
     </p>
   );
@@ -186,12 +188,15 @@ export function CustomBid({
   min,
   max,
   step,
+  narrow = false,
   onBid,
   onClose,
 }: {
   min: number;
   max: number;
   step: number;
+  /** No room for one row: the button goes under the number. */
+  narrow?: boolean;
   onBid: (amount: number) => void;
   onClose: () => void;
 }) {
@@ -202,7 +207,7 @@ export function CustomBid({
   const small = 'btn-theme-surface w-11 min-h-[54px] shrink-0 flex items-center justify-center disabled:opacity-40';
   return (
     <form
-      className="flex-1 min-w-0 flex items-stretch gap-1.5"
+      className={`flex-1 min-w-0 flex items-stretch gap-1.5 ${narrow ? 'flex-wrap basis-full' : ''}`}
       data-testid="custom-bid"
       onSubmit={(e) => {
         e.preventDefault();
@@ -230,7 +235,7 @@ export function CustomBid({
       <button type="button" className={small} disabled={value + step > max} onClick={() => move(step)} aria-label={`Больше на ${step}`}>
         <Plus className="w-4 h-4" />
       </button>
-      <button type="submit" disabled={!ok} className="btn-theme-primary min-h-[54px] px-3 text-[13.5px] font-display font-bold disabled:opacity-40">
+      <button type="submit" disabled={!ok} className={`btn-theme-primary min-h-[54px] px-3 text-[14px] font-display font-bold whitespace-nowrap disabled:opacity-40 ${narrow ? 'basis-full' : ''}`}>
         {value < min ? `От ${fmt(min)}` : value > max ? 'Мало денег' : 'Поставить'}
       </button>
     </form>
