@@ -1063,10 +1063,10 @@ export function GameArena({
   }
   const [coachTip, setCoachTip] = useState<CoachTipId | null>(null);
   // Phone turn panel height, measured, so the board above it never pushes it under the bottom menu
-  const turnPanelRef = useRef<HTMLDivElement | null>(null);
+  const [turnPanelEl, setTurnPanelEl] = useState<HTMLDivElement | null>(null);
   const [turnPanelPx, setTurnPanelPx] = useState(0);
   useEffect(() => {
-    const el = turnPanelRef.current;
+    const el = turnPanelEl;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
       const h = Math.round(el.getBoundingClientRect().height);
@@ -1074,11 +1074,26 @@ export function GameArena({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  });
+  }, [turnPanelEl]);
   // Phones held upright: the tip is part of the turn panel, not a layer over the board
   const coachInline = !isLandscape && viewport.w < 1024;
+  const phonePortrait = viewport.w < 640 && viewport.h > viewport.w;
+  // On the phone 2D map the turn panel is inside the board, so the tip goes under the board
+  const tipUnderBoard = phonePortrait && viewMode === 'map';
   const coachShownRef = useRef({ matchId: gameState.id, count: 0 });
   const dismissCoachTip = useCallback(() => setCoachTip(null), []);
+  const phoneTipCard =
+    coachTip && coachInline ? (
+      <CoachTipCard
+                    inline
+                    tipId={coachTip}
+                    onDismiss={dismissCoachTip}
+                    onTurnOff={() => {
+                      coach.turnOff();
+                      setCoachTip(null);
+                    }}
+                  />
+    ) : null;
   const coachWantsKey = coachWants.join(',');
   useEffect(() => {
     // keep the shown tip while its situation lasts; otherwise show the next new one
@@ -2023,10 +2038,11 @@ export function GameArena({
                   Boolean(coachTip && coachInline)
                 }
                 turnPanelPx={turnPanelPx || undefined}
-              />
-
-              {/* Mobile portrait turn panel: who moves, what to do, one big action button */}
-              <div ref={turnPanelRef} className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
+                phonePortrait={phonePortrait}
+                phoneTip={tipUnderBoard ? phoneTipCard : null}
+                // Phone turn panel: who moves, what to do, one big action button
+                turnPanel={
+              <div ref={setTurnPanelEl} className="lg:hidden theme-surface p-2 space-y-2" data-testid="mobile-turn-panel">
                 <div className="flex items-center gap-2 px-0.5">
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0 shadow-[0_0_8px_currentColor]"
@@ -2066,19 +2082,12 @@ export function GameArena({
                     </span>
                   )}
                 </div>
-                {coachTip && coachInline && (
-                  <CoachTipCard
-                    inline
-                    tipId={coachTip}
-                    onDismiss={dismissCoachTip}
-                    onTurnOff={() => {
-                      coach.turnOff();
-                      setCoachTip(null);
-                    }}
-                  />
-                )}
+{!tipUnderBoard && phoneTipCard}
                 {renderPrimaryTurnControls(false, false)}
               </div>
+                }
+              />
+
             </div>
 
             {/* DESKTOP RIGHT SIDEBAR: Dice/Turn Tray + Quick Property Actions + 4-Tab Dock (Chronicle default) */}
