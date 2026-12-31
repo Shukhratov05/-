@@ -4,14 +4,16 @@
  * (dice, the street for sale, the auction, a card, the last event) or what was tapped.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Coins, Landmark, Plane, X, Zap } from 'lucide-react';
+import { ArrowLeftRight, Landmark, Plane, X, Zap } from 'lucide-react';
 import { fitFont, fitTileName } from '../game/boardCamera';
 import { DISTRICT_COLORS, getBoardTiles, getShopItemById } from '../game/catalog';
 import { calculateNetWorth, calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
 import { GAME_NAME } from '../game/themes';
 import type { BoardTile, GamePlayer, MonopolyGameState } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
-import { NeonDiceFace, TokenFigure, TokenSprite } from './IconsAndSprites';
+import { FeedText } from './FeedLine';
+import { NeonDiceFace, TokenFigure } from './IconsAndSprites';
+import { ChestMark, CornerMark, HotelMark, HouseMark } from './TableIcons';
 
 const TILE_COUNT = 40;
 /** Corner cells are a little larger than street cells. */
@@ -52,6 +54,14 @@ export function isLightHex(hex: string): boolean {
   if (!m) return false;
   const [r, g, b] = m.slice(1).map((v) => parseInt(v, 16) / 255);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5;
+}
+
+/** A colour band with words on it: the band and the ink that reads on it. */
+export function bandInk(hex: string): { bg: string; ink: string } {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.47
+    ? { bg: hex, ink: '#241B12' }
+    : { bg: `color-mix(in srgb, ${hex} 84%, black)`, ink: '#FFF7E6' };
 }
 
 /** Inks for a cell: name, price, tax, salary, outline. */
@@ -139,7 +149,7 @@ function SpecialIcon({ tile, size, onLight = false }: { tile: BoardTile; size: n
     case 'utility':
       return <Zap className={cls} style={{ color, width: size, height: size }} />;
     case 'treasury':
-      return <Coins className={cls} style={{ color, width: size, height: size }} />;
+      return <ChestMark className={cls} style={{ color, width: size, height: size }} />;
     case 'tax':
       return <Landmark className={cls} style={{ color, width: size, height: size }} />;
     case 'chance':
@@ -163,6 +173,7 @@ const Cell = React.memo(function Cell({
   mortgaged,
   rent,
   goSalary,
+  pool,
   dimmed,
   busy,
   state,
@@ -176,6 +187,8 @@ const Cell = React.memo(function Cell({
   mortgaged: boolean;
   rent: number;
   goSalary: number;
+  /** Money lying on the free parking. */
+  pool: number;
   dimmed: boolean;
   /** Someone stands here (corners hide their number then). */
   busy: boolean;
@@ -207,6 +220,8 @@ const Cell = React.memo(function Cell({
       ? `−${tile.taxAmount}`
       : tile.kind === 'corner_go'
       ? `+${goSalary}`
+      : tile.kind === 'corner_parking' && pool > 0
+      ? String(pool)
       : '';
   const icon = !corner && !tile.group && tile.price === 0;
   const light = isLightHex(bg);
@@ -261,6 +276,7 @@ const Cell = React.memo(function Cell({
         </span>
       )}
       <span className={`absolute inset-0 flex flex-col items-center text-center ${corner ? 'justify-end pb-[3px]' : 'justify-center'}`} style={corner ? undefined : pad}>
+        {corner && !busy && <CornerMark kind={tile.kind} size={cellH - name.font - (number ? numberFont : 0) - 12} ink={ink.name} />}
         {icon && tile.kind !== 'tax' && <SpecialIcon tile={tile} size={Math.min(26, unit * 0.42)} onLight={light} />}
         {name.lines.map((line, i) => (
           <span
@@ -294,6 +310,7 @@ export function StreetCard({
   localPlayerId,
   headline,
   tight,
+  narrow = false,
   onClose,
   onMore,
 }: {
@@ -302,6 +319,8 @@ export function StreetCard({
   localPlayerId: string;
   headline?: React.ReactNode;
   tight: boolean;
+  /** Hardly 200 px wide (a small phone on its side): a number stands for the row of houses. */
+  narrow?: boolean;
   onClose?: () => void;
   onMore?: () => void;
 }) {
@@ -323,10 +342,11 @@ export function StreetCard({
     group.every((t) => t.id === tile.id || gameState.ownership[t.id]?.ownerId === localPlayerId);
   const full = own && hasFullMonopoly(gameState, own.ownerId, tile);
 
-  const rents: Array<{ label: string; value: string; on: boolean }> =
+  const rents: Array<{ label: string; value: string; on: boolean; houses?: number }> =
     tile.kind === 'property' && tile.rents
       ? tile.rents.map((r, i) => ({
-          label: i === 0 ? 'без' : i === 5 ? 'отель' : `${i} дом`,
+          label: i === 0 ? 'земля' : i === 5 ? 'отель' : `${i} дом`,
+          houses: i,
           value: String(Math.round((i === 0 && full ? r * 2 : r) * mult)),
           on: Boolean(own && !own.mortgaged && own.houses === i),
         }))
@@ -352,58 +372,77 @@ export function StreetCard({
     corner_parking: `Отдых. Джекпот стоянки: ${fmt(gameState.parkingPool)} ${cur}.`,
   };
 
+  const band = bandInk(tileAccent(tile, true));
+  const kindName = tile.group
+    ? `${DISTRICT_COLORS[tile.group].name} улица`
+    : tile.kind === 'station'
+    ? 'Аэропорты'
+    : tile.kind === 'utility'
+    ? 'Энергия'
+    : tile.kind === 'chance' || tile.kind === 'treasury'
+    ? 'Колода карт'
+    : tile.kind === 'tax'
+    ? 'Налог'
+    : 'Угол доски';
+
   return (
-    <div className="pb-card w-full h-full flex flex-col overflow-hidden" data-testid="street-card">
-      <div className="relative flex-1 min-h-[42px] shrink">
-        {tile.photo ? (
-          <CityPhotoTile photo={tile.photo} className="absolute inset-0" />
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-end pr-10 opacity-60" style={{ background: `${tileAccent(tile)}22` }}>
-            <SpecialIcon tile={tile} size={34} />
-          </div>
-        )}
-        <div className="absolute inset-0 pb-card-fade" />
-        <div className="absolute top-0 inset-x-0 h-1.5" style={{ backgroundColor: tileAccent(tile) }} />
-        {headline && (
-          <div className="absolute top-3 left-2.5 px-2 py-0.5 rounded-md bg-black/65 text-[11px] font-bold text-white">{headline}</div>
-        )}
+    <div className="pb-card street-card w-full h-full flex flex-col overflow-hidden" data-testid="street-card">
+      {/* head of the card: the colour of the quarter, as on the board */}
+      <div className="shrink-0 flex items-center gap-2 pl-3 h-[30px]" style={{ backgroundColor: band.bg, color: band.ink }}>
+        <span className="text-[12px] font-bold truncate flex-1">{kindName}</span>
+        {headline && <span className={`text-[12px] font-bold whitespace-nowrap ${onClose ? '' : 'pr-3'}`}>{headline}</span>}
         {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Закрыть карточку"
-            className="absolute top-0 right-0 w-11 h-11 flex items-start justify-end p-2"
-          >
-            <span className="w-7 h-7 rounded-full bg-black/65 flex items-center justify-center text-white">
-              <X className="w-4 h-4" />
-            </span>
+          <button type="button" onClick={onClose} aria-label="Закрыть карточку" className="relative w-11 h-full flex items-center justify-center before:absolute before:inset-x-0 before:-top-2 before:-bottom-3">
+            <X className="w-[18px] h-[18px]" />
           </button>
         )}
-        <div className="absolute inset-x-2.5 bottom-0.5 flex items-end justify-between gap-2">
-          <span className="font-display font-bold text-[15px] leading-tight truncate">{tile.name}</span>
+      </div>
+      {tile.photo ? (
+        <div className="flex-1 min-h-[30px] shrink p-[5px] pb-0">
+          <CityPhotoTile photo={tile.photo} className="deed-photo w-full h-full" />
+        </div>
+      ) : (
+        <div className="flex-1 min-h-[30px] shrink flex items-center justify-center">
+          {tile.side === 'corner' ? <CornerMark kind={tile.kind} size={44} ink="#3B2D1F" /> : <SpecialIcon tile={tile} size={44} onLight />}
+        </div>
+      )}
+      <div className={`px-3 ${tight ? 'pb-2 pt-1 space-y-1' : 'pb-2.5 pt-1.5 space-y-2'}`}>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="font-display font-bold text-[17px] leading-tight truncate">{tile.name}</span>
           {tile.price > 0 && (
-            <span className="font-mono-num font-bold text-[var(--pb-card-money)] text-[15px] whitespace-nowrap leading-tight">
+            <span className="font-mono-num font-bold text-[var(--pb-card-money)] text-[16px] whitespace-nowrap leading-tight">
               {fmt(tile.price)} {cur}
             </span>
           )}
         </div>
-      </div>
-      <div className={`px-2.5 ${tight ? 'pb-1.5 pt-1 space-y-1' : 'pb-2.5 pt-1.5 space-y-2'}`}>
-        {about[tile.kind] && <p className="text-[12.5px] leading-snug">{about[tile.kind]}</p>}
+        {about[tile.kind] && <p className="text-[13px] leading-snug">{about[tile.kind]}</p>}
         {rents.length > 0 && (
-          <div>
-            {!tight && <div className="text-[10.5px] text-[var(--pb-card-muted)] mb-0.5">Рента{tile.kind === 'utility' ? ' от суммы броска' : ''}</div>}
-            <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${rents.length}, minmax(0, 1fr))` }}>
-              {rents.map((r) => (
-                <div
-                  key={r.label}
-                  className={`rounded-md py-0.5 text-center ${r.on ? 'bg-[var(--t-accent)] text-[var(--t-accent-contrast)]' : 'bg-[var(--pb-card-tile)]'}`}
-                >
-                  <div className="font-mono-num font-bold leading-tight" style={{ fontSize: tight ? 10.5 : 11.5 }}>{r.value}</div>
-                  <div className={`text-[9px] leading-tight ${r.on ? 'opacity-80' : 'text-[var(--pb-card-muted)]'}`}>{r.label}</div>
-                </div>
-              ))}
-            </div>
+          <div className="rent-table grid" style={{ gridTemplateColumns: `repeat(${rents.length}, minmax(0, 1fr))` }} aria-label="Рента">
+            {rents.map((r) => (
+              <div key={r.label} data-on={r.on || undefined} aria-label={`${r.label}: ${r.value}`}>
+                <span className="h-[12px] flex items-center justify-center gap-px text-[11px] leading-none">
+                  {r.houses === undefined || r.houses === 0 ? (
+                    narrow && r.houses === 0 ? (
+                      '0'
+                    ) : (
+                      r.label
+                    )
+                  ) : r.houses === 5 ? (
+                    <HotelMark size={11} />
+                  ) : narrow ? (
+                    <>
+                      {r.houses}
+                      <HouseMark size={9} />
+                    </>
+                  ) : (
+                    Array.from({ length: r.houses }, (_, i) => <HouseMark key={i} size={8} />)
+                  )}
+                </span>
+                <b className="block font-mono-num leading-[1.25]" style={{ fontSize: narrow ? 10.5 : tight ? 11.5 : 12.5 }}>
+                  {r.value}
+                </b>
+              </div>
+            ))}
           </div>
         )}
         {group.length > 0 && (
@@ -414,11 +453,9 @@ export function StreetCard({
               return (
                 <span
                   key={t.id}
-                  className={`flex-1 min-w-0 truncate text-center rounded-md px-1 py-0.5 text-[10px] font-semibold ${
-                    t.id === tile.id ? '' : 'opacity-85'
-                  }`}
+                  className={`flex-1 min-w-0 truncate text-center rounded-[3px] px-1 py-[3px] text-[11px] leading-none font-cell ${t.id === tile.id ? 'font-bold' : ''}`}
                   style={{
-                    backgroundColor: holder ? `${holder.color}40` : 'var(--pb-card-tile)',
+                    backgroundColor: holder ? `${holder.color}38` : undefined,
                     boxShadow: `inset 0 0 0 1px ${holder ? holder.color : 'var(--pb-card-line)'}`,
                   }}
                 >
@@ -429,7 +466,7 @@ export function StreetCard({
           </div>
         )}
         {(owner || canClose || (tile.houseCost && !tight)) && (
-          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--pb-card-muted)] leading-tight">
+          <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--pb-card-muted)] leading-tight">
             <span className="truncate">
               {owner ? (
                 <>
@@ -440,11 +477,11 @@ export function StreetCard({
               ) : canClose ? (
                 <b className="text-[var(--pb-card-good)]">Соберёт вам весь квартал!</b>
               ) : (
-                `Дом ${fmt(tile.houseCost ?? 0)} ${cur}`
+                `Дом стоит ${fmt(tile.houseCost ?? 0)} ${cur}`
               )}
             </span>
             {onMore && tile.price > 0 && (
-              <button type="button" onClick={onMore} className="text-[var(--pb-card-link)] font-bold whitespace-nowrap -my-2 py-2 pl-2">
+              <button type="button" onClick={onMore} className="text-[var(--pb-card-link)] font-bold whitespace-nowrap -my-3 py-3 pl-2">
                 Подробнее ›
               </button>
             )}
@@ -455,40 +492,37 @@ export function StreetCard({
   );
 }
 
-/** The middle of the board. */
-export function BoardCentre({
-  gameState,
-  localPlayerId,
-  side,
-  innerBg,
-  diceSkinId,
-  rollingAnim,
-  peek,
-  onClosePeek,
-  onOpenTileDetails,
-  canTrade,
-  onOpenTrade,
-  onRoll,
-}: {
+type CentreProps = {
   gameState: MonopolyGameState;
   localPlayerId: string;
-  /** Board side in px. */
+  /** Board side in px (in 3D: the smaller side of the view). */
   side: number;
-  innerBg: string;
-  diceSkinId: string;
   rollingAnim: boolean;
   peek: Peek;
   onClosePeek: () => void;
   onOpenTileDetails: (tileId: number) => void;
   canTrade?: boolean;
   onOpenTrade?: () => void;
-  onRoll: () => void;
-}) {
+};
+
+/** What the board must show now: a tapped street or player, a sale, an auction, a debt. Null when nothing. */
+export function boardNotice({
+  gameState,
+  localPlayerId,
+  side,
+  rollingAnim,
+  peek,
+  onClosePeek,
+  onOpenTileDetails,
+  canTrade,
+  onOpenTrade,
+}: CentreProps): React.ReactNode {
   const tiles = getBoardTiles(gameState.editionId);
   const cur = gameState.currencySymbol || 'M';
   const active = gameState.players[gameState.currentPlayerIndex];
   const isMyTurn = active?.id === localPlayerId;
   const tight = side < 372;
+  const narrow = side < 330;
   /** Desktop: the middle is much larger than a card needs. */
   const roomy = side >= 560;
   const auction = gameState.phase === 'awaiting_auction' ? gameState.auction ?? null : null;
@@ -499,27 +533,9 @@ export function BoardCentre({
   const peekTile = peek?.kind === 'tile' ? tiles[peek.id] : null;
   const peekPlayer = peek?.kind === 'player' ? gameState.players.find((p) => p.id === peek.id) ?? null : null;
 
-  const dice = (size: number) => (
-    <div className="flex items-center justify-center" style={{ gap: size * 0.28 }}>
-      {[0, 1].map((i) => (
-        <NeonDiceFace
-          key={i}
-          value={gameState.lastDice?.[i] ?? 5 + i}
-          diceSkinId={diceSkinId}
-          rolling={rollingAnim}
-          rollSeq={gameState.lastDiceRollSeq ?? 0}
-          dieIndex={i as 0 | 1}
-          canRoll={isMyTurn && gameState.phase === 'awaiting_roll'}
-          telegram3D
-          size={size}
-        />
-      ))}
-    </div>
-  );
-
-  const card = (node: React.ReactNode, height = 380) => (
+  const card = (key: string, node: React.ReactNode, height = side * 0.58) => (
     <div className="w-full h-full flex items-center justify-center">
-      <div className="w-full h-full" style={roomy ? { maxWidth: 320, maxHeight: height } : undefined}>
+      <div key={key} className="w-full h-full animate-deal" style={roomy ? { maxWidth: Math.min(400, side * 0.52), maxHeight: height } : undefined}>
         {node}
       </div>
     </div>
@@ -527,11 +543,13 @@ export function BoardCentre({
 
   if (peekTile) {
     return card(
+      `t${peekTile.id}`,
       <StreetCard
         tile={peekTile}
         gameState={gameState}
         localPlayerId={localPlayerId}
         tight={tight}
+        narrow={narrow}
         onClose={onClosePeek}
         onMore={() => onOpenTileDetails(peekTile.id)}
       />
@@ -542,27 +560,30 @@ export function BoardCentre({
     const streets = tiles.filter((t) => gameState.ownership[t.id]?.ownerId === peekPlayer.id);
     const houses = streets.reduce((n, t) => n + Math.min(4, gameState.ownership[t.id]?.houses ?? 0), 0);
     return card(
+      `p${peekPlayer.id}`,
       <div className="pb-card w-full h-full p-3 gap-2 flex flex-col justify-between relative">
         <button type="button" onClick={onClosePeek} aria-label="Закрыть карточку" className="absolute top-0 right-0 w-11 h-11 flex items-center justify-center">
           <X className="w-4 h-4" />
         </button>
-        <div className="flex items-center gap-2 pr-8">
-          <TokenSprite tokenId={peekPlayer.equipped.token} color={peekPlayer.color} size={38} />
+        <div className="flex items-center gap-1 pr-8">
+          <span className="relative w-[58px] h-[62px] shrink-0">
+            <TokenFigure tokenId={peekPlayer.equipped.token} color={peekPlayer.color} height={70} />
+          </span>
           <div className="min-w-0">
-            <div className="font-display text-[15px] font-bold truncate">{peekPlayer.name}</div>
-            {!tight && <div className="text-[11.5px] text-[var(--pb-card-muted)]">Улицы подсвечены на доске</div>}
+            <div className="font-display text-[17px] font-bold truncate">{peekPlayer.name}</div>
+            <div className="text-[12px] text-[var(--pb-card-muted)]">Улицы подсвечены на доске</div>
           </div>
         </div>
-        <dl className="grid grid-cols-2 gap-1.5">
+        <dl className="flex-1 flex flex-col justify-evenly">
           {[
             ['Наличные', `${fmt(peekPlayer.money)} ${cur}`],
             ['Капитал', `${fmt(calculateNetWorth(gameState, peekPlayer.id))} ${cur}`],
             ['Улицы', String(streets.length)],
             ['Дома', String(houses)],
           ].map(([k, v]) => (
-            <div key={k} className={`rounded-lg bg-[var(--pb-card-tile)] px-2 ${tight ? 'py-0.5' : 'py-1.5'}`}>
-              <dt className="text-[10.5px] text-[var(--pb-card-muted)]">{k}</dt>
-              <dd className="font-mono-num text-[13px] font-bold truncate">{v}</dd>
+            <div key={k} className="leader-row text-[13px]">
+              <dt>{k}</dt>
+              <dd className="font-mono-num font-bold">{v}</dd>
             </div>
           ))}
         </dl>
@@ -571,32 +592,33 @@ export function BoardCentre({
             type="button"
             disabled={!canTrade}
             onClick={onOpenTrade}
-            className="btn-theme-surface min-h-[40px] text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+            className="btn-theme-surface min-h-[44px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
           >
             <ArrowLeftRight className="w-4 h-4" /> Предложить обмен
           </button>
         )}
       </div>,
-      250
+      280
     );
   }
 
   if (auction) {
     const leader = gameState.players.find((p) => p.id === auction.highestBidderId);
     return card(
+      `a${auction.tileId}`,
       <div className="w-full h-full flex flex-col gap-1.5">
         <div className="flex-1 min-h-0">
-          <StreetCard tile={tiles[auction.tileId]} gameState={gameState} localPlayerId={localPlayerId} tight={!roomy} headline="Аукцион" />
+          <StreetCard tile={tiles[auction.tileId]} gameState={gameState} localPlayerId={localPlayerId} tight={!roomy} narrow={narrow} headline="Аукцион" />
         </div>
         <div className="pb-card pb-card-auction shrink-0 px-3 py-1.5 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[10.5px] text-[var(--pb-card-muted)]">{leader ? 'Лидирует' : 'Ставок пока нет'}</div>
-            <div className="text-[13px] font-bold truncate">
+            <div className="text-[11px] text-[var(--pb-card-muted)]">{leader ? 'Лидирует' : 'Ставок пока нет'}</div>
+            <div className="text-[14px] font-bold truncate">
               {leader && <span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: leader.color }} />}
               {leader ? (leader.id === localPlayerId ? 'Вы' : leader.name) : 'Начните первым'}
             </div>
           </div>
-          <div className="font-mono-num text-[19px] font-black text-[var(--pb-card-money)] whitespace-nowrap">
+          <div key={auction.currentBid} className="font-mono-num text-[22px] font-black text-[var(--pb-card-money)] whitespace-nowrap animate-bump">
             {fmt(auction.currentBid)} {cur}
           </div>
         </div>
@@ -606,11 +628,13 @@ export function BoardCentre({
 
   if (gameState.phase === 'awaiting_buy' && pending && !rollingAnim) {
     return card(
+      `b${pending.id}`,
       <StreetCard
         tile={pending}
         gameState={gameState}
         localPlayerId={localPlayerId}
         tight={tight}
+        narrow={narrow}
         headline={isMyTurn ? 'Свободна' : `Решает ${active.name}`}
       />
     );
@@ -618,55 +642,104 @@ export function BoardCentre({
 
   if (myDebt) {
     return (
-      <div className={`pb-card w-full max-w-[340px] p-4 text-center ${creditTile ? 'pb-card-auction' : 'pb-card-alert'}`}>
-        <div className="text-[12.5px]">{creditTile ? `Чтобы купить «${creditTile.shortName}», соберите` : 'Не хватает денег. Соберите'}</div>
-        <div className={`font-mono-num text-[26px] font-black my-1 ${creditTile ? 'text-[var(--pb-card-money)]' : 'text-[var(--pb-card-bad)]'}`}>
+      <div data-testid="debt-recovery-bar" className={`pb-card animate-deal w-full max-w-[340px] p-4 text-center ${creditTile ? 'pb-card-auction' : 'pb-card-alert'}`}>
+        <div className="text-[14px] font-bold">{creditTile ? `Чтобы купить «${creditTile.shortName}», соберите` : 'Не хватает денег. Соберите'}</div>
+        <div className={`font-mono-num text-[30px] leading-tight font-black my-1 ${creditTile ? 'text-[var(--pb-card-money)]' : 'text-[var(--pb-card-bad)]'}`}>
           {fmt(Math.max(0, -myCash))} {cur}
         </div>
-        <div className="text-[12.5px] text-[var(--pb-card-muted)] leading-snug">Заложите улицы или продайте дома.</div>
+        <div className="text-[13px] text-[var(--pb-card-muted)] leading-snug">Заложите улицы или продайте дома.</div>
       </div>
     );
   }
+  return null;
+}
 
+/** The «Шанс» or «Казна» card just drawn. */
+export function DrawnCard({ card }: { card: NonNullable<MonopolyGameState['lastCard']> }) {
+  const chance = card.deck === 'chance';
+  return (
+    <div key={card.id} className={`pb-card pb-drawn animate-draw w-full max-w-[340px] text-center ${chance ? 'pb-deck-chance' : 'pb-deck-treasury'}`}>
+      <div className="pb-drawn-head font-display">{chance ? 'Шанс' : 'Казна'}</div>
+      <div className="px-3 pt-2 pb-2.5">
+        <div className="font-display text-[15px] font-bold leading-tight">{card.title}</div>
+        <div className="text-[13px] leading-snug mt-1">{glue(card.description)}</div>
+      </div>
+    </div>
+  );
+}
+
+/** The middle of the board: a card that needs attention, else the cloth with the dice. */
+export function BoardCentre({ innerBg, diceSkinId, onRoll, ...props }: CentreProps & { innerBg: string; diceSkinId: string; onRoll: () => void }) {
+  const { gameState, localPlayerId, side, rollingAnim } = props;
+  const notice = boardNotice(props);
+  if (notice) return notice;
+
+  const active = gameState.players[gameState.currentPlayerIndex];
+  const isMyTurn = active?.id === localPlayerId;
+  const roomy = side >= 560;
   const drawn = gameState.lastCard;
   const log = gameState.logs[0];
   const myRoll = isMyTurn && gameState.phase === 'awaiting_roll';
+  const showCard = Boolean(drawn) && !myRoll;
+  const die = Math.min(76, side * (roomy ? 0.11 : 0.145));
   return (
     <div
-      className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-1"
+      className="w-full h-full flex flex-col items-center text-center"
       style={{ color: isLightHex(innerBg) ? '#241B12' : '#FFFFFF' }}
     >
-      {side >= 330 && <div className="pb-brand font-display" style={{ fontSize: side * 0.062 }}>{GAME_NAME}</div>}
-      <button
-        type="button"
-        disabled={!myRoll || rollingAnim}
-        onClick={onRoll}
-        aria-label={myRoll ? 'Бросить кубики' : 'Последний бросок'}
-        data-testid="board-2d-dice-btn"
-        className={`rounded-2xl px-4 py-3 ${myRoll && !rollingAnim ? 'phone-dice-ready' : ''}`}
-      >
-        {dice(Math.min(76, side * (roomy ? 0.11 : 0.145)))}
-      </button>
-      {drawn && !myRoll ? (
-        <div className={`pb-card pb-drawn w-full max-w-[340px] px-3 py-2 ${drawn.deck === 'chance' ? 'pb-deck-chance' : 'pb-deck-treasury'}`}>
-          <div className="text-[13px] font-bold">
-            {drawn.deck === 'chance' ? 'Шанс' : 'Казна'}: {drawn.title}
-          </div>
-          <div className="text-[12px] text-[var(--pb-card-muted)] leading-snug mt-0.5">{glue(drawn.description)}</div>
+      <div className="felt-frame" aria-hidden="true" />
+      {side >= 330 && (
+        <div className="pb-brand font-display" style={{ fontSize: side * 0.07 }}>
+          {GAME_NAME}
         </div>
+      )}
+      <div className="flex-1 min-h-0 w-full flex items-center justify-center">
+        <button
+          type="button"
+          disabled={!myRoll || rollingAnim}
+          onClick={onRoll}
+          aria-label={myRoll ? 'Бросить кубики' : 'Последний бросок'}
+          data-testid="board-2d-dice-btn"
+          className={`dice-tray flex items-center justify-center ${myRoll && !rollingAnim ? 'phone-dice-ready' : ''}`}
+          style={{ gap: die * 0.28, padding: `${die * 0.24}px ${die * 0.36}px` }}
+        >
+          {[0, 1].map((i) => (
+            <NeonDiceFace
+              key={i}
+              value={gameState.lastDice?.[i] ?? 5 + i}
+              diceSkinId={diceSkinId}
+              rolling={rollingAnim}
+              rollSeq={gameState.lastDiceRollSeq ?? 0}
+              dieIndex={i as 0 | 1}
+              canRoll={myRoll}
+              telegram3D
+              size={die}
+            />
+          ))}
+        </button>
+      </div>
+      {drawn && showCard ? (
+        <DrawnCard card={drawn} />
       ) : (
-        <div className="pb-note max-w-[420px]">
-          <div className={`leading-snug line-clamp-3 ${roomy ? 'text-[16px]' : 'text-[14px]'} ${myRoll ? 'font-bold' : 'font-semibold'}`}>
-            {!myRoll ? log?.text : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}
+        <div className="shrink-0 w-full flex items-center justify-between gap-1">
+          <Deck kind="chance" side={side} />
+          <div className={`pb-note flex-1 min-w-0 leading-snug line-clamp-4 font-bold ${roomy ? 'text-[18px]' : side < 372 ? 'text-[13px]' : 'text-[14px]'}`}>
+            {!myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}
           </div>
-          {gameState.parkingPool > 0 && !tight && (
-            <div className="mt-1.5 text-[11.5px] opacity-75">
-              Джекпот стоянки <b className="font-mono-num">{fmt(gameState.parkingPool)} {cur}</b>
-            </div>
-          )}
+          <Deck kind="treasury" side={side} />
         </div>
       )}
     </div>
+  );
+}
+
+/** A deck lying on the cloth of the house board (the other boards hide it). */
+function Deck({ kind, side }: { kind: 'chance' | 'treasury'; side: number }) {
+  const w = Math.min(104, side * 0.165);
+  return (
+    <span className={`felt-deck font-display ${kind === 'chance' ? 'felt-deck-chance' : 'felt-deck-treasury'}`} style={{ width: w, height: w * 0.68, fontSize: w * 0.2 }} aria-hidden="true">
+      {kind === 'chance' ? 'Шанс' : 'Казна'}
+    </span>
   );
 }
 
@@ -749,6 +822,7 @@ export function Board2D({
             mortgaged={Boolean(own?.mortgaged)}
             rent={rents.get(tile.id) ?? 0}
             goSalary={gameState.goSalary}
+            pool={gameState.parkingPool}
             dimmed={Boolean(shownPlayer && own?.ownerId !== shownPlayer)}
             busy={tokensByTile.has(tile.id)}
             state={

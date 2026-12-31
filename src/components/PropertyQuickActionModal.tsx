@@ -208,7 +208,7 @@ export function PropertyQuickActionModal({
               );
             })()}
             {filteredEntries.map(({ tile, own }) => {
-              const stripeHex = tileAccent(tile);
+              const stripeHex = tileAccent(tile, true);
               const isMono = hasFullMonopoly(gameState, localPlayerId, tile);
               const groupProg = tile.group ? hints.colorGroupProgress[tile.group] : null;
               const houseCost = tile.houseCost ?? 0;
@@ -231,11 +231,11 @@ export function PropertyQuickActionModal({
               return (
                 <div
                   key={tile.id}
-                  className={`rounded-xl theme-surface-elev overflow-hidden border ${
+                  className={`paper paper-flat rounded-xl theme-surface-elev overflow-hidden border ${
                     isMono ? 'border-amber-400/50' : 'border-white/10'
                   }`}
                 >
-                  <div className="h-1.5 w-full" style={{ backgroundColor: stripeHex }} />
+                  <div className="h-2.5 w-full" style={{ backgroundColor: stripeHex }} />
                   <div className="p-2.5 flex items-center justify-between gap-2.5">
                     <button
                       type="button"
@@ -252,7 +252,7 @@ export function PropertyQuickActionModal({
                         />
                       )}
                       <div className="min-w-0">
-                        <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                        <div className="text-[14px] font-bold truncate flex items-center gap-1.5">
                           <span className="truncate">{tile.name}</span>
                           {groupProg && (
                             <span
@@ -268,14 +268,14 @@ export function PropertyQuickActionModal({
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] theme-muted font-mono-num truncate mt-0.5">
+                        <div className="text-[12px] theme-muted font-mono-num truncate mt-0.5">
                           Цена {tile.price} {cur} · Рента {rentNow} {cur}
                           {own.houses > 0
                             ? own.houses === 5
-                              ? ' · Отель ★'
-                              : ` · ${own.houses}д`
+                              ? ' · отель'
+                              : ` · домов: ${own.houses}`
                             : own.mortgaged
-                            ? ' · Залог'
+                            ? ' · залог'
                             : ''}
                         </div>
                       </div>

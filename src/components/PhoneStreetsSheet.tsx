@@ -15,7 +15,7 @@ import {
   hasFullMonopoly,
 } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState } from '../game/types';
-import { tileAccent } from './Board2D';
+import { bandInk, tileAccent } from './Board2D';
 
 const fmt = (n: number) => n.toLocaleString('ru-RU');
 
@@ -64,7 +64,7 @@ export function PhoneStreetsSheet({
       aria-label="Мои улицы"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="w-full max-h-[86%] theme-surface rounded-t-2xl flex flex-col overflow-hidden" data-testid="phone-streets">
+      <div className="w-full max-w-lg mx-auto max-h-[86%] theme-surface rounded-t-2xl flex flex-col overflow-hidden" data-testid="phone-streets">
         <div className="shrink-0 flex items-center justify-between pl-4 pr-2 py-2 border-b border-[var(--pb-line)]">
           <div>
             <h2 className="font-display text-[16px] font-bold">Мои улицы</h2>
@@ -89,19 +89,20 @@ export function PhoneStreetsSheet({
             const full = hasFullMonopoly(gameState, localPlayerId, first);
             const roundCost = group.reduce((n, t) => n + (getBuildBlockReason(gameState, t.id, localPlayerId) ? 0 : t.houseCost ?? 0), 0);
             const missing = group.filter((t) => !owns(t));
+            const band = bandInk(tileAccent(first, true));
             return (
-              <section key={first.id} className="rounded-xl bg-[var(--pb-press)] ring-1 ring-[var(--pb-line)] overflow-hidden">
-                <div className="flex items-center gap-2 px-3 min-h-[38px]" style={{ borderLeft: `6px solid ${tileAccent(first)}` }}>
-                  <span className="text-[12.5px] font-bold flex-1 min-w-0 truncate">
+              <section key={first.id} className="paper paper-flat rounded-xl bg-[var(--pb-press)] ring-1 ring-[var(--pb-line)] overflow-hidden">
+                <div className="flex items-center gap-2 px-3 min-h-[40px]" style={{ backgroundColor: band.bg, color: band.ink }}>
+                  <span className="text-[13.5px] font-bold flex-1 min-w-0 truncate">
                     {first.kind === 'station' ? 'Аэропорты' : first.kind === 'utility' ? 'Энергия' : full ? 'Квартал собран' : 'Квартал'} {count}/{group.length}
-                    {missing.length > 0 && <span className="theme-muted font-medium"> · нет: {missing.map((t) => t.shortName).join(', ')}</span>}
+                    {missing.length > 0 && <span className="font-normal opacity-90"> · нет: {missing.map((t) => t.shortName).join(', ')}</span>}
                   </span>
                   {full && onBuildRound && roundCost > 0 && open && !debt ? (
                     <button type="button" onClick={() => onBuildRound(first.id)} className="btn-theme-primary min-h-[38px] px-2.5 my-1 text-[11.5px] font-bold whitespace-nowrap">
                       По дому всем
                     </button>
                   ) : missing.some((t) => gameState.ownership[t.id]) && first.kind === 'property' ? (
-                    <button type="button" onClick={onTrade} className="min-h-[38px] px-1 text-[12px] font-bold theme-accent-text inline-flex items-center gap-1 whitespace-nowrap">
+                    <button type="button" onClick={onTrade} className="min-h-[40px] px-1 text-[13px] font-bold inline-flex items-center gap-1 whitespace-nowrap">
                       <ArrowLeftRight className="w-3.5 h-3.5" /> Обмен
                     </button>
                   ) : null}
@@ -117,8 +118,8 @@ export function PhoneStreetsSheet({
                   return (
                     <div key={t.id} className="flex items-center gap-2 px-3 py-1.5 border-t border-[var(--pb-line)]">
                       <div className="min-w-0 flex-1">
-                        <div className="text-[13.5px] font-bold truncate">{t.shortName}</div>
-                        <div className="text-[11.5px] theme-muted truncate">
+                        <div className="text-[15px] font-bold truncate">{t.shortName}</div>
+                        <div className="text-[12.5px] theme-muted truncate">
                           {own.mortgaged ? 'В залоге, ренты нет' : t.kind === 'utility' ? 'Рента от броска' : `Рента ${fmt(calculateRent(gameState, t.id, 7))} ${cur}`}
                         </div>
                       </div>
@@ -129,16 +130,16 @@ export function PhoneStreetsSheet({
                           </button>
                           <span className="w-9 text-center leading-tight">
                             <span className="block text-[13px] font-bold">{own.houses === 5 ? 'Отель' : own.houses}</span>
-                            {own.houses < 5 && <span className="block text-[9px] theme-muted">домов</span>}
+                            {own.houses < 5 && <span className="block text-[10.5px] theme-muted">домов</span>}
                           </span>
-                          <button type="button" disabled={!canBuild} onClick={() => onBuild(t.id)} aria-label={`${t.shortName}: построить дом за ${t.houseCost}`} className="h-11 px-2 flex items-center gap-0.5 text-[11.5px] font-bold theme-accent-text disabled:opacity-30">
+                          <button type="button" disabled={!canBuild} onClick={() => onBuild(t.id)} aria-label={`${t.shortName}: построить дом за ${t.houseCost}`} className="h-11 px-2 flex items-center gap-0.5 text-[13px] font-bold theme-accent-text disabled:opacity-30">
                             <Plus className="w-4 h-4" />
                             {own.houses < 5 && t.houseCost}
                           </button>
                         </div>
                       )}
                       {!groupHasBuildings(gameState, t.id) && (
-                        <button type="button" disabled={!canMortgage} onClick={() => onToggleMortgage(t.id)} className="btn-theme-surface min-h-[44px] min-w-[74px] px-2 text-[11.5px] font-bold leading-tight disabled:opacity-40">
+                        <button type="button" disabled={!canMortgage} onClick={() => onToggleMortgage(t.id)} className="btn-theme-surface min-h-[44px] min-w-[78px] px-2 text-[12.5px] font-bold leading-tight disabled:opacity-40">
                           {own.mortgaged ? 'Выкупить' : 'Заложить'}
                           <span className={`block font-mono-num ${own.mortgaged ? 'pb-text-bad' : 'pb-text-good'}`}>
                             {own.mortgaged ? `−${fmt(redeem)}` : `+${fmt(Math.floor(t.price * 0.5))}`}

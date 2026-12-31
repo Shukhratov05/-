@@ -421,7 +421,7 @@ export function HubOverlay({
       <div className="w-full max-w-5xl h-dvh sm:h-[86vh] theme-surface flex flex-col overflow-hidden shadow-2xl">
         {/* Top Modal Header */}
         <div
-          className="flex items-center justify-between gap-4 px-5 py-4 shrink-0"
+          className="flex items-center justify-between gap-4 px-4 sm:px-5 py-3 shrink-0"
           style={{ borderBottom: '1px solid var(--t-border)' }}
         >
           <div className="flex items-center gap-3 min-w-0">
@@ -495,7 +495,7 @@ export function HubOverlay({
                 soundFX.click();
                 setTab(id);
               }}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-md text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] rounded-md text-[13px] sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 tab === id
                   ? 'tab-theme-active'
                   : 'theme-muted hover:text-white hover:bg-white/5'
@@ -522,14 +522,14 @@ export function HubOverlay({
         )}
 
         {/* Scrollable Tab Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-6">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-6">
           {/* TAB 1: SHOP */}
           {tab === 'shop' && (
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-xl sm:text-2xl font-bold">
-                    Магазин стилей и косметики
+                    Магазин
                   </h2>
                   <p className="text-xs sm:text-sm theme-muted mt-0.5">
                     Всё покупается за монеты: их дают за партии, задания и ежедневный бонус.{' '}
@@ -546,7 +546,7 @@ export function HubOverlay({
                       key={c.id}
                       type="button"
                       onClick={() => setShopCategory(c.id)}
-                      className={`px-3 py-2 min-h-[44px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`px-3 py-2 min-h-[44px] rounded-md text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         shopCategory === c.id
                           ? 'tab-theme-active'
                           : 'btn-theme-surface theme-muted hover:text-white'
@@ -569,17 +569,10 @@ export function HubOverlay({
                     <div
                       key={item.id}
                       data-item-id={item.id}
-                      className="relative rounded-2xl p-2 sm:p-3 flex flex-col gap-2 border transition-all"
-                      style={{
-                        // Rarity shows: rare items tinted, epic and seasonal ones glow
-                        background: `linear-gradient(180deg, ${rarity.hex}${item.rarity === 'standard' ? '10' : item.rarity === 'rare' ? '22' : '34'} 0%, var(--t-surface-deep) 52%)`,
-                        borderColor: equipped ? 'var(--t-accent)' : `${rarity.hex}${item.rarity === 'standard' ? '33' : '88'}`,
-                        boxShadow: equipped
-                          ? '0 0 0 1px var(--t-accent), 0 8px 28px rgba(0,0,0,0.45)'
-                          : item.rarity === 'epic' || item.rarity === 'seasonal'
-                            ? `0 0 22px ${rarity.hex}40, 0 6px 22px rgba(0,0,0,0.35)`
-                            : '0 6px 22px rgba(0,0,0,0.35)',
-                      }}
+                      data-equipped={equipped || undefined}
+                      data-rarity={item.rarity}
+                      className="shop-card paper paper-flat relative p-1.5 sm:p-2.5 flex flex-col gap-2"
+                      style={{ ['--rarity' as string]: rarity.hex }}
                     >
                       <div className="relative">
                         <ShopItemPreview
@@ -589,29 +582,21 @@ export function HubOverlay({
                           equippedBoard={profile.equipped.board}
                           equippedBackground={profile.equipped.background}
                         />
-                        <span
-                          className="absolute top-1.5 left-1.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-black/70 border"
-                          style={{ color: rarity.hex, borderColor: `${rarity.hex}66` }}
-                        >
-                          {rarity.label}
-                        </span>
-                        {equipped && (
-                          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-md btn-theme-primary">
-                            <Check className="w-3 h-3" /> Надето
-                          </span>
-                        )}
                       </div>
 
-                      <div className="min-w-0 flex-1 px-0.5">
-                        <h3 className="font-display text-[13px] sm:text-base font-bold leading-tight line-clamp-2">
+                      <div className="min-w-0 flex-1 px-1.5">
+                        <div className="flex items-center gap-1.5 text-[11.5px] theme-muted">
+                          <span className="shop-rarity w-2 h-2 rounded-full" /> {rarity.label}
+                        </div>
+                        <h3 className="font-display text-[15px] sm:text-[17px] font-bold leading-tight line-clamp-2">
                           {item.name}
                         </h3>
-                        <p className="text-[10.5px] sm:text-xs theme-muted mt-0.5 leading-snug line-clamp-4 sm:line-clamp-3" title={item.description}>
+                        <p className="text-[12px] sm:text-[13px] theme-muted mt-0.5 leading-snug line-clamp-4 sm:line-clamp-3" title={item.description}>
                           {item.description}
                         </p>
                         {item.effectLabel && (
-                          <div className="text-[10.5px] sm:text-xs theme-accent-text mt-1 truncate">
-                            ✨ {item.effectLabel}
+                          <div className="text-[12px] theme-accent-text font-bold mt-1 truncate">
+                            {item.effectLabel}
                           </div>
                         )}
                       </div>
@@ -623,15 +608,15 @@ export function HubOverlay({
                               <Check className="w-4 h-4" /> В чате
                             </div>
                           ) : equipped ? (
-                            <div className="w-full py-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold theme-accent-text rounded-lg border border-[var(--t-accent)]/40 bg-black/30">
-                              <Check className="w-4 h-4" /> Активно
+                            <div className="w-full py-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 text-[13px] font-bold theme-accent-text">
+                              <Check className="w-4 h-4" /> Выбрано
                             </div>
                           ) : (
                             <button
                               type="button"
                               disabled={busyId === item.id}
                               onClick={() => handleEquip(item)}
-                              className="w-full py-2 min-h-[44px] btn-theme-secondary text-xs font-bold whitespace-nowrap"
+                              className="w-full py-2 min-h-[44px] btn-theme-secondary text-[14px] font-bold whitespace-nowrap"
                             >
                               Применить
                             </button>
@@ -643,7 +628,7 @@ export function HubOverlay({
                               disabled={busyId === item.id || !canAfford}
                               onClick={() => handleBuy(item, 'coins')}
                               title={canAfford ? 'Купить' : 'Не хватает коинов'}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2 min-h-[44px] btn-theme-primary text-xs font-bold whitespace-nowrap disabled:opacity-45"
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2 min-h-[44px] btn-theme-primary text-[15px] font-bold whitespace-nowrap disabled:opacity-45"
                             >
                               <Coins className="w-3.5 h-3.5" />
                               <span className="font-mono-num">{item.price}</span>
@@ -695,7 +680,7 @@ export function HubOverlay({
                   Загрузка таблицы лидеров...
                 </div>
               ) : (
-                <div className="rounded-2xl bg-[var(--t-surface)] border border-slate-800 overflow-hidden">
+                <div className="paper paper-flat rounded-2xl bg-[var(--t-surface)] border border-slate-800 overflow-hidden">
                   <div className="divide-y divide-slate-800/80">
                     {leaderboard.map((entry, idx) => {
                       const isMe = entry.userId === profile.userId;
@@ -781,16 +766,16 @@ export function HubOverlay({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+                <div className="grid grid-cols-4 lg:grid-cols-7 gap-2">
                   {DAILY_REWARDS.map((d, idx) => {
                     const isDone = idx < currentDailyIdx || (dailyClaimedToday && idx === (currentDailyIdx - 1 + 7) % 7);
                     const isCurrent = !dailyClaimedToday && idx === currentDailyIdx;
                     return (
                       <div
                         key={d.day}
-                        className={`rounded-xl p-3 border text-center flex flex-col justify-between gap-1.5 ${
+                        className={`paper paper-flat rounded-xl px-1 py-2.5 border text-center flex flex-col justify-between gap-1 ${idx === 6 ? 'col-span-2 lg:col-span-1' : ''} ${
                           isCurrent
-                            ? 'bg-amber-400/15 border-amber-400'
+                            ? 'outline-2 outline-offset-1 outline-[#EBCB84]'
                             : isDone
                             ? 'bg-[var(--t-surface)] border-emerald-500/40 opacity-75'
                             : 'bg-[var(--t-surface)] border-slate-800'
@@ -825,15 +810,15 @@ export function HubOverlay({
                     return (
                       <div
                         key={ach.id}
-                        className={`rounded-2xl bg-[var(--t-surface)] border p-4 flex flex-col justify-between gap-3 ${
+                        className={`paper paper-flat rounded-2xl bg-[var(--t-surface)] border p-4 flex flex-col justify-between gap-3 ${
                           ready ? 'border-cyan-400/70' : 'border-slate-800'
                         }`}
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <h3 className="text-sm font-bold text-white">{ach.title}</h3>
-                              <p className="text-xs text-slate-400 mt-0.5">{ach.description}</p>
+                              <h3 className="font-display text-[15px] font-bold text-white">{ach.title}</h3>
+                              <p className="text-[13px] text-slate-400 mt-0.5">{ach.description}</p>
                             </div>
                             <span className="font-mono-num text-xs font-bold text-amber-300 shrink-0">
                               +{ach.rewardCoins} к.
@@ -916,7 +901,7 @@ export function HubOverlay({
                   return (
                     <div
                       key={ms.id}
-                      className={`rounded-2xl p-4 bg-[var(--t-surface)] border flex flex-col justify-between gap-3 ${
+                      className={`paper paper-flat rounded-2xl p-4 bg-[var(--t-surface)] border flex flex-col justify-between gap-3 ${
                         ready ? 'border-sky-400' : 'border-slate-800'
                       }`}
                     >
@@ -956,7 +941,7 @@ export function HubOverlay({
                     return (
                       <div
                         key={item.id}
-                        className="rounded-2xl bg-[var(--t-surface)] border border-sky-500/30 p-4 flex flex-col justify-between gap-3"
+                        className="paper paper-flat rounded-2xl bg-[var(--t-surface)] border border-sky-500/30 p-4 flex flex-col justify-between gap-3"
                       >
                         <div className="space-y-2.5">
                           <ShopItemPreview

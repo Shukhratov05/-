@@ -432,32 +432,15 @@
   50% { transform: translate3d(0, -2.5px, 0); }
 }
 
-@keyframes token-hop {
-  0%, 100% { transform: translateY(0) scale(1); }
-  45% { transform: translateY(-9px) scale(1.15); }
-}
-
 @keyframes shockwave-ring {
   0% { transform: scale(0.4); opacity: 0.95; }
   100% { transform: scale(2.4); opacity: 0; }
-}
-
-@keyframes float-drift {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-6px); }
 }
 
 @keyframes coin-rise {
   0% { transform: translateY(14px) scale(0.8); opacity: 0; }
   25% { opacity: 1; }
   100% { transform: translateY(-38px) scale(1.05); opacity: 0; }
-}
-
-@keyframes cash-float-up {
-  0% { transform: translateY(8px) scale(0.86); opacity: 0; }
-  18% { transform: translateY(-2px) scale(1.06); opacity: 1; }
-  75% { transform: translateY(-22px) scale(1); opacity: 1; }
-  100% { transform: translateY(-34px) scale(0.95); opacity: 0; }
 }
 
 @keyframes reaction-pop {
@@ -500,24 +483,12 @@
   animation: tg-dice-ready-float 1.8s ease-in-out infinite;
 }
 
-.animate-token-hop {
-  animation: token-hop 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 .animate-shockwave {
   animation: shockwave-ring 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-float-drift {
-  animation: float-drift 4.5s ease-in-out infinite;
-}
-
 .animate-coin-rise {
   animation: coin-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-cash-float {
-  animation: cash-float-up 1550ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-reaction-pop {
@@ -549,11 +520,8 @@
   .animate-tg-shadow-land,
   .animate-tg-shadow-full,
   .animate-tg-dice-ready,
-  .animate-token-hop,
   .animate-shockwave,
-  .animate-float-drift,
   .animate-coin-rise,
-  .animate-cash-float,
   .animate-reaction-pop {
     animation: none !important;
   }
@@ -656,7 +624,6 @@
   --pb-card-ink: #FFFFFF;
   --pb-card-muted: #A8B4C6;
   --pb-card-line: rgba(255, 255, 255, 0.15);
-  --pb-card-tile: rgba(255, 255, 255, 0.07);
   --pb-card-money: #FCD34D;
   --pb-card-good: var(--pb-good);
   --pb-card-bad: var(--pb-bad);
@@ -681,6 +648,191 @@
 .pb-hotel { background-color: #C23B2E; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85); }
 /* the name printed on the cloth */
 .pb-brand { line-height: 1; font-weight: 800; opacity: 0.35; }
+/* controls of the match: quiet, so that the main button is the only loud thing on the screen */
+.pb-tool, .pb-tabs {
+  color: var(--t-text);
+  background: color-mix(in srgb, var(--t-surface) 82%, transparent);
+  border: 1px solid var(--t-border);
+  border-radius: 9px;
+}
+.pb-tool:active { background: var(--t-surface-elev); }
+/* a player's name card; its figurine rises above the edge */
+.player-plate { box-shadow: inset 0 0 0 1px var(--pb-chip-line), inset 0 -3px 0 var(--seat); min-height: 46px; }
+.player-plate[data-turn] {
+  background-image: linear-gradient(color-mix(in srgb, var(--seat) 20%, transparent), color-mix(in srgb, var(--seat) 20%, transparent));
+  box-shadow: inset 0 0 0 2px var(--seat), inset 0 -4px 0 var(--seat);
+}
+.player-plate[data-picked] { outline: 2px solid var(--t-text); outline-offset: 1px; }
+/* the 3D table runs from edge to edge of an upright phone */
+.pb-view-wide [data-testid="board-3d-stage"] { border-radius: 0; border-inline: 0; }
+.match-panel { background: color-mix(in srgb, var(--t-surface-deep) 72%, transparent); border: 1px solid var(--t-border); border-radius: var(--t-radius); }
+/* the dice stand in a tray sunk into the cloth */
+.dice-tray { border-radius: 18px; }
+.felt-frame, .felt-deck { display: none; }
+/* rents: one ruled row, a column per number of houses */
+.rent-table { border: 1px solid var(--pb-card-line); border-radius: 4px; overflow: hidden; }
+.rent-table > div { padding: 3px 0 2px; text-align: center; }
+.rent-table > div + div { border-left: 1px solid var(--pb-card-line); }
+.rent-table > div[data-on] { background: var(--t-accent); color: var(--t-accent-contrast); }
+/* «name ........ value», as in a printed list */
+.leader-row { display: flex; align-items: baseline; gap: 6px; }
+.leader-row > :first-child { order: 0; }
+.leader-row > :last-child { order: 2; white-space: nowrap; }
+.leader-row::after { content: ""; order: 1; flex: 1; min-width: 12px; border-bottom: 1.5px dotted currentColor; opacity: 0.35; transform: translateY(-3px); }
+/* the player's own cards on the table, their lower ends under the action panel */
+.deed-rack { display: block; }
+.deed-mini {
+  overflow: hidden;
+  border-radius: 4px 4px 0 0;
+  background-color: var(--pb-card);
+  color: var(--pb-card-ink);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 -2px 5px rgba(0, 0, 0, 0.35);
+}
+.deed-mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 0 4px;
+  font: 700 12px/1 "PT Sans Narrow", "Roboto Condensed", "Arial Narrow", sans-serif;
+}
+.deed-mini-houses {
+  flex: none;
+  min-width: 11px;
+  padding: 1.5px 2px;
+  border-radius: 2px;
+  background: #1F6B40;
+  color: #FFF7E6;
+  font-size: 10px;
+  text-align: center;
+}
+.deed-mini[data-mortgaged] .deed-mini-head { opacity: 0.55; text-decoration: line-through; }
+.deed-slot { border: 1.5px dashed color-mix(in srgb, var(--t-border-strong) 45%, transparent); border-bottom: 0; border-radius: 6px 6px 0 0; }
+/* the full deed: a card with a line printed inside its edge */
+.title-deed { padding: 7px; }
+.deed-inner { border: 1.5px solid var(--t-border-strong); border-radius: 3px; overflow: hidden; }
+.deed-row { padding: 3.5px 6px; margin-inline: -6px; border-radius: 4px; }
+.deed-row[data-on] { background: var(--t-accent); color: var(--t-accent-contrast); }
+.deed-terms { display: flex; margin: 8px 0; border-block: 1px solid var(--t-border-strong); text-align: center; }
+.deed-terms > div { flex: 1; padding: 6px 2px; }
+.deed-terms > div + div { border-left: 1px solid var(--t-border); }
+.deed-terms dt { font-size: 12px; color: var(--t-muted); line-height: 1.2; }
+.deed-terms dd { font-weight: 700; white-space: nowrap; line-height: 1.3; }
+/* a rubber stamp */
+.deed-stamp {
+  position: absolute;
+  right: 4px;
+  padding: 3px 9px 4px;
+  font: 800 17px/1.1 "Bitter", Georgia, serif;
+  color: #A8301F;
+  border: 2.5px solid currentColor;
+  border-radius: 5px;
+  transform: rotate(-9deg);
+  opacity: 0.85;
+}
+/* the final: three steps, the winner in the middle */
+.podium { display: flex; justify-content: center; align-items: flex-end; gap: 3px; padding-top: 104px; border-bottom: 3px solid var(--t-border-strong); }
+.podium > div { flex: 0 1 98px; }
+.podium-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #F3DDA9;
+  background: linear-gradient(180deg, #7A5535, #4A2F1B);
+  border-top: 5px solid #8f6844;
+  border-radius: 3px 3px 0 0;
+}
+.podium > [data-place="1"] .podium-step { height: 50px; font-size: 24px; color: #24150B; background: linear-gradient(180deg, #F0D28E, #D9AC54 46%, #BE8C3C); border-top-color: #F7DFA6; }
+.podium > [data-place="2"] .podium-step { height: 34px; }
+.podium-figure { animation: deal 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.deed-row[data-mine] { background: color-mix(in srgb, var(--t-accent) 12%, transparent); }
+/* goods in the shop; on the house style they are printed cards (.paper) */
+.shop-card {
+  border-radius: var(--t-radius);
+  border: 1px solid color-mix(in srgb, var(--rarity) 50%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--rarity) 18%, var(--t-surface)), var(--t-surface-deep) 55%);
+}
+.shop-card[data-equipped] { outline: 2px solid var(--t-accent); outline-offset: 1px; }
+.shop-rarity { background: var(--rarity); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.track-plan { background: color-mix(in srgb, var(--t-surface-deep) 80%, transparent); border: 1px solid var(--t-border); border-radius: 6px; }
+/* moments: a street bought, a quarter completed (TableMoments) */
+.moment-deed {
+  display: block;
+  width: 118px;
+  overflow: hidden;
+  border-radius: 6px;
+  background-color: var(--pb-card);
+  color: var(--pb-card-ink);
+  border: 1px solid var(--pb-card-line);
+  box-shadow: 0 14px 26px rgba(0, 0, 0, 0.55);
+}
+.moment-bought { animation: moment-bought 1250ms both; }
+@keyframes moment-bought {
+  0% { opacity: 0; transform: scale(1.5); }
+  16% { opacity: 1; transform: scale(1.35); animation-timing-function: linear; }
+  62% { opacity: 1; transform: scale(1.35); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  100% { opacity: 0.2; transform: translateY(34vh) rotate(-6deg) scale(0.45); }
+}
+.moment-stamp { right: 6px; top: 46px; background: rgba(246, 236, 215, 0.88); animation: stamp 260ms 260ms cubic-bezier(0.5, 0, 0.9, 0.5) both; }
+@keyframes stamp {
+  0% { opacity: 0; transform: rotate(-9deg) scale(2.2); }
+  100% { opacity: 1; transform: rotate(-9deg) scale(1); }
+}
+.moment-quarter { animation: moment-out 2300ms both; }
+.moment-quarter .moment-deed { transform-origin: 50% 130%; animation: fan 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes fan {
+  0% { opacity: 0; transform: translateY(70px) rotate(0deg); }
+  100% { opacity: 1; transform: translateY(var(--drop)) rotate(var(--turn)); }
+}
+@keyframes moment-out {
+  0%, 86% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.moment-plate {
+  position: relative;
+  margin-top: -14px;
+  padding: 9px 22px 10px;
+  text-align: center;
+  color: var(--t-accent-contrast);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--t-accent) 72%, white), var(--t-accent) 50%, color-mix(in srgb, var(--t-accent) 84%, black));
+  border-radius: var(--t-btn-radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 10px 24px rgba(0, 0, 0, 0.6), 0 0 44px color-mix(in srgb, var(--t-accent) 45%, transparent);
+  animation: pop-in 320ms 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+/* cards are dealt, not switched on */
+@keyframes deal {
+  0% { opacity: 0; transform: translateY(26px) rotate(-3deg) scale(0.94); }
+  100% { opacity: 1; transform: none; }
+}
+.animate-deal { animation: deal 300ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+@keyframes draw-card {
+  0% { opacity: 0; transform: perspective(700px) translateY(30px) rotateX(-70deg); }
+  60% { opacity: 1; transform: perspective(700px) translateY(-3px) rotateX(9deg); }
+  100% { opacity: 1; transform: none; }
+}
+.animate-draw { animation: draw-card 460ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.animate-bump { animation: bump 320ms ease-out; }
+/* a house just built drops onto its street */
+@keyframes house-drop {
+  0% { transform: translateY(-14px) scale(1.7); opacity: 0; }
+  60% { transform: none; opacity: 1; }
+  78% { transform: scale(1.25, 0.8); }
+  100% { transform: none; }
+}
+.pb-house, .pb-hotel { animation: house-drop 420ms cubic-bezier(0.4, 0, 0.7, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-deal, .animate-draw, .animate-bump, .pb-house, .pb-hotel, .moment-stamp, .moment-plate, .podium-figure { animation: none; }
+  .moment-quarter .moment-deed { animation: none; transform: translateY(var(--drop)) rotate(var(--turn)); }
+  .moment-bought { animation: moment-out 1250ms both; }
+}
 /* a figurine: its foot marks the spot; the one to move has a ring of light under it */
 .pb-token::before {
   content: "";
@@ -722,7 +874,43 @@
   border-radius: 3px;
   box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.55);
 }
-[data-board="board_kvartal"] .pb-brand { color: #E9C578; opacity: 0.5; font-family: "Bitter", Georgia, serif; }
+[data-board="board_kvartal"] .pb-brand { color: #E9C578; opacity: 0.72; font-family: "Bitter", Georgia, serif; padding-top: 0.22em; }
+/* printed on the cloth in gold: a thin frame with cut corners */
+[data-board="board_kvartal"] .felt-frame {
+  display: block;
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+  background:
+    linear-gradient(#E9C578, #E9C578) top / calc(100% - 20px) 1px,
+    linear-gradient(#E9C578, #E9C578) bottom / calc(100% - 20px) 1px,
+    linear-gradient(#E9C578, #E9C578) left / 1px calc(100% - 20px),
+    linear-gradient(#E9C578, #E9C578) right / 1px calc(100% - 20px),
+    radial-gradient(circle at 0 0, transparent 9px, #E9C578 9.4px 10.1px, transparent 10.5px) top left / 11px 11px,
+    radial-gradient(circle at 100% 0, transparent 9px, #E9C578 9.4px 10.1px, transparent 10.5px) top right / 11px 11px,
+    radial-gradient(circle at 0 100%, transparent 9px, #E9C578 9.4px 10.1px, transparent 10.5px) bottom left / 11px 11px,
+    radial-gradient(circle at 100% 100%, transparent 9px, #E9C578 9.4px 10.1px, transparent 10.5px) bottom right / 11px 11px;
+  background-repeat: no-repeat;
+  opacity: 0.42;
+}
+[data-board="board_kvartal"] .dice-tray {
+  background: radial-gradient(90% 80% at 50% 30%, rgba(0, 0, 0, 0.10), rgba(0, 0, 0, 0.30));
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(180, 230, 200, 0.10), 0 0 0 1.5px rgba(160, 120, 60, 0.55);
+}
+[data-board="board_kvartal"] .felt-deck {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #F6ECD7;
+  border-radius: 4px;
+  color: #FFF7E6;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px rgba(255, 247, 230, 0.28), 0 1px 0 #cfc0a0, 0 2px 0 #f3e8d0, 0 3px 0 #cfc0a0, 0 4px 0 #f3e8d0, 0 5px 0 #b9a680, 0 8px 9px rgba(0, 0, 0, 0.5);
+}
+[data-board="board_kvartal"] .felt-deck-chance { background: #A8301F; transform: rotate(-7deg); }
+[data-board="board_kvartal"] .felt-deck-treasury { background: #2F5C9E; transform: rotate(6deg); }
 .pb-card {
   background-color: var(--pb-card);
   color: var(--pb-card-ink);
@@ -730,13 +918,13 @@
   border-radius: 12px;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
 }
-.pb-drawn { border-top-width: 5px !important; }
-.pb-deck-chance { border-top-color: #B8372C !important; }
-.pb-deck-treasury { border-top-color: #2F5C9E !important; }
+.pb-drawn { overflow: hidden; }
+.pb-drawn-head { padding: 5px 0; font-size: 14px; font-weight: 800; line-height: 1; color: #FFF7E6; background: #A8301F; }
+.pb-deck-treasury .pb-drawn-head { background: #2F5C9E; }
 .pb-card-auction { border-color: rgba(251, 191, 36, 0.65); }
 .pb-card-alert { border-color: rgba(251, 113, 133, 0.75); }
-/* the photo stays clear and melts into the card only under the street's name */
-.pb-card-fade { background: linear-gradient(to top, var(--pb-card) 0, var(--pb-card) 20px, transparent 64px); }
+.deed-photo { border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28); }
+.font-cell { font-family: "PT Sans Narrow", "Roboto Condensed", "Arial Narrow", sans-serif; }
 .pb-btn-done {
   background-color: #10B981;
   color: #04130D;
@@ -864,7 +1052,6 @@
   --pb-card-ink: #241B12;
   --pb-card-muted: #77614A;
   --pb-card-line: rgba(60, 36, 18, 0.30);
-  --pb-card-tile: rgba(90, 58, 28, 0.10);
   --pb-card-money: #8A3A17;
   --pb-card-good: #1F7044;
   --pb-card-bad: #A03122;
@@ -875,12 +1062,11 @@ body[data-state] { font-family: var(--font-sans); }
 [data-ui-theme="theme_kvartal"] .font-display { letter-spacing: 0; }
 
 /* --- the table: walnut under one warm lamp --- */
-[data-ui-theme="theme_kvartal"] .on-table,
 [data-ui-theme="theme_kvartal"] .pb-screen {
   background:
-    radial-gradient(120% 70% at 50% 34%, rgba(255, 196, 120, 0.20), transparent 60%),
-    radial-gradient(130% 90% at 50% 40%, transparent 40%, rgba(8, 4, 2, 0.72)),
-    url("./assets/images/kvartal_walnut.webp") center / cover #2a1a10;
+    radial-gradient(110% 60% at 50% 32%, rgba(255, 200, 130, 0.24), transparent 66%),
+    radial-gradient(130% 90% at 50% 40%, transparent 42%, rgba(8, 4, 2, 0.6)),
+    url("./assets/images/kvartal_slab.webp") center / 576px #2a1a10;
 }
 
 /* --- buttons: brass plates and dark wood --- */
@@ -899,7 +1085,7 @@ body[data-state] { font-family: var(--font-sans); }
 }
 [data-ui-theme="theme_kvartal"] .btn-theme-primary:disabled { box-shadow: none; text-shadow: none; }
 [data-ui-theme="theme_kvartal"] .btn-theme-secondary {
-  background: linear-gradient(180deg, #3F7F5C, #2B6045 60%, #245039);
+  background: linear-gradient(180deg, #387453, #2A5F43 60%, #245039);
   color: #F7ECD6;
   border: 1px solid #173A28;
   box-shadow: inset 0 1px 0 rgba(220, 255, 230, 0.30), 0 4px 9px rgba(0, 0, 0, 0.45);
@@ -916,10 +1102,37 @@ body[data-state] { font-family: var(--font-sans); }
 [data-ui-theme="theme_kvartal"] .btn-theme-surface:hover:not(:disabled) {
   background: linear-gradient(180deg, #5A3B28, #432B15 100%) #432b1a;
 }
+/* the chosen tab is a raised piece of lighter wood: brass is kept for the main action */
 [data-ui-theme="theme_kvartal"] .tab-theme-active {
-  background: linear-gradient(180deg, #EBCB84, #C99A47);
-  color: #24150B;
-  border-radius: 7px;
+  background: linear-gradient(180deg, #7A5535, #5F3F25);
+  color: #FFF7E6;
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 226, 170, 0.45), inset 0 0 0 1px rgba(235, 203, 132, 0.5), 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+[data-ui-theme="theme_kvartal"] .pb-tool,
+[data-ui-theme="theme_kvartal"] .pb-tabs {
+  background: rgba(18, 9, 4, 0.5);
+  border-color: transparent;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 214, 150, 0.13);
+}
+[data-ui-theme="theme_kvartal"] .pb-tool:active { background: rgba(18, 9, 4, 0.8); }
+/* over the 3D table the camera buttons need a ground of their own */
+[data-ui-theme="theme_kvartal"] [data-testid="board-3d-stage"] .pb-tabs { background: rgba(30, 17, 9, 0.88); }
+/* the front rail of the table: the action buttons and the dock */
+[data-ui-theme="theme_kvartal"] .pb-rail {
+  background: linear-gradient(180deg, #41291A 0, #2C1A0F 26px, #1D1009 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.35), 0 -1px 0 #120904, 0 -8px 16px rgba(0, 0, 0, 0.5);
+}
+[data-ui-theme="theme_kvartal"] .pb-dock { border-top-color: transparent; }
+
+/* --- windows: the lid of the game's box, dark wood with an inlaid brass line --- */
+[data-ui-theme="theme_kvartal"] [role="dialog"] > .theme-surface:not(.paper) {
+  background:
+    linear-gradient(180deg, rgba(255, 214, 150, 0.10), transparent 90px),
+    linear-gradient(rgba(26, 14, 7, 0.55), rgba(20, 10, 5, 0.72)),
+    url("./assets/images/kvartal_slab.webp") center top / 576px #24150b;
+  border-color: #100804;
+  box-shadow: inset 0 0 0 1px rgba(255, 224, 165, 0.16), inset 0 0 0 4px rgba(12, 6, 3, 0.45), inset 0 0 0 5px rgba(212, 168, 96, 0.42), 0 24px 50px rgba(0, 0, 0, 0.65);
 }
 
 /* --- phone play screen --- */
@@ -927,25 +1140,25 @@ body[data-state] { font-family: var(--font-sans); }
   color: #241B12;
   border-radius: 5px;
   background-image: url("./assets/images/kvartal_paper.webp");
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+}
+[data-ui-theme="theme_kvartal"] .player-plate { box-shadow: inset 0 0 0 1px var(--pb-chip-line), inset 0 -3px 0 var(--seat), 0 3px 6px rgba(0, 0, 0, 0.5); }
+[data-ui-theme="theme_kvartal"] .player-plate[data-turn] {
+  background-image: linear-gradient(color-mix(in srgb, var(--seat) 16%, transparent), color-mix(in srgb, var(--seat) 16%, transparent)), url("./assets/images/kvartal_paper.webp");
+  box-shadow: inset 0 0 0 2px var(--seat), inset 0 -4px 0 var(--seat), 0 0 0 1px #F3DDA9, 0 5px 12px rgba(0, 0, 0, 0.6);
 }
 [data-ui-theme="theme_kvartal"] .pb-btn-done {
-  background: linear-gradient(180deg, #3E7F5B, #2A5F43 60%, #234F38);
+  background: linear-gradient(180deg, #387453, #2A5F43 60%, #234F38);
   color: #F7ECD6;
   border-radius: 9px;
   border: 1px solid #173a28;
   box-shadow: inset 0 1px 0 rgba(220, 255, 230, 0.35), 0 4px 9px rgba(0, 0, 0, 0.5);
 }
-[data-ui-theme="theme_kvartal"] [data-testid="phone-feed"] {
-  background: rgba(22, 12, 6, 0.58);
-  border-radius: 8px;
-  padding: 5px 10px 6px;
-  margin-top: 12px;
+[data-ui-theme="theme_kvartal"] .pb-feed { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+[data-board="board_kvartal"] .phone-dice-ready {
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), 0 0 0 2px #E9C578, 0 0 18px rgba(233, 197, 120, 0.4);
 }
-[data-ui-theme="theme_kvartal"] .phone-dice-ready {
-  background: rgba(0, 0, 0, 0.18);
-  box-shadow: inset 0 0 0 1.5px rgba(235, 203, 132, 0.75);
-}
+/* the paper card has a thin printed line inside its edge */
+[data-ui-theme="theme_kvartal"] .street-card { box-shadow: inset 0 0 0 1px #fff8e6, 0 14px 26px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.4); }
 
 /* --- printed paper: cards, deeds, letters. Inside, the greys turn into ink --- */
 [data-ui-theme="theme_kvartal"] .pb-card,
@@ -962,6 +1175,7 @@ body[data-state] { font-family: var(--font-sans); }
   --t-muted: #77614A;
   --t-accent: #8A3A17;
   --t-accent-hover: #A3481F;
+  --t-accent-contrast: #FFF7E6;
   --t-border: rgba(60, 36, 18, 0.28);
   --t-border-strong: rgba(60, 36, 18, 0.55);
   --t-surface: #F1E3C6;
@@ -995,6 +1209,9 @@ body[data-state] { font-family: var(--font-sans); }
   --color-lime-300: #4F7A2A;
   --color-pink-200: #96395C;
 }
+/* a paper row or section inside a window: it lies on the window, it does not float */
+[data-ui-theme="theme_kvartal"] .paper-flat { box-shadow: 0 1px 0 #fff8e6 inset, 0 2px 5px rgba(0, 0, 0, 0.45); --tw-ring-shadow: 0 0 #0000; }
+[data-ui-theme="theme_kvartal"] .shop-card[data-equipped] { outline-color: #EBCB84; }
 /* buttons on paper stay the wooden and brass ones */
 [data-ui-theme="theme_kvartal"] .paper .btn-theme-surface { --color-white: #FFF7E6; --t-text: #F7ECD6; }
 
@@ -1055,7 +1272,7 @@ body[data-state] { font-family: var(--font-sans); }
   align-items: center;
   justify-content: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--t-text);
   background: color-mix(in srgb, var(--t-surface) 76%, transparent);

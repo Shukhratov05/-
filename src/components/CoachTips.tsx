@@ -28,7 +28,7 @@ export const COACH_TIPS: Record<CoachTipId, { title: string; text: string }> = {
   },
   end_turn: {
     title: 'Конец хода',
-    text: 'Если делать больше нечего, ход закончится сам через пару секунд. Можно нажать «Готово» сразу.',
+    text: 'Если делать больше нечего, ход закончится сам через пару секунд. Можно нажать «Завершить ход» сразу.',
   },
   build: {
     title: 'Весь квартал ваш!',
@@ -103,14 +103,8 @@ export function CoachTipCard({
   tipId,
   onDismiss,
   onTurnOff,
-  raised = false,
-  inline = false,
 }: {
   tipId: CoachTipId;
-  /** Part of the turn panel (phones held upright) instead of floating over the board. */
-  inline?: boolean;
-  /** The turn panel under the board is taller (buy, auction): sit higher on phones. */
-  raised?: boolean;
   onDismiss: () => void;
   onTurnOff: () => void;
 }) {
@@ -125,12 +119,11 @@ export function CoachTipCard({
       role="status"
       data-testid="coach-tip"
       data-tip={tipId}
-      style={inline ? undefined : { ['--coach-bottom' as string]: raised ? '300px' : '216px' }}
-      className={inline ? 'theme-surface-deep border border-[var(--t-accent)]/40 rounded-lg px-2.5 py-1 animate-pop-in' : 'fixed z-40 left-3 right-3 bottom-[var(--coach-bottom,216px)] sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[380px] sm:bottom-28 [@media(max-height:520px)]:left-[176px] [@media(max-height:520px)]:translate-x-0 [@media(max-height:520px)]:bottom-[76px] [@media(max-height:520px)]:w-[300px] theme-surface border border-[var(--t-accent)]/50 rounded-lg shadow-xl px-2.5 py-1.5 animate-pop-in'}
+      className="theme-surface-deep border border-[var(--t-accent)]/40 rounded-lg pl-2.5 py-1 animate-pop-in"
     >
       <div className="flex items-center gap-2">
         <Lightbulb className="w-4 h-4 shrink-0 theme-accent-text" />
-        <p className="min-w-0 flex-1 text-[11px] leading-snug theme-muted">
+        <p className="min-w-0 flex-1 text-[12px] leading-snug theme-muted">
           <span className="font-bold text-white">{tip.title}.</span> {tip.text}{' '}
           <button type="button" onClick={onTurnOff} className="underline underline-offset-2 hover:text-white">
             Без подсказок
