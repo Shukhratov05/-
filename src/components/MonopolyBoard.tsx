@@ -247,7 +247,7 @@ export function MonopolyBoard({
   const panelInCentre = fillMode && zoom <= 1.001;
   const [fillBase, setFillBase] = useState<{ width: number; height: number } | null>(null);
   const bounds = compute2DBoardBounds(viewportSize, zoom, 640, fillMode ? (fillBase ?? viewportSize) : null);
-  const CORNER_FR = fillMode ? 1.45 : 1.16;
+  const CORNER_FR = 1.16; // near-square cells on every side
   const cellW = bounds.boardWidth / (9 + CORNER_FR * 2);
   const cellH = bounds.boardHeight / (9 + CORNER_FR * 2);
   // room left under the square board (header, toolbar and bottom menu take 230 px)
@@ -706,8 +706,9 @@ export function MonopolyBoard({
             style={{
               width: `${bounds.boardWidth}px`,
               height: `${bounds.boardHeight}px`,
-              gridTemplateColumns: `${CORNER_FR}fr repeat(9, minmax(0, 1fr)) ${CORNER_FR}fr`,
-              gridTemplateRows: `${CORNER_FR}fr repeat(9, minmax(0, 1fr)) ${CORNER_FR}fr`,
+              gridTemplateColumns: `minmax(0, ${CORNER_FR}fr) repeat(9, minmax(0, 1fr)) minmax(0, ${CORNER_FR}fr)`,
+              // minmax(0, …): a token must not push its row taller than the opposite one
+              gridTemplateRows: `minmax(0, ${CORNER_FR}fr) repeat(9, minmax(0, 1fr)) minmax(0, ${CORNER_FR}fr)`,
               transform: `translate3d(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px), 0) scale(${zoom})`,
               transformOrigin: 'center center',
             }}
@@ -907,15 +908,20 @@ export function MonopolyBoard({
                 const sideTile = tile.gridCol === 0 || tile.gridCol === 10;
                 const textW = cellW * (sideTile ? CORNER_FR : 1) - (owner ? 12 : 8);
                 // Side cells are low: an occupied one shows the token and the name, without the price
-                const lowAndBusy = fillMode && sideTile && tile.gridRow > 0 && tile.gridRow < 10 && (occupants.length > 0 || cellH < 30.5);
+                const corner = sideTile && (tile.gridRow === 0 || tile.gridRow === 10);
+                const lowAndBusy = fillMode && (occupants.length > 0 || (sideTile && !corner && cellH < 32));
                 const sideRow = fillMode && sideTile && tile.gridRow > 0 && tile.gridRow < 10;
                 // short phones: one line for the name, a smaller price, and none at all in the lowest cells
                 const lowRow = sideRow && cellH < 40;
                 const fitted = !fillMode
                   ? null
                   : lowRow
-                  ? { lines: [tile.shortName], font: fitFont(tile.shortName, textW, 9) }
-                  : fitTileName(tile.shortName, textW);
+                  ? { lines: [tile.shortName], font: fitFont(tile.shortName, textW, 9, 5.5) }
+                  : occupants.length > 0 || corner
+                  ? { lines: [tile.shortName], font: fitFont(tile.shortName, textW, 9, 5.5) }
+                  : fitTileName(tile.shortName, textW, 9);
+                // two lines and the price must fit the cell's height
+                if (fitted && fitted.lines.length > 1) fitted.font = Math.min(fitted.font, Math.max(5.5, (cellH * CORNER_FR - 21) / 2.12));
                 const unit = fillMode ? '' : ` ${cur}`;
 
                 const amountText =
@@ -987,7 +993,7 @@ export function MonopolyBoard({
 
                     {/* Top District Color Bar + Houses/Hotel/Monopoly Indicator */}
                     <div
-                      className={`relative z-10 w-full ${own && own.houses > 0 ? 'h-[12px]' : lowRow ? 'h-[4px]' : 'h-[6px] sm:h-[8px]'} rounded-[2px] shrink-0 flex items-center justify-end gap-0.5 px-0.5`}
+                      className={`relative z-10 w-full ${own && own.houses > 0 ? 'h-[12px]' : fillMode ? 'h-[4px]' : 'h-[6px] sm:h-[8px]'} rounded-[2px] shrink-0 flex items-center justify-end gap-0.5 px-0.5`}
                       style={{ backgroundColor: accent }}
                     >
                       {own && own.houses > 0 && own.houses < 5 && (
@@ -1020,7 +1026,7 @@ export function MonopolyBoard({
                             <TokenSprite
                               tokenId={occ.equipped.token}
                               color={occ.color}
-                              size={occupants.length > 2 ? 14 : occupants.length > 1 ? 16 : fillMode && !lowAndBusy ? 22 : lowAndBusy ? 17 : 19}
+                              size={fillMode ? (occupants.length > 2 ? 12 : occupants.length > 1 ? 14 : 18) : occupants.length > 2 ? 14 : occupants.length > 1 ? 16 : 19}
                             />
                           </div>
                         ))}
@@ -1028,7 +1034,7 @@ export function MonopolyBoard({
                     )}
 
                     {/* High-Contrast Bottom Nameplate: Always Full Name + Always Full Amount */}
-                    <div className={`relative z-10 w-full mt-auto rounded-[3px] bg-[#060A14]/90 ${fillMode ? 'px-0 py-[1px]' : 'px-[2px] py-[2px]'} flex flex-col items-center justify-center text-center`}>
+                    <div className={`relative z-10 w-full mt-auto rounded-[3px] ${fillMode ? 'bg-[#060A14]/60 px-0 py-[1px]' : 'bg-[#060A14]/90 px-[2px] py-[2px]'} flex flex-col items-center justify-center text-center`}>
                       <span
                         className={`${fitted ? 'block whitespace-nowrap' : `${nameSizeClass} whitespace-normal break-words`} font-bold text-white leading-[1.06] w-full`}
                         style={fitted ? { fontSize: fitted.font } : undefined}
@@ -1043,7 +1049,7 @@ export function MonopolyBoard({
                       </span>
                       {amountText && !lowAndBusy && (
                         <span
-                          style={fillMode ? { fontSize: Math.min(lowRow ? 8.5 : 10, textW / (amountText.length * 0.61)) } : undefined}
+                          style={fillMode ? { fontSize: Math.min(8.5, textW / (amountText.length * 0.61)) } : undefined}
                           className={`font-mono-num text-[9.5px] sm:text-[10px] leading-[1.1] font-bold whitespace-nowrap mt-[1px] ${
                             tile.kind === 'tax'
                               ? 'text-rose-300'
