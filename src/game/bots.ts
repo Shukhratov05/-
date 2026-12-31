@@ -308,8 +308,8 @@ function searchDeal(state: MonopolyGameState, bot: GamePlayer, every: number): P
       const s = winShares(tableAfter(state, view, withCash(cash)));
       return { him: s[him] / now[him] - 1, me: s[me] / now[me] - 1 };
     };
-    // A fair split: the partner should win from it clearly, not by a hair
-    const target = 0.04;
+    // The partner should win from it too; a person is offered a visibly better share, or why bother asking
+    const target = rival.isBot ? 0.04 : 0.1;
     if (partnerGains(high).him < target) continue;
     for (let i = 0; i < 7; i++) {
       const mid = (low + high) / 2;

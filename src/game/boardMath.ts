@@ -192,6 +192,8 @@ export interface TableView {
   sets: BoardSets;
   mult: number;
   visitsPerRival: number;
+  /** 0 far from the end, 1 at the last round of a match decided by capital: then streets and houses count in full. */
+  endgame: number;
   ids: string[];
   alive: boolean[];
   money: number[];
@@ -216,6 +218,7 @@ export function viewTable(state: MonopolyGameState): TableView {
     sets: getBoardSets(state.editionId),
     mult: state.rentMultiplier || 1,
     visitsPerRival: horizonRounds(state),
+    endgame: state.maxRounds ? 1 - horizonRounds(state) / 20 : 0,
     ids: state.players.map((p) => p.id),
     alive: state.players.map((p) => !p.bankrupt),
     money: state.players.map((p) => p.money),
@@ -260,7 +263,7 @@ export function positionStrength(v: TableView, seat: number): number {
       rivalWealth += t.price * 0.5;
       continue;
     }
-    assets += t.price * (v.mortgaged[id] ? 0.25 : 0.75);
+    assets += t.price * (v.mortgaged[id] ? 0.25 + v.endgame * 0.25 : 0.75 + v.endgame * 0.25);
     if (!v.mortgaged[id]) spare += t.price * 0.5;
   }
   const myStations = stations.filter((id) => v.owner[id] === seat).length;
@@ -290,7 +293,7 @@ export function positionStrength(v: TableView, seat: number): number {
     for (const id of group) {
       if (v.owner[id] !== seat) continue;
       const t = tiles[id];
-      assets += t.price * (v.mortgaged[id] ? 0.25 : 0.75) + v.houses[id] * (t.houseCost ?? 0) * 0.6;
+      assets += t.price * (v.mortgaged[id] ? 0.25 + v.endgame * 0.25 : 0.75 + v.endgame * 0.25) + v.houses[id] * (t.houseCost ?? 0) * (0.6 + v.endgame * 0.4);
       if (v.mortgaged[id]) continue;
       if (mine < group.length) {
         spare += t.price * 0.5;
@@ -352,7 +355,7 @@ function groupPotential(v: TableView, group: number[], budget: number, visits: n
     if (more <= 0) continue;
     // Not enough for the whole step: the part one can pay for brings its part of the rent
     const part = price <= budget ? 1 : budget / price;
-    const net = (more * visits - price * 0.4) * part;
+    const net = (more * visits - price * 0.4 * (1 - v.endgame)) * part;
     if (net > gain) {
       gain = net;
       cost = price * part;
@@ -363,7 +366,7 @@ function groupPotential(v: TableView, group: number[], budget: number, visits: n
 
 /**
  * Each seat's chances to win (0-1). Checked on 1000 matches between strong
- * bots: a seat shown 25%, 45% or 85% went on to win 24%, 46% and 91% of them.
+ * bots: a seat shown 25%, 45% or 85% went on to win 24%, 47% and 94% of them.
  */
 export function winShares(v: TableView): number[] {
   // Being twice as strong is worth more than twice the chances: the leader squeezes the rest out

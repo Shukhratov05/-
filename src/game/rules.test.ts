@@ -280,6 +280,8 @@ test('the chronicle speaks of the bot Виктория in the feminine', () => {
   s = rollDiceAndMove(s, [0, 1]);
   s = buyCurrentProperty(s);
   assert.match(s.logs[0].text, /Виктория приобрела/);
+  s = proposeTrade(s, { fromPlayerId: 'p2', toPlayerId: 'p1', offerTileIds: [], requestTileIds: [], offerMoney: 100, requestMoney: 0 });
+  assert.match(s.logs[0].text, /Виктория предложила/, 'also after a pictogram');
 });
 
 test('house rules: no auctions, mortgage fee, starting money, bot level', () => {

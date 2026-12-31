@@ -523,7 +523,9 @@ function pushLog(
   tone: 'info' | 'cash' | 'combo' | 'alert' = 'info'
 ) {
   // "Виктория заплатила", not "заплатил": fix verb endings for the subject that opens the line
-  const subject = state.players.find((p) => text.startsWith(p.name) || text.startsWith(`⚠️ ${p.name}`) || text.startsWith(`✅ ${p.name}`));
+  // (a line may open with a pictogram)
+  const words = text.replace(/^[^\p{L}\p{N}]+/u, '');
+  const subject = state.players.find((p) => words.startsWith(p.name));
   let line = text;
   if (subject?.isBot && FEMININE_BOT_NAMES.has(subject.name)) {
     // only the clause right after the name, up to the first sentence end
