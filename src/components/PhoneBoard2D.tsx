@@ -196,7 +196,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
           <BankIcon className="w-5 h-5" /> Собрать деньги
         </button>
         {creditTile && props.onCancelPurchase ? (
-          <button type="button" className={secondary} onClick={props.onCancelPurchase}>
+          <button type="button" className={secondary} onClick={props.onCancelPurchase} data-testid="cancel-credit-purchase">
             Отказаться
           </button>
         ) : (
@@ -339,6 +339,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
       onClick={props.onToggleBotsFast}
       aria-pressed={Boolean(props.botsFast)}
       aria-label="Скорость ботов"
+      data-testid="bots-fast-toggle"
       className="pb-tool shrink-0 max-[339px]:hidden h-11 px-2 text-[13px] font-bold inline-flex items-center gap-1"
     >
       {!sideways && <FastForward className="w-4 h-4 fill-current max-[389px]:hidden" strokeWidth={0} />} {props.botsFast ? '×2' : '×1'}
@@ -417,6 +418,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
               .map((d) => (
                 <span
                   key={d.id}
+                  data-testid="floating-cash-delta"
                   className={`pointer-events-none absolute -bottom-3 left-1/2 -translate-x-1/2 z-40 font-mono-num text-[12px] font-black px-1.5 py-0.5 rounded-md bg-black/90 whitespace-nowrap animate-cash-drop ${
                     d.amount > 0 ? 'text-emerald-300' : 'text-rose-300'
                   }`}
@@ -565,7 +567,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
           {desk ? desk.panel : !tipShown && feed(6, true)}
           {!desk && dock}
         </div>
-        <main ref={stageRef} className={`${desk ? 'shrink-0' : 'flex-1'} min-w-0 flex flex-col items-center justify-center`} style={{ width: boardW }}>
+        <main ref={stageRef} data-testid={flat ? 'monopoly-board-map' : undefined} className={`${desk ? 'shrink-0' : 'flex-1'} min-w-0 flex flex-col items-center justify-center`} style={{ width: boardW }}>
           {board}
         </main>
         <div className={`${sideCls} ${desk ? '' : 'w-[clamp(184px,29%,300px)]'} flex flex-col justify-between gap-2 min-h-0`}>
@@ -594,7 +596,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
         {more}
       </header>
       {players}
-      <main ref={stageRef} className="flex-1 min-h-0 mx-1.5 mt-2.5 flex flex-col items-center">
+      <main ref={stageRef} data-testid={flat ? 'monopoly-board-map' : undefined} className="flex-1 min-h-0 mx-1.5 mt-2.5 flex flex-col items-center">
         {board}
         {below > 0 && (
           <div className="relative z-[1] w-full shrink-0 flex flex-col justify-end pt-2.5" style={{ height: below + 8 }}>

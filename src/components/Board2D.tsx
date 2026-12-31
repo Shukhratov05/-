@@ -642,7 +642,7 @@ export function boardNotice({
 
   if (myDebt) {
     return (
-      <div className={`pb-card animate-deal w-full max-w-[340px] p-4 text-center ${creditTile ? 'pb-card-auction' : 'pb-card-alert'}`}>
+      <div data-testid="debt-recovery-bar" className={`pb-card animate-deal w-full max-w-[340px] p-4 text-center ${creditTile ? 'pb-card-auction' : 'pb-card-alert'}`}>
         <div className="text-[14px] font-bold">{creditTile ? `Чтобы купить «${creditTile.shortName}», соберите` : 'Не хватает денег. Соберите'}</div>
         <div className={`font-mono-num text-[30px] leading-tight font-black my-1 ${creditTile ? 'text-[var(--pb-card-money)]' : 'text-[var(--pb-card-bad)]'}`}>
           {fmt(Math.max(0, -myCash))} {cur}
