@@ -857,6 +857,9 @@ export function Board2D({
             if (spot.along === 'x') {
               dx = paired ? (beside - 0.5) * 0.92 : 0;
               dy = rank * (tiles[tileId].side === 'bottom' ? -0.95 : 0.95);
+            } else if (crowd === 2) {
+              // one above the other: a card may lie in the middle of the board
+              dy = (i - 0.5) * 0.98;
             } else {
               dx = beside * 0.98 * (tiles[tileId].side === 'right' ? -1 : 1);
               dy = (rank - (Math.ceil(crowd / 2) - 1) / 2) * 0.95;

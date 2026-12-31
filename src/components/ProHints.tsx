@@ -15,7 +15,7 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 
 /** 1 раунд, 2 раунда, 5 раундов. */
-function plural(n: number, one: string, few: string, many: string): string {
+export function plural(n: number, one: string, few: string, many: string): string {
   const tens = n % 100;
   const last = n % 10;
   if (last === 1 && tens !== 11) return one;

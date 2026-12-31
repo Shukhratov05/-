@@ -10,9 +10,16 @@ import type { GameLogEntry, GamePlayer } from '../game/types';
 const PARTS = /(«[^»]+»|[+\-−]?\d[\d\s\u00a0]*\s?(?:M|₽|₿|\$)(?![\wА-Яа-я]))/g;
 const PICTOGRAMS = /^[^\p{L}\p{N}«]+/u;
 
+/** The player the line starts with: the longest name wins, «Алина» is not «Али». */
+function actorOf(clean: string, players: GamePlayer[]): GamePlayer | undefined {
+  return players
+    .filter((p) => clean.startsWith(p.name))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+}
+
 export function FeedText({ text, players }: { text: string; players: GamePlayer[] }) {
   const clean = text.replace(PICTOGRAMS, '');
-  const actor = players.find((p) => clean.startsWith(p.name));
+  const actor = actorOf(clean, players);
   const rest = actor ? clean.slice(actor.name.length) : clean;
   return (
     <>
@@ -33,7 +40,7 @@ export function FeedText({ text, players }: { text: string; players: GamePlayer[
 /** Whose colour marks the line: the one it starts with, else anyone named in it. */
 export function feedColor(text: string, players: GamePlayer[]): string | undefined {
   const clean = text.replace(PICTOGRAMS, '');
-  return (players.find((p) => clean.startsWith(p.name)) ?? players.find((p) => clean.includes(p.name)))?.color;
+  return (actorOf(clean, players) ?? players.find((p) => clean.includes(p.name)))?.color;
 }
 
 export function FeedLine({

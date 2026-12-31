@@ -214,9 +214,17 @@ export function createInitialGameState(
   const turnTimerSec = Math.max(0, Math.floor(options?.turnTimerSec ?? 0));
   const rng = options?.rng ?? Math.random;
 
+  // Friends can share a name; the record of the match must say who paid whom
+  const names: string[] = [];
+  for (const { name } of playersInput.slice(0, 4)) {
+    let unique = name;
+    for (let n = 2; names.includes(unique); n++) unique = `${name} ${n}`;
+    names.push(unique);
+  }
+
   const players: GamePlayer[] = playersInput.slice(0, 4).map((p, idx) => ({
     id: p.id,
-    name: p.name,
+    name: names[idx],
     avatarUrl: p.avatarUrl,
     isBot: p.isBot,
     color: PLAYER_COLORS[idx % PLAYER_COLORS.length],

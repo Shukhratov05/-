@@ -16,7 +16,7 @@ import {
 } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState } from '../game/types';
 import { bandInk, tileAccent } from './Board2D';
-import { BankStockLine, BuildPlanLine } from './ProHints';
+import { BankStockLine, BuildPlanLine, plural } from './ProHints';
 
 const fmt = (n: number) => n.toLocaleString('ru-RU');
 
@@ -133,7 +133,7 @@ export function PhoneStreetsSheet({
                           </button>
                           <span className="w-9 text-center leading-tight">
                             <span className="block text-[13px] font-bold">{own.houses === 5 ? 'Отель' : own.houses}</span>
-                            {own.houses < 5 && <span className="block text-[10.5px] theme-muted">домов</span>}
+                            {own.houses < 5 && <span className="block text-[10.5px] theme-muted">{plural(own.houses, 'дом', 'дома', 'домов')}</span>}
                           </span>
                           <button type="button" disabled={!canBuild} onClick={() => onBuild(t.id)} aria-label={`${t.shortName}: построить дом за ${t.houseCost}`} className="h-11 px-2 flex items-center gap-0.5 text-[13px] font-bold theme-accent-text disabled:opacity-30">
                             <Plus className="w-4 h-4" />

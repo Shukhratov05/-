@@ -564,3 +564,9 @@ test('a match shorter than the minimum rounds pays no coins (no surrender farmin
   state.turnNumber = MIN_REWARD_TURNS;
   assert.ok(computeMatchRewards(state, 'p1').coinsEarned > 0);
 });
+
+test('players with the same name are told apart in a match', () => {
+  const mk = (id: string, name: string) => ({ id, name, isBot: false, equipped: baseEquipped });
+  const state = createInitialGameState([mk('a', 'Али'), mk('b', 'Али'), mk('c', 'Вера'), mk('d', 'Али')], 'friends', 'names', 'world');
+  assert.deepEqual(state.players.map((p) => p.name), ['Али', 'Али 2', 'Вера', 'Али 3']);
+});
