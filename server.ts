@@ -22,13 +22,13 @@ import {
   DEFAULT_BOT_PROFILES,
   acceptTrade,
   applyAfkTimeoutAction,
+  applyBotAction,
   buildHouse,
   buildHouseRound,
   buyCurrentProperty,
   canManageAssetsNow,
   cancelCreditPurchase,
   botActionDelayMs,
-  botProposeTrade,
   chooseBotAction,
   computeMatchRewards,
   createInitialGameState,
@@ -536,6 +536,8 @@ function getConnectedUserIdsForRoom(code: string): string[] {
 function serializeRoom(room: MultiplayerRoom): MultiplayerRoom {
   return {
     ...room,
+    // The order of the cards stays on the server: a client could read what comes next
+    gameState: room.gameState && { ...room.gameState, chanceDeckOrder: undefined, treasuryDeckOrder: undefined },
     connectedUserIds: getConnectedUserIdsForRoom(room.code),
   };
 }
@@ -922,22 +924,7 @@ function scheduleBotStepForRoom(code: string) {
     const action = chooseBotAction(liveRoom.gameState);
     if (!action) return;
 
-    let next = liveRoom.gameState;
-    if (action.type === 'jail_card') next = useJailFreeCard(next);
-    else if (action.type === 'jail_bail') next = payJailBail(next);
-    else if (action.type === 'roll') next = rollDiceAndMove(next);
-    else if (action.type === 'buy') next = buyCurrentProperty(next);
-    else if (action.type === 'decline') next = declineCurrentProperty(next);
-    else if (action.type === 'auction_bid')
-      next = placeAuctionBid(next, action.playerId, action.amount);
-    else if (action.type === 'auction_pass') next = passAuction(next, action.playerId);
-    else if (action.type === 'trade_accept') next = acceptTrade(next, action.playerId);
-    else if (action.type === 'trade_propose') next = botProposeTrade(next, action.playerId);
-    else if (action.type === 'trade_decline') next = declineTrade(next, action.playerId);
-    else if (action.type === 'build') next = buildHouse(next, action.tileId);
-    else if (action.type === 'end_turn') next = endTurn(next);
-
-    liveRoom.gameState = next;
+    liveRoom.gameState = applyBotAction(liveRoom.gameState, action);
     liveRoom.updatedAt = Date.now();
     finalizeMultiplayerMatchIfEnded(liveRoom);
     scheduleTurnTimerForRoom(code);
@@ -1744,62 +1731,11 @@ async function startServer() {
 
         // If a match is already playing, cleanly bankrupt/release the kicked player so turn order continues
         if (room.status === 'playing' && room.gameState) {
-          const gs = room.gameState;
-          const kickedPlayer = gs.players.find((p) => p.id === targetUserId);
-          if (kickedPlayer && !kickedPlayer.bankrupt) {
-            kickedPlayer.bankrupt = true;
-            kickedPlayer.money = 0;
-            for (const [tileIdStr, own] of Object.entries(gs.ownership)) {
-              if (own.ownerId === targetUserId) {
-                delete gs.ownership[Number(tileIdStr)];
-              }
-            }
-            if (gs.auction) {
-              gs.auction.activeBidderIds = gs.auction.activeBidderIds.filter(
-                (id) => id !== targetUserId
-              );
-              if (gs.auction.activeBidderIds.length <= 1) {
-                gs.auction = null;
-                const currP = gs.players[gs.currentPlayerIndex];
-                gs.phase =
-                  gs.consecutiveDoubles > 0 &&
-                  gs.consecutiveDoubles < 3 &&
-                  currP &&
-                  !currP.inJail &&
-                  !currP.bankrupt
-                    ? 'awaiting_roll'
-                    : 'awaiting_end_turn';
-              } else {
-                gs.auction.turnBidderIndex %= gs.auction.activeBidderIds.length;
-              }
-            }
-            if (gs.pendingTrade &&
-              (gs.pendingTrade.fromPlayerId === targetUserId ||
-                gs.pendingTrade.toPlayerId === targetUserId)) {
-              gs.pendingTrade = null;
-            }
-            const kickedWasDebtor = gs.debtorId === targetUserId;
-            if (kickedWasDebtor) gs.debtorId = null;
-            const activeAlive = gs.players.filter((p) => !p.bankrupt);
-            if (activeAlive.length <= 1) {
-              gs.winnerId = activeAlive[0]?.id ?? null;
-              gs.phase = 'game_over';
-              // A win by kicking the last opponent doesn't count for the ranked leaderboard
-              gs.endedEarly = true;
-              // finalizeMultiplayerMatchIfEnded (below) marks the room finished and pays rewards
-            } else if (gs.players[gs.currentPlayerIndex]?.id === targetUserId) {
-              let nextIdx = (gs.currentPlayerIndex + 1) % gs.players.length;
-              while (gs.players[nextIdx].bankrupt) {
-                nextIdx = (nextIdx + 1) % gs.players.length;
-              }
-              gs.currentPlayerIndex = nextIdx;
-              gs.phase = 'awaiting_roll';
-              gs.pendingTileId = null;
-              gs.consecutiveDoubles = 0;
-            } else if (kickedWasDebtor && gs.phase === 'awaiting_debt') {
-              gs.phase = 'awaiting_end_turn';
-            }
-          }
+          // The same way out as giving up: debts, auctions, offers and the turn are settled by the engine
+          const next = declareBankruptcy(room.gameState, targetUserId);
+          // A win by kicking the last opponent doesn't count for the ranked leaderboard
+          if (next !== room.gameState && next.phase === 'game_over') next.endedEarly = true;
+          room.gameState = next;
         }
         finalizeMultiplayerMatchIfEnded(room);
         if (room.status === 'finished') clearTurnTimerForRoom(room.code);

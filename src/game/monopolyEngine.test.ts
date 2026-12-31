@@ -438,10 +438,10 @@ test('applyAfkTimeoutAction advances stalled turn and getPlayerActionHints compu
   assert.equal(hints.colorGroupProgress.brown.isMonopoly, true);
   assert.equal(hints.colorGroupProgress.brown.owned, 2);
   assert.equal(hints.colorGroupProgress.brown.total, 2);
-  assert.ok(hints.buildableTileIds.includes(1));
-  assert.ok(hints.buildableTileIds.includes(3));
+  // Only what the bank would really allow: build evenly, no mortgage in a group with houses
+  assert.deepEqual(hints.buildableTileIds, [3]);
   assert.deepEqual(hints.sellableHouseTileIds, [1]);
-  assert.deepEqual(hints.mortgageableTileIds, [3]);
+  assert.deepEqual(hints.mortgageableTileIds, []);
   assert.deepEqual(hints.redeemableTileIds, [5]);
 
   // AFK timeout on awaiting_end_turn hands turn cleanly to p2

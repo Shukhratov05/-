@@ -12,7 +12,7 @@ import {
   buyCurrentProperty,
   cancelCreditPurchase,
   botActionDelayMs,
-  botProposeTrade,
+  applyBotAction,
   chooseBotAction,
   createInitialGameState,
   declareBankruptcy,
@@ -755,34 +755,8 @@ export default function App() {
     const delayMs = botActionDelayMs(action, botsFast);
 
     const timer = setTimeout(() => {
-      if (action.type === 'roll') {
-        soundFX.diceRoll();
-        setSoloGame((prev) => (prev ? rollDiceAndMove(prev) : prev));
-      } else if (action.type === 'buy') {
-        setSoloGame((prev) => (prev ? buyCurrentProperty(prev) : prev));
-      } else if (action.type === 'decline') {
-        setSoloGame((prev) => (prev ? declineCurrentProperty(prev) : prev));
-      } else if (action.type === 'auction_bid') {
-        setSoloGame((prev) =>
-          prev ? placeAuctionBid(prev, action.playerId, action.amount) : prev
-        );
-      } else if (action.type === 'auction_pass') {
-        setSoloGame((prev) => (prev ? passAuction(prev, action.playerId) : prev));
-      } else if (action.type === 'jail_bail') {
-        setSoloGame((prev) => (prev ? payJailBail(prev) : prev));
-      } else if (action.type === 'jail_card') {
-        setSoloGame((prev) => (prev ? useJailFreeCard(prev) : prev));
-      } else if (action.type === 'trade_propose') {
-        setSoloGame((prev) => (prev ? botProposeTrade(prev, action.playerId) : prev));
-      } else if (action.type === 'trade_accept') {
-        setSoloGame((prev) => (prev ? acceptTrade(prev, action.playerId) : prev));
-      } else if (action.type === 'trade_decline') {
-        setSoloGame((prev) => (prev ? declineTrade(prev, action.playerId) : prev));
-      } else if (action.type === 'build') {
-        setSoloGame((prev) => (prev ? buildHouse(prev, action.tileId) : prev));
-      } else if (action.type === 'end_turn') {
-        setSoloGame((prev) => (prev ? endTurn(prev) : prev));
-      }
+      if (action.type === 'roll') soundFX.diceRoll();
+      setSoloGame((prev) => (prev ? applyBotAction(prev, action) : prev));
     }, delayMs);
 
     return () => clearTimeout(timer);
@@ -1004,8 +978,13 @@ export default function App() {
           selectedEdition={selectedEdition}
           fastStart={fastStart}
           matchRules={matchRules}
-          onChangeMatchRules={(next) => {
+          onChangeMatchRules={(picked) => {
             soundFX.click();
+            // «Классика» is the board game: auctions and the 10% mortgage fee come with it (each can still be switched)
+            const next =
+              picked.classicRules === matchRules.classicRules
+                ? picked
+                : { ...picked, mortgageFee: picked.classicRules, auctions: picked.classicRules || picked.auctions };
             setMatchRules(next);
             try {
               localStorage.setItem('neon_match_rules', JSON.stringify(next));
