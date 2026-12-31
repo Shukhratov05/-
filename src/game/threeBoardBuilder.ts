@@ -93,54 +93,75 @@ function createContactShadow(radius = 0.36): THREE.Mesh {
 }
 
 /**
- * Turned ebony stand with an enamel ring in the player's colour.
+ * Turned ebony stand: a broad enamel band in the player's colour set into the
+ * edge, and a thin brass line round the top that lifts the figure off the wood.
  */
 function addSculptedPedestal(root: THREE.Group, playerColorHex: string): void {
-  const pts = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.32, 0.0),
-    new THREE.Vector2(0.32, 0.025),
-    new THREE.Vector2(0.295, 0.055),
-    new THREE.Vector2(0.255, 0.075),
-    new THREE.Vector2(0.24, 0.09),
-    new THREE.Vector2(0.0, 0.09),
-  ];
-  const baseMesh = new THREE.Mesh(
-    new THREE.LatheGeometry(pts, 40),
+  const turned = (points: Array<[number, number]>, material: THREE.Material) => {
+    const mesh = new THREE.Mesh(
+      new THREE.LatheGeometry(
+        points.map(([r, y]) => new THREE.Vector2(r, y)),
+        56
+      ),
+      material
+    );
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  };
+  turned(
+    [
+      [0, 0],
+      [0.262, 0],
+      [0.27, 0.007],
+      [0.27, 0.014],
+      [0.25, 0.022],
+      [0.24, 0.07],
+      [0.234, 0.08],
+      [0.226, 0.087],
+      [0.216, 0.09],
+      [0, 0.09],
+    ],
     new THREE.MeshPhysicalMaterial({
-      color: '#1C1310',
-      roughness: 0.34,
-      metalness: 0.05,
-      clearcoat: 0.7,
-      clearcoatRoughness: 0.2,
+      color: '#22150F',
+      roughness: 0.38,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.25,
     })
   );
-  baseMesh.scale.set(0.84, 1, 0.84);
-  baseMesh.castShadow = true;
-  baseMesh.receiveShadow = true;
-  root.add(baseMesh);
-
   // Enamel, not light: a touch of emission only keeps the colour readable in shadow
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.248, 0.024, 16, 48),
+  turned(
+    [
+      [0.246, 0.019],
+      [0.264, 0.02],
+      [0.272, 0.027],
+      [0.274, 0.04],
+      [0.271, 0.055],
+      [0.262, 0.067],
+      [0.25, 0.073],
+      [0.238, 0.0735],
+    ],
     new THREE.MeshPhysicalMaterial({
       color: playerColorHex,
       emissive: playerColorHex,
-      emissiveIntensity: 0.22,
-      roughness: 0.3,
-      metalness: 0,
+      emissiveIntensity: 0.14,
+      roughness: 0.32,
       clearcoat: 1,
       clearcoatRoughness: 0.12,
     })
   );
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.045;
-  root.add(ring);
+  const brass = new THREE.Mesh(
+    new THREE.TorusGeometry(0.2335, 0.0042, 8, 56),
+    new THREE.MeshPhysicalMaterial({ color: '#E3AE4C', metalness: 0.75, roughness: 0.3 })
+  );
+  brass.rotation.x = Math.PI / 2;
+  brass.position.y = 0.08;
+  root.add(brass);
 }
 
 /**
  * Player token: contact shadow, turned pedestal with the player's colour ring,
- * and the cast-metal figurine from tokenModels.
+ * and the figurine from tokenModels.
  */
 export function build3DToken(tokenId: string, playerColorHex: string): THREE.Group {
   const root = new THREE.Group();
