@@ -1063,6 +1063,11 @@ body[data-state] { font-family: var(--font-sans); }
 }
 .title-mini:active { background: var(--t-surface-elev); }
 
+/* Short phones: the figurine on the far side would stand right behind the tagline */
+@media (max-aspect-ratio: 9/10) and (max-height: 680px) {
+  .game-logo-tag { display: none; }
+}
+
 /* Wide screens: the name and the buttons on the left, the table on the right */
 @media (min-aspect-ratio: 9/10) {
   .title-hero { object-position: right center; }

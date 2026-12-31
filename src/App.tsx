@@ -59,6 +59,7 @@ import {
   getTelegramAuthSeed,
   hapticImpact,
   initTelegramMiniApp,
+  paintAppChrome,
 } from './utils/telegram';
 
 const SOLO_SAVE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -225,7 +226,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.uiTheme = activeTheme.id;
-  }, [activeTheme.id]);
+    paintAppChrome(activeTheme.bgHex);
+  }, [activeTheme.id, activeTheme.bgHex]);
 
   // Persist solo match progress to localStorage so closing Telegram never loses a solo match
   useEffect(() => {

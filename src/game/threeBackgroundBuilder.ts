@@ -29,8 +29,8 @@ export interface LightRig {
   key: THREE.DirectionalLight;
   rim: THREE.DirectionalLight;
   fill: THREE.DirectionalLight;
-  /** False on software renderers: no shadow maps there. */
-  shadows: boolean;
+  /** Side of the shadow map in px; 0 where shadows are off (software renderers). */
+  shadowSize: number;
 }
 
 export const BACKGROUND_3D_SPECS: Record<string, Background3DSpec> = {
@@ -653,16 +653,16 @@ export function apply3DBackground(
   rig.key.intensity = lamp ? 0.12 : 1.52 * dim;
   rig.rim.intensity *= dim;
   rig.fill.intensity *= dim;
-  rig.key.castShadow = rig.shadows && !lamp;
+  rig.key.castShadow = rig.shadowSize > 0 && !lamp;
   scene.environmentIntensity = lamp ? 0.24 : dim;
   if (lamp) {
     // a lamp over the player's left shoulder: a pool of light that fades towards the edges
     const spot = new THREE.SpotLight('#FFD9A6', 1240, 0, 0.74, 0.8, 2);
     spot.position.set(-7.5, 17.5, 6.5);
     spot.target.position.set(0.4, 0, 0.6);
-    if (rig.shadows) {
+    if (rig.shadowSize > 0) {
       spot.castShadow = true;
-      spot.shadow.mapSize.set(2048, 2048);
+      spot.shadow.mapSize.set(rig.shadowSize, rig.shadowSize);
       spot.shadow.camera.near = 6;
       spot.shadow.camera.far = 42;
       spot.shadow.bias = -0.0004;
@@ -677,8 +677,6 @@ export function apply3DBackground(
     tableMat.map.dispose();
   }
   const wood = lamp ? tablePhoto('walnut', 3.3, 3.3, maxAnisotropy) : null;
-  // mirrored, so the planks have no visible seam
-  if (wood) wood.wrapS = wood.wrapT = THREE.MirroredRepeatWrapping;
   tableMat.map = lamp ? wood : createTabletopTexture(spec, maxAnisotropy);
   tableMat.color.set(lamp ? (wood ? '#E8D8C8' : '#5A3A24') : '#FFFFFF');
   tableMat.roughness = spec.id === 'bg_gold_vault' || spec.id === 'bg_aurora' ? 0.35 : 0.62;

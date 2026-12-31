@@ -31,7 +31,8 @@ export function loadTableTextures(): Promise<void> {
           img.onload = () => {
             const tex = new THREE.Texture(img);
             tex.colorSpace = THREE.SRGBColorSpace;
-            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            // mirrored, so the planks have no visible seam
+            tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
             photos.set(name, tex);
             done();
           };

@@ -883,33 +883,25 @@ export function HubOverlay({
           {/* TAB 4: SEASONAL EVENT */}
           {tab === 'season' && (
             <div className="space-y-6">
-              {/* Hero Seasonal Banner */}
-              <div className="relative rounded-2xl overflow-hidden border border-sky-400/40 min-h-[190px] flex items-end p-5">
+              {/* Banner: the picture above the text on phones, behind it on wide screens */}
+              <div className="relative rounded-2xl overflow-hidden border border-sky-400/40 theme-surface-deep sm:min-h-[210px] sm:flex sm:items-end">
                 {!seasonImgErr ? (
                   <img
                     src={SEASONAL_EVENT.bannerImage}
-                    alt={SEASONAL_EVENT.title}
-                    referrerPolicy="no-referrer"
+                    alt=""
                     onError={() => setSeasonImgErr(true)}
-                    className="absolute inset-0 w-full h-full object-cover"
+                    className="w-full aspect-[2/1] object-cover sm:absolute sm:inset-0 sm:h-full sm:aspect-auto sm:object-[50%_58%]"
                   />
                 ) : (
-                  <div
-                    className="absolute inset-0"
-                    style={getArenaBackgroundClass('bg_aurora')}
-                  />
+                  <div className="absolute inset-0" style={getArenaBackgroundClass('bg_aurora')} />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-r from-[var(--t-bg)]/95 via-[var(--t-bg)]/75 to-transparent" />
-                <div className="relative z-10 max-w-xl space-y-2">
+                <div className="hidden sm:block absolute inset-0 bg-gradient-to-r from-[var(--t-bg)]/95 via-[var(--t-bg)]/70 to-transparent" />
+                <div className="relative z-10 max-w-md p-4 sm:p-5 space-y-1.5">
                   <div className="text-xs font-semibold text-sky-300">
                     Сезонное событие · {SEASONAL_EVENT.endsInLabel}
                   </div>
-                  <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
-                    {SEASONAL_EVENT.title}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-                    {SEASONAL_EVENT.subtitle}
-                  </p>
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-white">{SEASONAL_EVENT.title}</h2>
+                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{SEASONAL_EVENT.subtitle}</p>
                   <div className="pt-1 text-sm font-mono-num text-sky-300">
                     Ваши сезонные очки: <strong>{profile.seasonalPoints}</strong>
                   </div>

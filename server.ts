@@ -2138,7 +2138,7 @@ async function startServer() {
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Neon Monopoly server running at http://0.0.0.0:${PORT}`);
+    console.log(`Kvartal server running at http://0.0.0.0:${PORT}`);
   });
 
   const shutdown = () => {

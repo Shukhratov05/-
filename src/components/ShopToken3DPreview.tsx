@@ -94,7 +94,7 @@ function renderBoardScene(
   scene.add(table);
   const bgGroup = new THREE.Group();
   scene.add(bgGroup);
-  apply3DBackground(scene, bgGroup, tableMat, { hemi, key, rim, fill, shadows: true }, backgroundId, maxAniso, disposeObject3D,
+  apply3DBackground(scene, bgGroup, tableMat, { hemi, key, rim, fill, shadowSize: 0 }, backgroundId, maxAniso, disposeObject3D,
     getShopItemById(boardSkinId)?.board3D?.sculpture === 'table');
 
   const item = getShopItemById(boardSkinId);

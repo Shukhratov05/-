@@ -359,7 +359,7 @@ export function TradeModal({
                   className="w-2.5 h-2.5 rounded-full"
                   style={{ backgroundColor: target.color }}
                 />
-                Вы просите у {target.name}
+                {target.name} отдаёт
               </div>
               <span className="font-mono-num text-[11px] theme-accent-text font-semibold">
                 {target.money.toLocaleString('ru-RU')} {cur}
@@ -371,7 +371,7 @@ export function TradeModal({
               requestTileIds,
               (id) => toggleId(requestTileIds, setRequestTileIds, id),
               targetHints,
-              `У ${target.name} нет городов без домов`
+              'Нет городов без домов для обмена'
             )}
 
             {/* Cash input + quick chips */}

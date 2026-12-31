@@ -36,7 +36,6 @@ import {
   DISTRICT_COLORS,
   JAIL_BAIL,
   SHOP_ITEMS,
-  getShopItemById,
   getBoardTiles,
   getEdition,
 } from '../game/catalog';
@@ -1094,8 +1093,8 @@ export function GameArena({
     ro.observe(el);
     return () => ro.disconnect();
   });
-  // Phones held upright: the tip is part of the turn panel, not a layer over the board
-  const coachInline = !isLandscape && viewport.w < 1024;
+  // Upright phones and desktop: the tip is part of the turn panel, not a layer over the board
+  const coachInline = !isLandscape;
   const coachShownRef = useRef({ matchId: gameState.id, count: 0 });
   const dismissCoachTip = useCallback(() => setCoachTip(null), []);
   const coachWantsKey = coachWants.join(',');
@@ -1385,8 +1384,9 @@ export function GameArena({
               {renderTimerBadge()}
             </div>
           </div>
-          {/* What the street is worth: rents, house cost, how far the colour group is */}
-          {(() => {
+          {/* What the street is worth: rents, house cost, how far the colour group is
+              (the flat board shows the whole card in its middle, but a phone on its side crops it) */}
+          {(viewMode !== 'map' || isLandscape) && (() => {
             const mult = gameState.rentMultiplier || 1;
             const r = pendingTile.rents;
             const group = pendingTile.group
@@ -2067,7 +2067,7 @@ export function GameArena({
           </div>
 
           {/* MAIN PLAYFIELD */}
-          <div className="flex-1 w-full max-w-[1440px] mx-auto px-1.5 sm:px-5 py-1.5 sm:py-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-start pb-16 lg:pb-6">
+          <div className="flex-1 w-full max-w-[1440px] mx-auto px-1.5 sm:px-5 py-1.5 sm:py-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-start pb-16 lg:pb-2">
             {/* PRIMARY BOARD */}
             <div className="lg:col-span-8 flex flex-col gap-2">
               <MonopolyBoard
@@ -2137,7 +2137,7 @@ export function GameArena({
                     </span>
                   )}
                 </div>
-                {coachTip && coachInline && (
+                {coachTip && coachInline && viewport.w < 1024 && (
                   <CoachTipCard
                     inline
                     tipId={coachTip}
@@ -2198,6 +2198,17 @@ export function GameArena({
                   </div>
                 </div>
                 {renderPrimaryTurnControls(false)}
+                {coachTip && viewport.w >= 1024 && (
+                  <CoachTipCard
+                    inline
+                    tipId={coachTip}
+                    onDismiss={dismissCoachTip}
+                    onTurnOff={() => {
+                      coach.turnOff();
+                      setCoachTip(null);
+                    }}
+                  />
+                )}
 
                 {/* Compact Property & Trade Quick-Action Row on Desktop */}
                 <div className="grid grid-cols-5 gap-1 pt-1 border-t border-white/10">
@@ -2533,7 +2544,7 @@ export function GameArena({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm sm:text-base font-bold flex items-center gap-2">
                   <ArrowLeftRight className="w-4 h-4 theme-accent-text" />
-                  Сделка от {sender?.name || 'Игрока'}
+                  {sender?.name || 'Игрок'} предлагает обмен
                 </h3>
               </div>
 
@@ -2665,7 +2676,7 @@ export function GameArena({
           >
             <div className="pointer-events-auto theme-surface border border-[var(--t-accent)]/60 rounded-xl px-3.5 py-2 shadow-xl flex items-center gap-3 text-xs">
               <ArrowLeftRight className="w-3.5 h-3.5 theme-accent-text shrink-0" />
-              <span>Ждём ответ по сделке от {recipient?.name || 'игрока'}...</span>
+              <span>Обмен предложен. Отвечает {recipient?.name || 'соперник'}…</span>
               <button
                 type="button"
                 onClick={onDeclineTrade}

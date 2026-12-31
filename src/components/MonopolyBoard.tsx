@@ -423,7 +423,7 @@ export function MonopolyBoard({
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
-            <span className="hidden min-[400px]:inline font-mono-num text-[11px] sm:text-xs text-slate-300 w-9 text-center">
+            <span className={`${landscapeMode ? 'hidden min-[840px]:inline' : 'hidden min-[400px]:inline'} font-mono-num text-[11px] sm:text-xs text-slate-300 w-9 text-center`}>
               {Math.round(zoom * 100)}%
             </span>
             <button
@@ -471,11 +471,11 @@ export function MonopolyBoard({
               ? 'w-full flex-1 min-h-0'
               : `w-full ${
                   turnPanelPx
-                    ? 'h-[calc(100dvh-var(--board-reserve))] min-h-[220px]'
+                    ? 'h-[calc(100dvh-var(--board-reserve))] sm:h-[calc(100dvh-var(--board-reserve)-30px)] min-h-[220px]'
                     : tallTurnPanel
                       ? 'h-[calc(100dvh-400px)] min-h-[240px]'
                       : 'h-[calc(100dvh-330px)] min-h-[300px]'
-                } max-h-[130vw] sm:max-h-none sm:h-[68vh] lg:h-[75vh] max-h-[820px]`
+                } max-h-[130vw] lg:h-[calc(100dvh-198px)] lg:min-h-[480px] lg:max-h-none`
           }
           // header, view tabs and bottom menu take about 232 px; the turn panel the rest
           style={turnPanelPx ? ({ ['--board-reserve' as string]: `${232 + turnPanelPx}px` } as React.CSSProperties) : undefined}
@@ -507,9 +507,9 @@ export function MonopolyBoard({
             landscapeMode
               ? 'flex-1 min-h-0'
               : turnPanelPx
-                ? // tablets held upright: the board leaves exactly the turn panel's room
-                  'h-[min(104vw,calc(100dvh-var(--board-reserve)))] min-h-[220px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
-                : 'h-[min(104vw,calc(100dvh-330px))] min-h-[300px] lg:h-[calc(100dvh-184px)] lg:min-h-[480px]'
+                ? // tablets: the board leaves exactly the turn panel's room
+                  'h-[calc(100dvh-var(--board-reserve))] sm:h-[calc(100dvh-var(--board-reserve)-30px)] min-h-[220px]'
+                : 'h-[calc(100dvh-330px)] min-h-[300px] lg:h-[calc(100dvh-198px)] lg:min-h-[480px]'
           }`}
           style={turnPanelPx ? ({ ['--board-reserve' as string]: `${232 + turnPanelPx}px` } as React.CSSProperties) : undefined}
           onPointerDown={handlePointerDown}

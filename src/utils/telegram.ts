@@ -114,10 +114,21 @@ export function initTelegramMiniApp() {
   try {
     tg.ready?.();
     tg.expand?.();
-    tg.setHeaderColor?.('#07090F');
-    tg.setBackgroundColor?.('#07090F');
   } catch {
     // Safe fallback outside Telegram
+  }
+}
+
+/** Paints what surrounds the game (Telegram's header, the browser bar) in the colour of the style. */
+export function paintAppChrome(hex: string) {
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', hex);
+  const tg = getTelegramWebApp();
+  if (!tg?.initData) return;
+  try {
+    tg.setHeaderColor?.(hex);
+    tg.setBackgroundColor?.(hex);
+  } catch {
+    // Old Telegram clients take only named colours
   }
 }
 

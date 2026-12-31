@@ -259,6 +259,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
   const atlasCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const ownerCrestTexturesRef = useRef<THREE.Texture[]>([]);
+  /** Drawn cell faces, kept between rebuilds: a purchase redraws one cell, not forty. */
+  const cellFacesRef = useRef(new Map<number, { key: string; tex: THREE.CanvasTexture }>());
   // Previous balances / ownership, to animate what changed between game states
   const prevMoneyRef = useRef<Map<string, number> | null>(null);
   const prevOwnersRef = useRef<Map<number, string> | null>(null);
@@ -323,14 +325,20 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     rig: LightRig;
     /** The house board: a real thing on a table, so nothing on it glows. */
     plain: boolean;
+    /** Frame, middle and monument: rebuilt only when the board itself changes. */
+    assembly: { key: string; group: THREE.Group } | null;
     tableMat: THREE.MeshStandardMaterial;
     requestRender: () => void;
     cameraGoalPos: THREE.Vector3 | null;
     cameraGoalTarget: THREE.Vector3 | null;
   } | null>(null);
 
+  /** The house board has printed cells: no city photos to download for it. */
+  const printedBoard = (getShopItemById(boardSkinId)?.board3D ?? DEFAULT_3D_THEME).sculpture === 'table';
+
   // Preload all city photo atlases once
   useEffect(() => {
+    if (printedBoard) return;
     let active = true;
     for (const url of ATLAS_URLS) {
       if (atlasCacheRef.current.has(url)) continue;
@@ -345,7 +353,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [printedBoard]);
 
   // Mount Three.js scene ONCE
   useEffect(() => {
@@ -643,8 +651,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       } | null,
       highlightMesh,
       centerLight,
-      rig: { hemi, key: dirKey, rim: rimDir, fill: fillDir, shadows: !isSoftwareGl } satisfies LightRig,
+      rig: { hemi, key: dirKey, rim: rimDir, fill: fillDir, shadowSize: isSoftwareGl ? 0 : Math.min(window.innerWidth, window.innerHeight) < 600 ? 1024 : 2048 } satisfies LightRig,
       plain: false,
+      assembly: null as { key: string; group: THREE.Group } | null,
       tableMat,
       cameraGoalPos: null as THREE.Vector3 | null,
       cameraGoalTarget: null as THREE.Vector3 | null,
@@ -1057,6 +1066,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         tex.dispose();
       }
       ownerCrestTexturesRef.current = [];
+      for (const face of cellFacesRef.current.values()) face.tex.dispose();
+      cellFacesRef.current.clear();
       disposeObject3D(scene);
       renderer.dispose();
       sceneCtxRef.current = null;
@@ -1076,10 +1087,10 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       backgroundSkinId,
       ctx.maxAnisotropy,
       disposeObject3D,
-      (getShopItemById(boardSkinId)?.board3D ?? DEFAULT_3D_THEME).sculpture === 'table'
+      printedBoard
     );
     ctx.requestRender();
-  }, [backgroundSkinId, boardSkinId, photosReady]);
+  }, [backgroundSkinId, printedBoard, photosReady]);
 
   // Rebuild photo-faithful themed 3D board assembly, 40 tiles, owner crest sprites & buildings
   useEffect(() => {
@@ -1094,7 +1105,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     const edition = getEdition(gameState.editionId);
     const tiles = getBoardTiles(gameState.editionId);
 
-    const plain = theme.sculpture === 'table';
+    const plain = printedBoard;
     ctx.plain = plain;
     ctx.centerLight.intensity = plain ? 0 : 1.25;
     (ctx.highlightMesh.material as THREE.MeshBasicMaterial).color.set(plain ? '#EBCB84' : '#FACC15');
@@ -1105,6 +1116,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     (ctx.d2Aura.material as THREE.SpriteMaterial).color.set(accentHex);
 
     // Cleanly dispose previous board meshes, owner crest sprites & textures
+    const assemblyKey = [boardSkinId, uiThemeId, gameState.editionId, atlasVersion, photosReady].join('|');
+    const keptAssembly = ctx.assembly?.key === assemblyKey ? ctx.assembly.group : null;
+    if (keptAssembly) ctx.boardGroup.remove(keptAssembly);
     disposeObject3D(ctx.boardGroup);
     ctx.boardGroup.clear();
     ctx.tileMeshes.clear();
@@ -1117,12 +1131,14 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     ownerCrestTexturesRef.current = [];
 
     // 1. Photo-faithful themed board slab, outer frame trim, textured court & centerpiece landmark
-    const assembly = buildThemedBoardAssembly(theme, accentHex, secondaryHex, ctx.maxAnisotropy, edition.name);
+    const assembly =
+      keptAssembly ?? buildThemedBoardAssembly(theme, accentHex, secondaryHex, ctx.maxAnisotropy, edition.name);
+    ctx.assembly = { key: assemblyKey, group: assembly };
     ctx.boardGroup.add(assembly);
 
     // 2. Edition plaque positioned cleanly behind centerpiece landmark so Chronicle & dice stay unobstructed
     // (the house board has the name printed on its cloth)
-    if (!plain) {
+    if (!plain && !keptAssembly) {
       const logoPlane = createCenterLogoPlane(
         edition.name,
         edition.tagline,
@@ -1134,7 +1150,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       );
       logoPlane.position.set(0, 0.175, -3.25);
       logoPlane.scale.set(0.80, 0.68, 1);
-      ctx.boardGroup.add(logoPlane);
+      assembly.add(logoPlane);
     }
 
     // 3. Build 1 cached owner crest CanvasTexture per player who owns at least 1 property
@@ -1188,16 +1204,33 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     for (const tile of tiles) {
       const own = gameState.ownership[tile.id];
       const owner = own ? gameState.players.find((p) => p.id === own.ownerId) : null;
-      const topTex = createTileFaceTexture(
-        tile,
-        theme,
-        owner ? owner.color : null,
-        own?.houses ?? 0,
-        own?.mortgaged ?? false,
-        atlasCacheRef.current,
+      const faceKey = [
+        boardSkinId,
+        gameState.editionId,
         gameState.currencySymbol,
-        ctx.maxAnisotropy
-      );
+        atlasVersion,
+        owner?.color,
+        own?.houses,
+        own?.mortgaged,
+      ].join('|');
+      let face = cellFacesRef.current.get(tile.id);
+      if (face?.key !== faceKey) {
+        face?.tex.dispose();
+        const tex = createTileFaceTexture(
+          tile,
+          theme,
+          owner ? owner.color : null,
+          own?.houses ?? 0,
+          own?.mortgaged ?? false,
+          atlasCacheRef.current,
+          gameState.currencySymbol,
+          ctx.maxAnisotropy
+        );
+        tex.userData.sharedTexture = true; // disposed here and on unmount, not with the meshes
+        face = { key: faceKey, tex };
+        cellFacesRef.current.set(tile.id, face);
+      }
+      const topTex = face.tex;
 
       const topMat = new THREE.MeshStandardMaterial({
         color: '#FFFFFF',
@@ -1665,7 +1698,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           <div
             ref={chronicleOverlayRef}
             style={{ left: '50%', top: '64%', opacity: 1 }}
-            className="pointer-events-auto absolute -translate-x-1/2 w-[56%] max-w-[235px] sm:max-w-[275px] hidden sm:block [@media(max-height:520px)]:hidden"
+            className="pointer-events-auto absolute -translate-x-1/2 w-[56%] max-w-[235px] sm:max-w-[275px] hidden sm:block [@media(max-height:700px)]:hidden"
           >
             <button
               type="button"

@@ -714,7 +714,7 @@ export const SHOP_ITEMS: ShopItem[] = [
   {
     id: 'board_arctic_neon',
     category: 'board',
-    name: 'Арктический Неон',
+    name: 'Арктика',
     description: 'Лимитированная сезонная 3D-доска северного сияния и ледяных кристаллов.',
     price: 1200,
     seasonalCost: 220,
@@ -1374,7 +1374,7 @@ export const SEASONAL_EVENT = {
   id: 'winter_neon_s1',
   title: 'Зимний квартал · Сезон 1',
   subtitle: 'Получайте снежные очки за броски, победы и ежедневный вход — открывайте лимитированные 3D-доски, кубы и фигурки.',
-  bannerImage: '/src/assets/images/event_winter_neon_1795851829321.jpg',
+  bannerImage: '/src/assets/images/kvartal_season_winter.webp',
   endsInLabel: 'Осталось 14 дней',
   milestones: [
     { id: 's1_m1', points: 60, coins: 200, label: '60 очков · +200 коинов' },
