@@ -1,559 +1,73 @@
 import React, { useEffect, useState } from 'react';
+import { PLAYER_COLORS } from '../game/monopolyEngine';
+import { GAME_NAME } from '../game/themes';
 import { Dice3DView } from './ShopToken3DPreview';
 import { TelegramDiceCube } from './TelegramDiceCube';
 
-export function ThemedMonopolyLogo({
-  themeId = 'theme_cyberpunk',
-  className = 'w-full max-w-md',
-}: {
-  themeId?: string;
-  className?: string;
-}) {
-  if (themeId === 'theme_dynasty') {
-    return (
-      <svg
-        viewBox="0 0 480 132"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={className}
-        role="img"
-        aria-label="Неон Монополия"
-      >
-        <defs>
-          <linearGradient id="dynGold" x1="0" y1="0" x2="480" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FDE68A" />
-            <stop offset="50%" stopColor="#F5C451" />
-            <stop offset="100%" stopColor="#D97706" />
-          </linearGradient>
-        </defs>
-        <g>
-          <polygon
-            points="28,16 56,16 74,34 74,62 56,80 28,80 10,62 10,34"
-            fill="#881318"
-            stroke="#F5C451"
-            strokeWidth="2.5"
-          />
-          <polygon
-            points="31,22 53,22 68,37 68,59 53,74 31,74 16,59 16,37"
-            fill="none"
-            stroke="#FDE68A"
-            strokeOpacity="0.6"
-            strokeWidth="1.2"
-          />
-          <path d="M22 44Q42 30 62 44" stroke="#FDE68A" strokeWidth="2.6" strokeLinecap="round" />
-          <path d="M26 53Q42 42 58 53" stroke="#F5C451" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M35 53V65M49 53V65M30 65H54" stroke="#FEF3C7" strokeWidth="2.4" strokeLinecap="round" />
-        </g>
-        <text
-          x="94"
-          y="40"
-          fill="#F5C451"
-          fontFamily="Manrope, system-ui, sans-serif"
-          fontWeight="700"
-          fontSize="14"
-          letterSpacing="5.5"
-        >
-          НЕОН
-        </text>
-        <text
-          x="92"
-          y="86"
-          fill="url(#dynGold)"
-          fontFamily="'Cormorant Garamond', Georgia, serif"
-          fontWeight="700"
-          fontSize="50"
-          letterSpacing="2"
-        >
-          МОНОПОЛИЯ
-        </text>
-        <line x1="94" y1="104" x2="290" y2="104" stroke="#F5C451" strokeWidth="1.8" />
-        <rect x="298" y="100" width="8" height="8" transform="rotate(45 302 104)" fill="#DC2626" stroke="#F5C451" strokeWidth="1.4" />
-        <line x1="314" y1="104" x2="410" y2="104" stroke="#DC2626" strokeWidth="1.8" />
-      </svg>
-    );
-  }
-
-  if (themeId === 'theme_medieval') {
-    return (
-      <svg
-        viewBox="0 0 480 132"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={className}
-        role="img"
-        aria-label="Неон Монополия"
-      >
-        <defs>
-          <linearGradient id="medBronze" x1="0" y1="0" x2="480" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FEF3C7" />
-            <stop offset="55%" stopColor="#E8A84C" />
-            <stop offset="100%" stopColor="#B45309" />
-          </linearGradient>
-        </defs>
-        <g>
-          <path
-            d="M14 22H70V54C70 72 42 86 42 86C42 86 14 72 14 54V22Z"
-            fill="#450A1B"
-            stroke="#E8A84C"
-            strokeWidth="2.8"
-          />
-          <path
-            d="M21 29H63V52C63 65 42 76 42 76C42 76 21 65 21 52V29Z"
-            fill="none"
-            stroke="#FDE68A"
-            strokeOpacity="0.45"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M28 56L31 39L38 47L42 36L46 47L53 39L56 56H28Z"
-            fill="#E8A84C"
-            stroke="#FEF3C7"
-            strokeWidth="1.4"
-            strokeLinejoin="round"
-          />
-          <line x1="29" y1="61" x2="55" y2="61" stroke="#FDE68A" strokeWidth="2.2" strokeLinecap="round" />
-        </g>
-        <text
-          x="92"
-          y="40"
-          fill="#E8A84C"
-          fontFamily="Manrope, system-ui, sans-serif"
-          fontWeight="700"
-          fontSize="14"
-          letterSpacing="5.5"
-        >
-          НЕОН
-        </text>
-        <text
-          x="90"
-          y="86"
-          fill="url(#medBronze)"
-          fontFamily="'Cormorant Garamond', Georgia, serif"
-          fontWeight="700"
-          fontSize="50"
-          letterSpacing="2"
-        >
-          МОНОПОЛИЯ
-        </text>
-        <line x1="92" y1="104" x2="405" y2="104" stroke="#E8A84C" strokeOpacity="0.7" strokeWidth="2" />
-        <polygon points="415,104 422,99 429,104 422,109" fill="#9F1239" stroke="#E8A84C" strokeWidth="1.4" />
-      </svg>
-    );
-  }
-
-  if (themeId === 'theme_anime') {
-    return (
-      <svg
-        viewBox="0 0 480 132"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={className}
-        role="img"
-        aria-label="Неон Монополия"
-      >
-        <g>
-          <polygon
-            points="44,12 52,32 74,28 59,46 74,66 52,62 44,84 35,62 12,66 28,46 12,28 35,32"
-            fill="#FFE600"
-            stroke="#090714"
-            strokeWidth="3"
-            strokeLinejoin="round"
-          />
-          <circle cx="44" cy="48" r="15" fill="#FF3E8A" stroke="#090714" strokeWidth="2.5" />
-          <path d="M37 54V42L44 49L51 42V54" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </g>
-        <text
-          x="90"
-          y="42"
-          fill="#FFE600"
-          stroke="#090714"
-          strokeWidth="4"
-          paintOrder="stroke fill"
-          fontFamily="Unbounded, system-ui, sans-serif"
-          fontWeight="800"
-          fontSize="18"
-          letterSpacing="4"
-        >
-          НЕОН
-        </text>
-        <text
-          x="91"
-          y="87"
-          fill="#090714"
-          fontFamily="Unbounded, system-ui, sans-serif"
-          fontWeight="800"
-          fontSize="37"
-          letterSpacing="1"
-        >
-          МОНОПОЛИЯ
-        </text>
-        <text
-          x="87"
-          y="83"
-          fill="#FFFFFF"
-          stroke="#FF3E8A"
-          strokeWidth="3.5"
-          paintOrder="stroke fill"
-          fontFamily="Unbounded, system-ui, sans-serif"
-          fontWeight="800"
-          fontSize="37"
-          letterSpacing="1"
-        >
-          МОНОПОЛИЯ
-        </text>
-        <rect x="88" y="98" width="210" height="6" rx="2" fill="#FF3E8A" stroke="#090714" strokeWidth="2" />
-        <rect x="306" y="98" width="76" height="6" rx="2" fill="#FFE600" stroke="#090714" strokeWidth="2" />
-      </svg>
-    );
-  }
-
-  if (themeId === 'theme_steampunk') {
-    return (
-      <svg
-        viewBox="0 0 480 132"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={className}
-        role="img"
-        aria-label="Неон Монополия"
-      >
-        <defs>
-          <linearGradient id="spBrass" x1="0" y1="0" x2="480" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FEF3C7" />
-            <stop offset="50%" stopColor="#F59E0B" />
-            <stop offset="100%" stopColor="#C2410C" />
-          </linearGradient>
-        </defs>
-        <g>
-          <circle cx="42" cy="50" r="28" fill="#2A180D" stroke="#F59E0B" strokeWidth="3" />
-          <circle cx="42" cy="50" r="20" fill="none" stroke="#FDE68A" strokeDasharray="6 4" strokeWidth="3.5" />
-          <circle cx="42" cy="50" r="9" fill="#EA580C" stroke="#FEF3C7" strokeWidth="2" />
-          <line x1="42" y1="16" x2="42" y2="26" stroke="#F59E0B" strokeWidth="4" />
-          <line x1="42" y1="74" x2="42" y2="84" stroke="#F59E0B" strokeWidth="4" />
-          <line x1="8" y1="50" x2="18" y2="50" stroke="#F59E0B" strokeWidth="4" />
-          <line x1="66" y1="50" x2="76" y2="50" stroke="#F59E0B" strokeWidth="4" />
-        </g>
-        <text
-          x="92"
-          y="40"
-          fill="#F59E0B"
-          fontFamily="Manrope, system-ui, sans-serif"
-          fontWeight="700"
-          fontSize="14"
-          letterSpacing="5.5"
-        >
-          НЕОН
-        </text>
-        <text
-          x="90"
-          y="86"
-          fill="url(#spBrass)"
-          fontFamily="'Cormorant Garamond', Georgia, serif"
-          fontWeight="700"
-          fontSize="50"
-          letterSpacing="2"
-        >
-          МОНОПОЛИЯ
-        </text>
-        <line x1="92" y1="103" x2="400" y2="103" stroke="#F59E0B" strokeWidth="2" />
-        <circle cx="96" cy="103" r="3" fill="#FEF3C7" />
-        <circle cx="396" cy="103" r="3" fill="#FEF3C7" />
-      </svg>
-    );
-  }
-
-  if (themeId === 'theme_noir') {
-    return (
-      <svg
-        viewBox="0 0 480 132"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={className}
-        role="img"
-        aria-label="Неон Монополия"
-      >
-        <defs>
-          <linearGradient id="noirGold" x1="0" y1="0" x2="480" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FAF3DF" />
-            <stop offset="55%" stopColor="#E2C275" />
-            <stop offset="100%" stopColor="#A68542" />
-          </linearGradient>
-        </defs>
-        <g>
-          <polygon points="42,12 72,50 42,88 12,50" fill="#131518" stroke="#E2C275" strokeWidth="2.2" />
-          <polygon points="42,22 63,50 42,78 21,50" fill="none" stroke="#E2C275" strokeOpacity="0.65" strokeWidth="1.2" />
-          <path d="M31 58V40L42 52L53 40V58" stroke="#FAF3DF" strokeWidth="2.6" strokeLinejoin="miter" />
-        </g>
-        <text
-          x="92"
-          y="40"
-          fill="#E2C275"
-          fontFamily="Manrope, system-ui, sans-serif"
-          fontWeight="600"
-          fontSize="13.5"
-          letterSpacing="6.5"
-        >
-          НЕОН
-        </text>
-        <text
-          x="90"
-          y="86"
-          fill="url(#noirGold)"
-          fontFamily="'Cormorant Garamond', Georgia, serif"
-          fontWeight="700"
-          fontSize="50"
-          letterSpacing="3"
-        >
-          МОНОПОЛИЯ
-        </text>
-        <line x1="92" y1="100" x2="412" y2="100" stroke="#E2C275" strokeWidth="1.4" />
-        <line x1="92" y1="106" x2="364" y2="106" stroke="#E2C275" strokeOpacity="0.55" strokeWidth="1" />
-      </svg>
-    );
-  }
-
+/** Name of the game, set in the face of the current style. */
+export function GameLogo({ className = '' }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 460 124"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      role="img"
-      aria-label="Неон Монополия"
-    >
-      <defs>
-        <linearGradient id="nmCyanGold" x1="0" y1="0" x2="460" y2="120" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#00F0FF" />
-          <stop offset="58%" stopColor="#E2E8F0" />
-          <stop offset="100%" stopColor="#FACC15" />
-        </linearGradient>
-      </defs>
-      <g>
-        <polygon
-          points="36,14 66,31 66,65 36,82 6,65 6,31"
-          fill="#0B1222"
-          stroke="#00F0FF"
-          strokeWidth="2.5"
-        />
-        <polygon
-          points="36,24 56,36 56,60 36,72 16,60 16,36"
-          fill="rgba(0,240,255,0.12)"
-          stroke="#FACC15"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M25 58V37L36 49L47 37V58"
-          stroke="#F8FAFC"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </g>
-      <text
-        x="84"
-        y="44"
-        fill="#00F0FF"
-        fontFamily="Unbounded, system-ui, sans-serif"
-        fontWeight="700"
-        fontSize="18"
-        letterSpacing="4.5"
-      >
-        НЕОН
-      </text>
-      <text
-        x="82"
-        y="84"
-        fill="url(#nmCyanGold)"
-        fontFamily="Unbounded, system-ui, sans-serif"
-        fontWeight="800"
-        fontSize="36"
-        letterSpacing="1"
-      >
-        МОНОПОЛИЯ
-      </text>
-      <line x1="84" y1="100" x2="290" y2="100" stroke="#00F0FF" strokeOpacity="0.65" strokeWidth="2" />
-      <line x1="298" y1="100" x2="368" y2="100" stroke="#FACC15" strokeOpacity="0.75" strokeWidth="2" />
-      <circle cx="378" cy="100" r="3" fill="#FF2A85" />
-    </svg>
+    <div className={className}>
+      <h1 className="game-logo-word">{GAME_NAME}</h1>
+      <p className="game-logo-tag">Настольная игра у вас в кармане</p>
+    </div>
   );
 }
 
-export function NeonMonopolyLogo({ className = 'w-full max-w-md' }: { className?: string }) {
-  return <ThemedMonopolyLogo themeId="theme_cyberpunk" className={className} />;
+const TOKEN_IDS = [
+  'token_crystal',
+  'token_tophat',
+  'token_classic_car',
+  'token_chess_knight',
+  'token_wolf',
+  'token_drone',
+  'token_yacht',
+  'token_rocket',
+  'token_crown',
+  'token_katana_helm',
+  'token_dragon',
+  'token_phoenix',
+];
+
+/** Photo of a figurine (made from the 3D model): one per seat colour, the last with a brass ring. */
+function tokenPhoto(tokenId: string, color?: string): string {
+  const id = TOKEN_IDS.includes(tokenId) ? tokenId : 'token_crystal';
+  const seat = color ? PLAYER_COLORS.indexOf(color) : -1;
+  return `/src/assets/tokens/${id}_${seat < 0 ? PLAYER_COLORS.length : seat}.webp`;
 }
 
-/**
- * Vector token medallion sprite for all 12 figurines (used in 2D map, Track view, and inside Avatar Frames).
- */
-export function TokenSprite({
-  tokenId,
-  color = '#00F0FF',
-  size = 28,
-}: {
-  tokenId: string;
-  color?: string;
-  size?: number;
-}) {
+/** A figurine standing on the board; the box around it only marks the spot. */
+export function TokenFigure({ tokenId, color, height }: { tokenId: string; color?: string; height: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 36 36"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
+    <img
+      src={tokenPhoto(tokenId, color)}
+      alt=""
+      draggable={false}
+      className="token-figure absolute left-1/2 max-w-none"
+      style={{ height, width: (height * 5) / 6, bottom: -height * 0.08, transform: 'translateX(-50%)' }}
+    />
+  );
+}
+
+/** Round badge with the player's figurine, for lists and chips. */
+export function TokenSprite({ tokenId, color, size = 28 }: { tokenId: string; color?: string; size?: number }) {
+  const ring = Math.max(1.5, size * 0.075);
+  return (
+    <span
+      className="token-badge relative inline-block shrink-0 rounded-full overflow-hidden"
+      style={{ width: size, height: size, backgroundColor: color ?? '#C9A056' }}
       aria-hidden="true"
     >
-      <circle cx="18" cy="18" r="15.5" fill="#090F1E" stroke={color} strokeWidth="2" />
-
-      {tokenId === 'token_tophat' && (
-        <g>
-          <path d="M12 22L13.2 10.5H22.8L24 22H12Z" fill="#1E293B" stroke="#F8FAFC" strokeWidth="1.6" strokeLinejoin="round" />
-          <rect x="12.5" y="18.2" width="11" height="3.2" fill="#DC2626" />
-          <rect x="16.4" y="18.6" width="3.2" height="2.4" rx="0.5" fill="#FACC15" />
-          <path d="M8.5 22.8C12 24.4 24 24.4 27.5 22.8" stroke="#F5C451" strokeWidth="2.4" strokeLinecap="round" />
-        </g>
-      )}
-
-      {tokenId === 'token_chess_knight' && (
-        <g>
-          <path
-            d="M12 26H24L22.5 22C21.5 19.5 22.5 17 24.5 15.5C25.5 14.5 24 12.2 21.5 11.2L20 9.5L17.5 11.2C14 12 12 15.2 12.5 19.5L13.2 22L12 26Z"
-            fill="#E2E8F0"
-            stroke="#E2C275"
-            strokeWidth="1.7"
-            strokeLinejoin="round"
-          />
-          <circle cx="20.5" cy="13.8" r="1" fill="#0F172A" />
-        </g>
-      )}
-
-      {tokenId === 'token_yacht' && (
-        <g>
-          <path d="M7.5 22.5L10.5 26H25.5L29 21.5L16.5 21.5L14 18.5H9.5L7.5 22.5Z" fill="#F8FAFC" stroke="#38BDF8" strokeWidth="1.6" strokeLinejoin="round" />
-          <path d="M12.5 18.5L15.5 13.5H23L25.5 18.5H12.5Z" fill="#0284C7" stroke="#E0F2FE" strokeWidth="1.4" strokeLinejoin="round" />
-          <path d="M18 13.5V9.5L21 11.5" stroke="#38BDF8" strokeWidth="1.5" strokeLinecap="round" />
-        </g>
-      )}
-
-      {tokenId === 'token_rocket' && (
-        <g>
-          <path d="M18 7C21.5 11 22.5 16.5 21.5 22.5H14.5C13.5 16.5 14.5 11 18 7Z" fill="#F8FAFC" stroke="#F97316" strokeWidth="1.7" strokeLinejoin="round" />
-          <path d="M14.5 18.5L10.5 23.5L14.8 22.5M21.5 18.5L25.5 23.5L21.2 22.5" fill="#EA580C" stroke="#F97316" strokeWidth="1.3" strokeLinejoin="round" />
-          <circle cx="18" cy="15.2" r="2.2" fill="#38BDF8" />
-          <path d="M16 24.5L18 28.5L20 24.5" stroke="#38BDF8" strokeWidth="1.8" strokeLinecap="round" />
-        </g>
-      )}
-
-      {tokenId === 'token_katana_helm' && (
-        <g>
-          <path d="M10 23.5C10.5 16.5 13.8 13 18 13C22.2 13 25.5 16.5 26 23.5H10Z" fill="#181014" stroke="#DC2626" strokeWidth="1.8" />
-          <path d="M11 10C13 14.5 15.8 15.5 18 15.5C20.2 15.5 23 14.5 25 10C23.5 15.8 20.8 17.5 18 17.5C15.2 17.5 12.5 15.8 11 10Z" fill="#F5C451" />
-          <line x1="9" y1="25.5" x2="27" y2="25.5" stroke="#DC2626" strokeWidth="2" strokeLinecap="round" />
-        </g>
-      )}
-
-      {tokenId === 'token_dragon' && (
-        <g>
-          <path d="M12 24.5C10 20 13 16.5 18 16.5C23 16.5 25.5 13.5 22.5 10.5C20 8.5 16 10 15.5 12.5" stroke="#10B981" strokeWidth="3.2" strokeLinecap="round" />
-          <circle cx="18" cy="21" r="2.8" fill="#FACC15" />
-          <path d="M22.5 10.5L25.5 9M21.5 9.5L23 7.5" stroke="#FACC15" strokeWidth="1.5" strokeLinecap="round" />
-        </g>
-      )}
-
-      {tokenId === 'token_wolf' && (
-        <g>
-          <path
-            d="M10 11L14 15H22L26 11L25 22L18 28L11 22L10 11Z"
-            fill="#1E1B4B"
-            stroke="#FF2A85"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
-          <path d="M13.5 18.5L16.5 20M22.5 18.5L19.5 20" stroke="#00F0FF" strokeWidth="2" strokeLinecap="round" />
-          <path d="M16 24H20" stroke="#F8FAFC" strokeWidth="1.5" strokeLinecap="round" />
-        </g>
-      )}
-
-      {tokenId === 'token_crown' && (
-        <g>
-          <path
-            d="M9 24L11 13L15.5 18L18 11L20.5 18L25 13L27 24H9Z"
-            fill="#422006"
-            stroke="#FACC15"
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <circle cx="18" cy="10" r="1.8" fill="#FEF08A" />
-          <line x1="10" y1="26.5" x2="26" y2="26.5" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" />
-        </g>
-      )}
-
-      {tokenId === 'token_drone' && (
-        <g>
-          <circle cx="18" cy="18" r="5.5" fill="#052E16" stroke="#A3E635" strokeWidth="2" />
-          <circle cx="18" cy="18" r="2.2" fill="#A3E635" />
-          <path d="M9 12L14 15M27 12L22 15M9 24L14 21M27 24L22 21" stroke="#34D399" strokeWidth="1.8" strokeLinecap="round" />
-          <circle cx="9" cy="12" r="2" fill="#A3E635" />
-          <circle cx="27" cy="12" r="2" fill="#A3E635" />
-          <circle cx="9" cy="24" r="2" fill="#A3E635" />
-          <circle cx="27" cy="24" r="2" fill="#A3E635" />
-        </g>
-      )}
-
-      {tokenId === 'token_phoenix' && (
-        <g>
-          <path
-            d="M18 8L22 15L28 14L23 21L25 27L18 23L11 27L13 21L8 14L14 15L18 8Z"
-            fill="#0C4A6E"
-            stroke="#7DD3FC"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
-          <circle cx="18" cy="17.5" r="2.2" fill="#E0F2FE" />
-        </g>
-      )}
-
-      {tokenId === 'token_classic_car' && (
-        <g>
-          <path
-            d="M8 21L10.5 14H24.5L27.5 19V23H8.5V21Z"
-            fill="#4C0519"
-            stroke="#FB7185"
-            strokeWidth="1.9"
-            strokeLinejoin="round"
-          />
-          <rect x="13" y="15.5" width="9" height="4" rx="1" fill="#38BDF8" fillOpacity="0.7" />
-          <circle cx="12.5" cy="24" r="2.6" fill="#0F172A" stroke="#FACC15" strokeWidth="1.6" />
-          <circle cx="23.5" cy="24" r="2.6" fill="#0F172A" stroke="#FACC15" strokeWidth="1.6" />
-        </g>
-      )}
-
-      {(tokenId === 'token_crystal' ||
-        ![
-          'token_tophat',
-          'token_chess_knight',
-          'token_yacht',
-          'token_rocket',
-          'token_katana_helm',
-          'token_dragon',
-          'token_wolf',
-          'token_crown',
-          'token_drone',
-          'token_phoenix',
-          'token_classic_car',
-        ].includes(tokenId)) && (
-        <g>
-          <polygon
-            points="18,7 26,18 18,29 10,18"
-            fill="#082F49"
-            stroke={color}
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <polygon points="18,11 22,18 18,25 14,18" fill={color} fillOpacity="0.45" />
-        </g>
-      )}
-    </svg>
+      <span className="token-badge-ground absolute rounded-full overflow-hidden" style={{ inset: ring }}>
+        <img
+          src={tokenPhoto(tokenId, color)}
+          alt=""
+          draggable={false}
+          className="absolute left-1/2 max-w-none"
+          style={{ height: size * 1.2, width: size, bottom: -size * 0.3, transform: 'translateX(-50%)' }}
+        />
+      </span>
+    </span>
   );
 }
 
@@ -562,7 +76,7 @@ export function TokenSprite({
  */
 export function NeonDiceFace({
   value,
-  diceSkinId = 'dice_plasma',
+  diceSkinId = 'dice_ivory',
   rolling = false,
   size = 54,
   telegram3D = false,
@@ -603,7 +117,7 @@ export function AvatarWithFrame({
   avatarUrl,
   frameId = 'frame_basic',
   tokenId = 'token_crystal',
-  color = '#00F0FF',
+  color,
   size = 'md',
 }: {
   name: string;
@@ -821,7 +335,7 @@ export function AvatarWithFrame({
           </g>
         )}
 
-        {/* 10. DEFAULT: GRAPHITE BEVELED SHIELD (frame_basic) */}
+        {/* 10. DEFAULT: PLAIN BRASS RING (frame_basic) */}
         {(frameId === 'frame_basic' ||
           ![
             'frame_cyber',
@@ -835,12 +349,11 @@ export function AvatarWithFrame({
             'frame_frost_crown',
           ].includes(frameId)) && (
           <g>
-            <polygon points="22,8 58,8 72,22 72,58 58,72 22,72 8,58 8,22" fill="#0F172A" stroke="#64748B" strokeWidth="2.8" />
-            <polygon points="25,13 55,13 67,25 67,55 55,67 25,67 13,55 13,25" fill="#1E293B" stroke="#94A3B8" strokeOpacity="0.65" strokeWidth="1.2" />
-            <circle cx="23" cy="11" r="1.8" fill="#CBD5E1" />
-            <circle cx="57" cy="11" r="1.8" fill="#CBD5E1" />
-            <circle cx="23" cy="69" r="1.8" fill="#CBD5E1" />
-            <circle cx="57" cy="69" r="1.8" fill="#CBD5E1" />
+            <circle cx="40" cy="40" r="35" fill="#2A1A10" stroke="#6B4A1C" strokeWidth="1.5" />
+            <circle cx="40" cy="40" r="32" fill="none" stroke="#C79A4B" strokeWidth="5" />
+            <path d="M12 30A30 30 0 0 1 58 14.500" fill="none" stroke="#F6E2B0" strokeWidth="2.200" strokeLinecap="round" />
+            <path d="M68 50A30 30 0 0 1 22 65.500" fill="none" stroke="#7F591F" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="40" cy="40" r="28.500" fill="none" stroke="#7F591F" strokeWidth="1.200" />
           </g>
         )}
       </svg>
@@ -1069,6 +582,11 @@ export function ChatEmojiSticker({
  */
 export function getArenaBackgroundClass(bgId: string): React.CSSProperties {
   switch (bgId) {
+    case 'bg_walnut':
+      return {
+        background:
+          'radial-gradient(90% 70% at 50% 30%, rgba(255,196,120,0.20), transparent 62%), radial-gradient(120% 100% at 50% 40%, transparent 45%, rgba(8,4,2,0.70)), url(/src/assets/images/kvartal_walnut.webp) center / cover #2a1a10',
+      };
     case 'bg_synthwave':
       return {
         background:

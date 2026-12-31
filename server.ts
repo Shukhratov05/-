@@ -15,6 +15,7 @@ import {
   claimSeasonalMilestone,
   createDefaultProfile,
   equipShopItem,
+  grantHouseStyle,
   purchaseShopItem,
 } from './src/game/economyEngine.ts';
 import {
@@ -40,6 +41,7 @@ import {
   payJailBail,
   placeAuctionBid,
   proposeTrade,
+  refreshPlayerColors,
   rollDiceAndMove,
   sellHouse,
   toggleMortgage,
@@ -130,8 +132,8 @@ function isValidStoredProfile(p: unknown): p is PlayerProfile {
 const DEFAULT_SEED_LEADERBOARD: LeaderboardEntry[] = [
   {
     userId: 'seed_1',
-    displayName: 'Артём Неон',
-    username: 'artem_neon',
+    displayName: 'Артём Белов',
+    username: 'artem_belov',
     frameId: 'frame_gold_aura',
     tokenId: 'token_crown',
     rankedPoints: 1840,
@@ -141,9 +143,9 @@ const DEFAULT_SEED_LEADERBOARD: LeaderboardEntry[] = [
   },
   {
     userId: 'seed_2',
-    displayName: 'София Кибер',
-    username: 'sofia_cyber',
-    frameId: 'frame_comet',
+    displayName: 'София Лан',
+    username: 'sofia_lan',
+    frameId: 'frame_steampunk_gear',
     tokenId: 'token_wolf',
     rankedPoints: 1590,
     friendsWins: 12,
@@ -152,9 +154,9 @@ const DEFAULT_SEED_LEADERBOARD: LeaderboardEntry[] = [
   },
   {
     userId: 'seed_3',
-    displayName: 'Максим Вольт',
-    username: 'max_volt',
-    frameId: 'frame_frost_crown',
+    displayName: 'Максим Орлов',
+    username: 'max_orlov',
+    frameId: 'frame_emerald_tycoon',
     tokenId: 'token_phoenix',
     rankedPoints: 1320,
     friendsWins: 10,
@@ -163,9 +165,9 @@ const DEFAULT_SEED_LEADERBOARD: LeaderboardEntry[] = [
   },
   {
     userId: 'seed_4',
-    displayName: 'Кира Плазма',
-    username: 'kira_plasma',
-    frameId: 'frame_cyber',
+    displayName: 'Кира Соль',
+    username: 'kira_sol',
+    frameId: 'frame_dragon_seal',
     tokenId: 'token_drone',
     rankedPoints: 980,
     friendsWins: 7,
@@ -203,9 +205,7 @@ function loadStore(): PersistedStore {
         if (!p.ownedItems.includes('theme_dynasty')) {
           p.ownedItems.unshift('theme_dynasty');
         }
-        if (!p.equipped.theme) {
-          p.equipped.theme = 'theme_cyberpunk';
-        }
+        grantHouseStyle(p);
       }
       const rawRooms = parsed.rooms ?? {};
       const now = Date.now();
@@ -215,6 +215,7 @@ function loadStore(): PersistedStore {
         const lastActive = room.updatedAt ?? room.createdAt ?? 0;
         const ttl = room.status === 'playing' ? PLAYING_ROOM_TTL_MS : ROOM_TTL_MS;
         if (now - lastActive <= ttl) {
+          refreshPlayerColors(room.gameState);
           restoredRooms[code] = {
             ...room,
             connectedUserIds: undefined,
@@ -223,9 +224,7 @@ function loadStore(): PersistedStore {
       }
       return {
         profiles,
-        seedLeaderboard: Array.isArray(parsed.seedLeaderboard)
-          ? parsed.seedLeaderboard
-          : DEFAULT_SEED_LEADERBOARD,
+        seedLeaderboard: DEFAULT_SEED_LEADERBOARD,
         rooms: restoredRooms,
         guestSecrets: nullProtoRecord<string>(parsed.guestSecrets),
         soloRewardDays: nullProtoRecord<SoloRewardDay>(parsed.soloRewardDays),
@@ -588,8 +587,8 @@ function createRoomForHost(
         id: `sys_${now}`,
         roomId: code,
         senderId: 'system',
-        senderName: 'Бот Монополии',
-        frameId: 'frame_cyber',
+        senderName: 'Банкир',
+        frameId: 'frame_basic',
         text: `Комната ${code} (${edition.name}${fastStart ? ' · Быстрый старт' : ''}) создана! Отправьте ссылку друзьям в Telegram — она откроет сразу эту комнату.`,
         timestamp: now,
       },
@@ -669,7 +668,7 @@ function createSoloRoomForUser(
         frameId: firstBot.equipped.frame,
         text: fastStart
           ? '⚡ Быстрый старт! У каждого уже по 2 города — можно сразу торговаться!'
-          : 'Удачной 3D-партии! Скупай столицы мира и собирай монополию!',
+          : 'Удачной партии! Скупай улицы и собирай кварталы!',
         timestamp: now,
       },
     ],
@@ -1050,8 +1049,8 @@ async function startServer() {
         issuedGuest = { guestId: newId, guestSecret: newSecret };
         resolvedUserId = newId;
       }
-      resolvedName = sanitizeDisplayName(displayName, 'Неон Игрок');
-      resolvedUsername = sanitizeDisplayName(username, 'neon_player');
+      resolvedName = sanitizeDisplayName(displayName, 'Игрок');
+      resolvedUsername = sanitizeDisplayName(username, 'player');
       resolvedAvatarUrl = sanitizeAvatarUrl(avatarUrl);
     }
 
@@ -1809,8 +1808,8 @@ async function startServer() {
           id: `sys_kick_${Date.now()}`,
           roomId: room.code,
           senderId: 'system',
-          senderName: 'Бот Монополии',
-          frameId: 'frame_cyber',
+          senderName: 'Банкир',
+          frameId: 'frame_basic',
           text: `${targetMember.displayName} исключён хостом из комнаты.`,
           timestamp: Date.now(),
         };

@@ -76,6 +76,7 @@ export type ShopCategory =
 export type ItemRarity = 'standard' | 'rare' | 'epic' | 'seasonal';
 
 export type BoardSculptureStyle =
+  | 'table'
   | 'tower'
   | 'pagoda'
   | 'pyramid'

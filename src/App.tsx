@@ -24,6 +24,7 @@ import {
   payJailBail,
   placeAuctionBid,
   proposeTrade,
+  refreshPlayerColors,
   rollDiceAndMove,
   sellHouse,
   toggleMortgage,
@@ -85,6 +86,7 @@ function loadSavedSoloGame(userId: string): MonopolyGameState | null {
       window.localStorage.removeItem(getSoloSaveKey(userId));
       return null;
     }
+    refreshPlayerColors(parsed.gameState);
     return parsed.gameState;
   } catch {
     return null;
@@ -704,8 +706,8 @@ export default function App() {
         // Offline resilience fallback so the game never dead-ends
         const fallback = createDefaultProfile(
           'local_player',
-          seed.displayName || 'Неон Игрок',
-          seed.username || 'neon_player'
+          seed.displayName || 'Игрок',
+          seed.username || 'player'
         );
         if (seed.avatarUrl) fallback.avatarUrl = seed.avatarUrl;
         setProfile(fallback);

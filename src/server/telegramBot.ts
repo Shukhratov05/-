@@ -134,7 +134,7 @@ export function buildBotTelegramShareUrl(
 ): string {
   const safeCode = sanitizeRoomCode(roomCode) || 'DEMO40';
   const joinUrl = buildBotRoomInviteLink(safeCode, miniAppUrl, botUsername);
-  const shareText = `🎲 Го в 3D Монополию! Заходи сразу в мою комнату #${safeCode} — играем за очки рейтинга!`;
+  const shareText = `🎲 Го в «Квартал»! Заходи сразу в мою комнату #${safeCode} — играем за очки рейтинга!`;
   return `https://t.me/share/url?url=${encodeURIComponent(joinUrl)}&text=${encodeURIComponent(shareText)}`;
 }
 
@@ -180,6 +180,7 @@ function normalizeCommandToken(rawText: string): { cmd: string; args: string[] }
     начать: '/start',
     меню: '/start',
     играть: '/play',
+    квартал: '/play',
     монополия: '/play',
     профиль: '/profile',
     баланс: '/profile',
@@ -231,7 +232,7 @@ export function handleBotCommand(
           `🎟 <b>ПРИГЛАШЕНИЕ В КОМНАТУ #${roomCode}</b>`,
           DIVIDER,
           '',
-          `Привет, <b>${safeName}</b>! Вас ждут за столом <b>3D Монополии</b>.`,
+          `Привет, <b>${safeName}</b>! Вас ждут за столом в игре <b>«Квартал»</b>.`,
           'Нажмите кнопку ниже — Mini App сразу откроет нужную комнату, а ваш прогресс сохранится автоматически.',
           '',
           `💰 <b>Ваш баланс:</b> <code>${coinsStr}</code> коинов`,
@@ -270,7 +271,7 @@ export function handleBotCommand(
     }
     startButtons.push(
       {
-        label: '🎮 Играть в 3D Монополию',
+        label: '🎮 Играть в «Квартал»',
         action: 'open_mini_app',
         url: baseAppUrl,
         row: ctx.activeRoom ? 1 : 0,
@@ -309,7 +310,7 @@ export function handleBotCommand(
 
     return makeReply(
       [
-        '🎲 <b>3D МОНОПОЛИЯ · TELEGRAM MINI APP</b>',
+        '🎲 <b>КВАРТАЛ · НАСТОЛЬНАЯ ИГРА В TELEGRAM</b>',
         DIVIDER,
         '',
         `Привет, <b>${safeName}</b>! Добро пожаловать за стол.`,
@@ -319,7 +320,7 @@ export function handleBotCommand(
         `🎨 <b>Стиль:</b> ${escapeHtml(theme.name)}`,
         ...activeRoomLines,
         '',
-        '<i>40 клеток · 4 официальных издания · 3D-доска и общий кошелёк с Мафией, Крокодилом и Дураком</i>',
+        '<i>40 клеток · 4 версии доски · 2D и 3D · общий кошелёк с Мафией, Крокодилом и Дураком</i>',
       ],
       startButtons
     );
@@ -383,13 +384,13 @@ export function handleBotCommand(
         `🏆 <b>Рейтинг друзей:</b> <code>${ctx.profile.rankedPoints}</code> очк. (${ctx.profile.friendsWins} поб.)`,
         `🔥 <b>Серия бонусов:</b> <code>${ctx.profile.dailyStreak}/7</code>`,
         '',
-        '<b>Экипировка в 3D Монополии:</b>',
+        '<b>Экипировка в «Квартале»:</b>',
         `• 🎨 Стиль: ${escapeHtml(theme.name)}`,
         `• 🗺 Доска: ${escapeHtml(board?.name ?? 'Базовая')}`,
-        `• ♟ Фигурка: ${escapeHtml(token?.name ?? 'Кристалл')}`,
-        `• 🎲 Кубики: ${escapeHtml(dice?.name ?? 'Плазма Циан')}`,
+        `• ♟ Фигурка: ${escapeHtml(token?.name ?? 'Аметист')}`,
+        `• 🎲 Кубики: ${escapeHtml(dice?.name ?? 'Кость')}`,
         '',
-        `🕹 <b>Всего игр в боте:</b> <code>${totalGames}</code> (Монополия: ${sb.monopoly.wins} · Мафия: ${sb.mafia.wins} · Крокодил: ${sb.crocodile.wins} · Дурак: ${sb.durak.wins} побед)`,
+        `🕹 <b>Всего игр в боте:</b> <code>${totalGames}</code> (Квартал: ${sb.monopoly.wins} · Мафия: ${sb.mafia.wins} · Крокодил: ${sb.crocodile.wins} · Дурак: ${sb.durak.wins} побед)`,
       ],
       [
         { label: '🛍 Магазин и стили', action: 'open_shop', url: shopAppUrl, row: 0 },
@@ -434,7 +435,7 @@ export function handleBotCommand(
 
     return makeReply(
       [
-        `👥 <b>КОМНАТА МОНОПОЛИИ #${code}</b>`,
+        `👥 <b>КОМНАТА #${code} · КВАРТАЛ</b>`,
         DIVIDER,
         '',
         `🔑 <b>Код стола:</b> <code>${code}</code> <i>(нажмите, чтобы скопировать)</i>`,
@@ -469,13 +470,13 @@ export function handleBotCommand(
         '',
         `💰 <b>Общий баланс:</b> <code>${coinsStr}</code> коинов`,
         '',
-        `• 🎲 <b>Монополия 3D:</b> ${sb.monopoly.games} игр / ${sb.monopoly.wins} побед`,
+        `• 🎲 <b>Квартал:</b> ${sb.monopoly.games} игр / ${sb.monopoly.wins} побед`,
         `• 🕵️ <b>Мафия:</b> ${sb.mafia.games} игр / ${sb.mafia.wins} побед`,
         `• 🐊 <b>Крокодил:</b> ${sb.crocodile.games} игр / ${sb.crocodile.wins} побед`,
         `• 🃏 <b>Дурак:</b> ${sb.durak.games} игр / ${sb.durak.wins} побед`,
       ],
       [
-        { label: '🎮 Играть в Монополию 3D', action: 'open_mini_app', url: baseAppUrl, row: 0 },
+        { label: '🎮 Играть в «Квартал»', action: 'open_mini_app', url: baseAppUrl, row: 0 },
         { label: '👤 Профиль', action: 'command', command: '/profile', row: 1 },
         { label: '◀️ Меню', action: 'command', command: '/start', row: 1 },
       ]
@@ -484,11 +485,11 @@ export function handleBotCommand(
 
   return makeReply(
     [
-      '📖 <b>КОМАНДЫ БОТА 3D МОНОПОЛИИ</b>',
+      '📖 <b>КОМАНДЫ БОТА ИГРЫ «КВАРТАЛ»</b>',
       DIVIDER,
       '',
       '• /start — Главное меню и баланс',
-      '• /play — Запустить 3D-доску',
+      '• /play — Открыть игру',
       '• /room — Создать комнату с друзьями',
       '• /daily — Забрать ежедневный бонус',
       '• /profile — Кошелёк, стиль и экипировка',
@@ -496,7 +497,7 @@ export function handleBotCommand(
       '• /games — Статистика всех игр бота',
     ],
     [
-      { label: '🎮 Открыть Монополию 3D', action: 'open_mini_app', url: baseAppUrl, row: 0 },
+      { label: '🎮 Открыть «Квартал»', action: 'open_mini_app', url: baseAppUrl, row: 0 },
       { label: '👥 Комната', action: 'command', command: '/room', row: 1 },
       { label: '👤 Профиль', action: 'command', command: '/profile', row: 1 },
     ]
@@ -589,7 +590,7 @@ export function buildTurnPushNotification(params: TurnPushParams): BotCommandRep
       ? '🔨 <b>АУКЦИОН · ВАША СТАВКА!</b>'
       : params.kind === 'trade'
       ? '🤝 <b>НОВОЕ ПРЕДЛОЖЕНИЕ ОБМЕНА!</b>'
-      : '🎲 <b>ВАШ ХОД В 3D МОНОПОЛИИ!</b>';
+      : '🎲 <b>ВАШ ХОД В «КВАРТАЛЕ»!</b>';
 
   const body =
     params.kind === 'auction'
@@ -736,8 +737,8 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
 
     await tgCall('setMyCommands', {
       commands: [
-        { command: 'start', description: 'Главное меню и 3D Монополия' },
-        { command: 'play', description: 'Запустить 3D-доску' },
+        { command: 'start', description: 'Главное меню игры «Квартал»' },
+        { command: 'play', description: 'Открыть игру' },
         { command: 'room', description: 'Создать комнату с друзьями' },
         { command: 'daily', description: 'Забрать ежедневный бонус' },
         { command: 'profile', description: 'Баланс коинов и стиль' },
@@ -750,7 +751,7 @@ export function startTelegramBotRunner(options: LiveBotOptions): {
       await tgCall('setChatMenuButton', {
         menu_button: {
           type: 'web_app',
-          text: 'Монополия 3D',
+          text: 'Квартал',
           web_app: { url: miniAppUrl },
         },
       });

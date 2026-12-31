@@ -60,7 +60,7 @@ import type {
   ShellState,
   TradeOffer,
 } from '../game/types';
-import { getUiTheme } from '../game/themes';
+import { getUiTheme, seatInk } from '../game/themes';
 import {
   AvatarWithFrame,
   ChatEmojiSticker,
@@ -72,6 +72,7 @@ import {
 import { CityPhotoTile } from './CityPhotoTile';
 import type { HubTab } from './HubOverlay';
 import { BoardViewMode, MonopolyBoard } from './MonopolyBoard';
+import { boardSkin2D, tileAccent } from './Board2D';
 import { PhoneBoard2D } from './PhoneBoard2D';
 import { PhoneStreetsSheet } from './PhoneStreetsSheet';
 import {
@@ -738,8 +739,8 @@ export function GameArena({
                       : log.tone === 'alert'
                       ? 'bg-rose-950/35 border-rose-500/35 text-rose-200'
                       : idx === 0
-                      ? 'bg-[#10192D] border-slate-700/80 text-slate-100'
-                      : 'bg-[#080C17] border-slate-800/80 text-slate-300'
+                      ? 'bg-[var(--t-surface-elev)] border-slate-700/80 text-slate-100'
+                      : 'bg-[var(--t-surface-deep)] border-slate-800/80 text-slate-300'
                   }`}
                 >
                   {log.text}
@@ -760,8 +761,8 @@ export function GameArena({
                   p.bankrupt
                     ? 'bg-slate-950/60 border-slate-900 opacity-50'
                     : isTurn
-                    ? 'bg-[#121D34] border-[var(--t-accent)]'
-                    : 'bg-[#080C17] border-slate-800/80'
+                    ? 'bg-[var(--t-surface-elev)] border-[var(--t-accent)]'
+                    : 'bg-[var(--t-surface-deep)] border-slate-800/80'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -822,11 +823,7 @@ export function GameArena({
                 {ownedTiles.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-800/70">
                     {ownedTiles.map(({ tile, own }) => {
-                      const dotColor = tile.group
-                        ? DISTRICT_COLORS[tile.group].hex
-                        : tile.kind === 'station'
-                        ? '#E2E8F0'
-                        : '#A3E635';
+                      const dotColor = tileAccent(tile);
                       return (
                         <button
                           key={tile.id}
@@ -861,7 +858,7 @@ export function GameArena({
       ) : dockTab === 'assets' ? (
         <div className="p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex rounded-lg bg-[#070B14] border border-slate-800 p-0.5">
+            <div className="inline-flex rounded-lg bg-[var(--t-surface-deep)] border border-slate-800 p-0.5">
               <button
                 type="button"
                 onClick={() => setAssetsFilter('mine')}
@@ -884,7 +881,7 @@ export function GameArena({
             <span className="text-[10px] text-slate-400">Клик — карта</span>
           </div>
           {visibleOwnedEntries.length === 0 ? (
-            <div className="py-6 px-3 text-center rounded-xl bg-[#070B14] border border-slate-800/80 text-xs text-slate-400">
+            <div className="py-6 px-3 text-center rounded-xl bg-[var(--t-surface-deep)] border border-slate-800/80 text-xs text-slate-400">
               {assetsFilter === 'mine'
                 ? 'У вас пока нет приобретённых городов'
                 : 'Пока никто не купил ни одного города'}
@@ -892,11 +889,7 @@ export function GameArena({
           ) : (
             <div className={`${compact ? 'max-h-[42vh]' : 'max-h-[360px]'} overflow-y-auto space-y-2 pr-1`}>
               {visibleOwnedEntries.map(({ tile, own, owner }) => {
-                const stripeHex = tile.group
-                  ? DISTRICT_COLORS[tile.group].hex
-                  : tile.kind === 'station'
-                  ? '#E2E8F0'
-                  : '#A3E635';
+                const stripeHex = tileAccent(tile);
                 const rentNow = calculateRent(gameState, tile.id, 7);
                 return (
                   <button
@@ -906,7 +899,7 @@ export function GameArena({
                       setDrawerOpen(false);
                       setSelectedTileId(tile.id);
                     }}
-                    className={`w-full text-left rounded-xl bg-[#080C17] hover:bg-[#10192D] border border-slate-800 hover:border-cyan-400/60 overflow-hidden ${
+                    className={`w-full text-left rounded-xl bg-[var(--t-surface-deep)] hover:bg-[var(--t-surface-elev)] border border-slate-800 hover:border-cyan-400/60 overflow-hidden ${
                       own.mortgaged ? 'opacity-65' : ''
                     }`}
                   >
@@ -992,7 +985,7 @@ export function GameArena({
                 type="button"
                 onClick={() => onSendChat(undefined, em.id)}
                 aria-label={`Отправить стикер ${em.name}`}
-                className="p-1 rounded-xl bg-[#070B14] border border-slate-800 hover:border-cyan-400 shrink-0"
+                className="p-1 rounded-xl bg-[var(--t-surface-deep)] border border-slate-800 hover:border-cyan-400 shrink-0"
               >
                 <ChatEmojiSticker emojiId={em.id} size={30} />
               </button>
@@ -1005,7 +998,7 @@ export function GameArena({
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               maxLength={140}
-              className="flex-1 h-9 px-3 rounded-xl bg-[#070B14] border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-400"
+              className="flex-1 h-9 px-3 rounded-xl bg-[var(--t-surface-deep)] border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-400"
             />
             <button
               type="submit"
@@ -1136,7 +1129,7 @@ export function GameArena({
         return (
           <div
             data-testid="debt-recovery-bar"
-            className={`rounded-xl border shadow-xl ${creditBuy ? 'border-amber-400/60 bg-[#1F1606]/95' : 'border-rose-500/60 bg-rose-950/90'} ${
+            className={`rounded-xl border shadow-xl ${creditBuy ? 'border-amber-400/60 bg-[var(--t-surface-elev)]/95' : 'border-rose-500/60 bg-rose-950/90'} ${
               compactLandscape ? 'p-2 space-y-1.5 max-w-[380px] w-full' : 'p-3 space-y-2 w-full'
             }`}
           >
@@ -1221,7 +1214,7 @@ export function GameArena({
       ];
       return (
         <div
-          className={`rounded-xl border border-amber-400/50 bg-[#0A1020]/95 shadow-xl ${
+          className={`rounded-xl border border-amber-400/50 bg-[var(--t-surface)]/95 shadow-xl ${
             compactLandscape ? 'p-2 space-y-1.5 max-w-[340px] w-full' : 'p-3 space-y-2'
           }`}
         >
@@ -1298,7 +1291,7 @@ export function GameArena({
           <div
             className={`flex items-center justify-center gap-1.5 flex-wrap ${
               compactLandscape
-                ? 'px-2.5 py-1 rounded-xl bg-[#0B1222]/90 border border-white/10'
+                ? 'px-2.5 py-1 rounded-xl bg-[var(--t-surface)]/90 border border-white/10'
                 : 'w-full'
             }`}
           >
@@ -1377,7 +1370,7 @@ export function GameArena({
         <div
           className={`flex items-center gap-1.5 ${
             compactLandscape
-              ? 'px-2.5 py-1.5 rounded-xl bg-[#0B1222]/95 border border-[var(--t-accent)]/60 shadow-xl'
+              ? 'px-2.5 py-1.5 rounded-xl bg-[var(--t-surface)]/95 border border-[var(--t-accent)]/60 shadow-xl'
               : 'w-full flex-col sm:flex-row'
           }`}
         >
@@ -1465,7 +1458,7 @@ export function GameArena({
         <button
           type="button"
           onClick={onEndTurn}
-          className={`inline-flex items-center justify-center gap-2 font-display font-bold shadow-lg rounded-xl transition-transform active:scale-95 bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-300/60 ${
+          className={`inline-flex items-center justify-center gap-2 font-display font-bold transition-transform active:scale-95 pb-btn-done ${
             compactLandscape
               ? 'px-6 py-2 min-h-[44px] text-sm whitespace-nowrap'
               : 'flex-1 py-3 min-h-[48px] text-sm sm:text-base'
@@ -1474,10 +1467,10 @@ export function GameArena({
           <Check className="w-4 h-4 stroke-[2.8]" />
           Готово
           {autoEndTurn && (
-            <span className="relative ml-1 h-1 w-10 rounded-full bg-slate-950/25 overflow-hidden" aria-hidden="true">
+            <span className="relative ml-1 h-1 w-10 rounded-full bg-black/25 overflow-hidden" aria-hidden="true">
               <span
                 key={`${gameState.turnNumber}_${gameState.lastDiceRollSeq}`}
-                className="absolute inset-y-0 left-0 bg-slate-950/70 animate-auto-end"
+                className="absolute inset-y-0 left-0 bg-current opacity-80 animate-auto-end"
                 style={{ animationDuration: `${AUTO_END_TURN_MS}ms` }}
               />
             </span>
@@ -1571,9 +1564,7 @@ export function GameArena({
         <PhoneBoard2D
           gameState={gameState}
           localPlayerId={localPlayerId}
-          boardTileBg={getShopItemById(profile.equipped.board)?.board3D?.tileBgHex || '#0D1322'}
-          boardInnerBg={getShopItemById(profile.equipped.board)?.board3D?.innerHex || '#080C17'}
-          centerImage={getShopItemById(profile.equipped.board)?.previewImage}
+          skin={boardSkin2D(profile.equipped.board)}
           diceSkinId={activePlayer.equipped.dice}
           coins={profile.coins}
           muted={muted}
@@ -1734,6 +1725,8 @@ export function GameArena({
                 canRollDice={isMyTurn && gameState.phase === 'awaiting_roll'}
                 onRoll={onRoll}
                 onOpenChronicle={() => openDrawerToTab('log')}
+                localPlayerId={localPlayerId}
+                onBusyChange={setPhoneBusy}
               />
             </div>
             {/* Anchored bottom-center turn CTA bar (collapsed when in-board dice is awaiting roll) */}
@@ -1804,20 +1797,13 @@ export function GameArena({
                     <button
                       type="button"
                       onClick={() => openDrawerToTab('players')}
-                      className={`w-full text-left px-1.5 py-1 rounded-lg border transition-all flex items-center gap-1.5 relative overflow-hidden ${
-                        p.bankrupt
-                          ? 'opacity-45 bg-slate-950/70 border-slate-800'
-                          : isTurn
-                          ? 'border-[var(--t-accent)] shadow-[0_0_12px_rgba(245,196,81,0.28)]'
-                          : 'theme-surface-elev border-white/10 hover:border-white/25'
+                      className={`pb-chip w-full text-left px-1.5 py-1 flex items-center gap-1.5 relative overflow-hidden ${
+                        p.bankrupt ? 'opacity-45' : ''
                       }`}
-                      style={
-                        isTurn && !p.bankrupt
-                          ? {
-                              background: `linear-gradient(135deg, ${uiTheme.accentHex}33 0%, ${uiTheme.surfaceHex}EE 100%)`,
-                            }
-                          : undefined
-                      }
+                      style={{
+                        backgroundImage: isTurn && !p.bankrupt ? `linear-gradient(${p.color}38, ${p.color}38)` : undefined,
+                        boxShadow: `inset 0 0 0 ${isTurn ? 2 : 1}px ${isTurn ? p.color : 'var(--pb-chip-line)'}`,
+                      }}
                     >
                       <div className="w-7 h-7 shrink-0 flex items-center justify-center overflow-visible">
                         <div className="scale-[0.75] origin-center">
@@ -1832,7 +1818,7 @@ export function GameArena({
                         </div>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-mono-num text-[10.5px] font-extrabold text-amber-300 leading-tight whitespace-nowrap flex items-center gap-1">
+                        <div className="font-mono-num text-[12px] font-extrabold text-[var(--pb-money)] leading-tight whitespace-nowrap flex items-center gap-1">
                           <span>
                             {p.money.toLocaleString('ru-RU')} {cur}
                           </span>
@@ -1843,17 +1829,15 @@ export function GameArena({
                             />
                           )}
                         </div>
-                        <div className="text-[9.5px] font-semibold text-white truncate">{p.name}</div>
+                        <div className="text-[11px] font-bold truncate">{p.name}</div>
                         {/* capital on its own line: inline it was cut to «кап. 1…» */}
                         {Boolean(gameState.maxRounds) && !p.bankrupt && (
-                          <div className="text-[9px] font-mono-num theme-muted leading-tight" title="Капитал">
-                            кап. {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
+                          <div className="text-[10px] font-mono-num opacity-75 leading-tight" title="Капитал">
+                            капитал {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
                           </div>
                         )}
                       </div>
-                      <div className="shrink-0">
-                        <TokenSprite tokenId={p.equipped.token} color={p.color} size={13} />
-                      </div>
+                      {p.avatarUrl && <TokenSprite tokenId={p.equipped.token} color={p.color} size={18} />}
                     </button>
                     {playerDeltas.map((d) => (
                       <div
@@ -2012,20 +1996,13 @@ export function GameArena({
                     <button
                       type="button"
                       onClick={() => openDrawerToTab('players')}
-                      className={`w-full rounded-lg px-1 sm:px-2 py-1 border transition-all flex flex-col sm:flex-row items-center sm:text-left text-center gap-0.5 sm:gap-2 relative overflow-hidden ${
-                        p.bankrupt
-                          ? 'opacity-45 bg-slate-950/60 border-slate-800'
-                          : isTurn
-                          ? 'border-[var(--t-accent)] shadow-[0_0_12px_rgba(245,196,81,0.28)]'
-                          : 'bg-[#080C17]/85 border-white/10 hover:border-white/25'
+                      className={`pb-chip w-full px-1 sm:px-2 py-1 flex flex-col sm:flex-row items-center sm:text-left text-center gap-0.5 sm:gap-2 relative overflow-hidden ${
+                        p.bankrupt ? 'opacity-45' : ''
                       }`}
-                      style={
-                        isTurn && !p.bankrupt
-                          ? {
-                              background: `linear-gradient(135deg, ${uiTheme.accentHex}34 0%, ${uiTheme.surfaceHex}EE 100%)`,
-                            }
-                          : undefined
-                      }
+                      style={{
+                        backgroundImage: isTurn && !p.bankrupt ? `linear-gradient(${p.color}38, ${p.color}38)` : undefined,
+                        boxShadow: `inset 0 0 0 ${isTurn ? 2 : 1}px ${isTurn ? p.color : 'var(--pb-chip-line)'}`,
+                      }}
                     >
                       <div className="relative shrink-0 hidden sm:flex items-center justify-center">
                         <AvatarWithFrame
@@ -2036,14 +2013,17 @@ export function GameArena({
                           color={p.color}
                           size="sm"
                         />
-                        <span className="absolute -bottom-1 -right-1 bg-[#070B14]/95 rounded-full p-0.5 border border-white/20">
-                          <TokenSprite tokenId={p.equipped.token} color={p.color} size={12} />
-                        </span>
+                        {/* with a photo in the frame, the figurine sits at its corner */}
+                        {p.avatarUrl && (
+                          <span className="absolute -bottom-0.5 -right-0.5">
+                            <TokenSprite tokenId={p.equipped.token} color={p.color} size={18} />
+                          </span>
+                        )}
                       </div>
                       <div className="min-w-0 w-full flex-1">
-                        <div className="text-[9.5px] sm:text-[11px] font-bold text-white leading-tight flex items-center justify-center sm:justify-start gap-1">
+                        <div className="text-[10.5px] sm:text-[13px] font-bold leading-tight flex items-center justify-center sm:justify-start gap-1">
                           <span className="sm:hidden shrink-0 inline-flex items-center">
-                            <TokenSprite tokenId={p.equipped.token} color={p.color} size={12} />
+                            <TokenSprite tokenId={p.equipped.token} color={p.color} size={13} />
                           </span>
                           <span className="truncate">{p.name}</span>
                           {p.inJail && (
@@ -2053,15 +2033,15 @@ export function GameArena({
                             />
                           )}
                         </div>
-                        <div className="font-mono-num text-[10px] sm:text-xs font-extrabold text-amber-300 leading-tight whitespace-nowrap mt-0.5 sm:mt-0">
+                        <div className="font-mono-num text-[13px] sm:text-[14px] font-extrabold text-[var(--pb-money)] leading-tight whitespace-nowrap">
                           {p.money.toLocaleString('ru-RU')} {cur}
                         </div>
                         {Boolean(gameState.maxRounds) && !p.bankrupt && (
                           <div
-                            className="font-mono-num text-[9px] theme-muted leading-tight whitespace-nowrap"
+                            className="font-mono-num text-[10px] sm:text-[11px] opacity-75 leading-tight whitespace-nowrap"
                             title="Капитал: наличные, улицы и дома. По нему решается победа после последнего раунда"
                           >
-                            кап. {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
+                            капитал {(calculateNetWorth(gameState, p.id) / 1000).toFixed(1)}к
                           </div>
                         )}
                       </div>
@@ -2105,6 +2085,8 @@ export function GameArena({
                 canRollDice={isMyTurn && gameState.phase === 'awaiting_roll'}
                 onRoll={onRoll}
                 onOpenChronicle={() => openDrawerToTab('log')}
+                localPlayerId={localPlayerId}
+                onBusyChange={setPhoneBusy}
                 tallTurnPanel={
                   gameState.phase === 'awaiting_auction' ||
                   gameState.phase === 'awaiting_debt' ||
@@ -2129,7 +2111,7 @@ export function GameArena({
                       ) : (
                         <>
                           <span className="text-white/80 font-bold">Ходит </span>
-                          <span style={{ color: activePlayer.color }}>{activePlayer.name}</span>
+                          <span style={{ color: seatInk(activePlayer.color) }}>{activePlayer.name}</span>
                         </>
                       )}
                       <span className="theme-muted font-semibold text-[11px]"> · {turnTitle}</span>
@@ -2277,7 +2259,7 @@ export function GameArena({
                     className={`relative py-1.5 px-1 min-h-[48px] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
                       act.active
                         ? 'dock-action-available'
-                        : 'bg-[#080C17]/80 border-white/10 text-slate-400 opacity-60 hover:opacity-100'
+                        : 'bg-[var(--t-surface-deep)]/80 border-white/10 text-slate-400 opacity-60 hover:opacity-100'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -2486,7 +2468,7 @@ export function GameArena({
                   setReactionPickerOpen(false);
                 }}
                 aria-label={`Отправить реакцию ${em.name}`}
-                className="p-1.5 rounded-xl bg-[#070B14] border border-slate-800 hover:border-[var(--t-accent)] active:scale-95 transition-transform"
+                className="p-1.5 rounded-xl bg-[var(--t-surface-deep)] border border-slate-800 hover:border-[var(--t-accent)] active:scale-95 transition-transform"
               >
                 <ChatEmojiSticker emojiId={em.id} size={34} />
               </button>
@@ -2547,7 +2529,7 @@ export function GameArena({
             aria-label="Входящее предложение обмена"
             data-testid="incoming-trade-dialog"
           >
-            <div className="w-full max-w-md theme-surface rounded-t-3xl sm:rounded-2xl p-4 space-y-3 shadow-2xl border border-[var(--t-accent)]/60">
+            <div className="paper w-full max-w-md theme-surface p-4 space-y-3 shadow-2xl">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm sm:text-base font-bold flex items-center gap-2">
                   <ArrowLeftRight className="w-4 h-4 theme-accent-text" />
@@ -2567,7 +2549,7 @@ export function GameArena({
                       <div key={tid} className="flex items-center gap-1.5 min-w-0">
                         <span
                           className="w-2 h-2 rounded-sm shrink-0"
-                          style={{ backgroundColor: t?.group ? DISTRICT_COLORS[t.group].hex : '#94A3B8' }}
+                          style={{ backgroundColor: t ? tileAccent(t, true) : undefined }}
                         />
                         <span className="font-semibold text-white truncate flex-1">{t?.shortName}</span>
                         <span className="font-mono-num text-[10px] theme-muted shrink-0">
@@ -2603,7 +2585,7 @@ export function GameArena({
                       <div key={tid} className="flex items-center gap-1.5 min-w-0">
                         <span
                           className="w-2 h-2 rounded-sm shrink-0"
-                          style={{ backgroundColor: t?.group ? DISTRICT_COLORS[t.group].hex : '#94A3B8' }}
+                          style={{ backgroundColor: t ? tileAccent(t, true) : undefined }}
                         />
                         <span className="font-semibold text-white truncate flex-1">{t?.shortName}</span>
                         <span className="font-mono-num text-[10px] theme-muted shrink-0">
@@ -2663,7 +2645,7 @@ export function GameArena({
                 <button
                   type="button"
                   onClick={onDeclineTrade}
-                  className="btn-theme-surface px-3 py-2.5 min-h-[44px] text-xs font-semibold text-rose-200"
+                  className="btn-theme-surface px-3 py-2.5 min-h-[44px] text-xs font-semibold"
                 >
                   Отклонить
                 </button>
@@ -2709,36 +2691,21 @@ export function GameArena({
             if (e.target === e.currentTarget) setSelectedTileId(null);
           }}
         >
-          <div className="w-full max-w-md max-h-[88%] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#0D1322] border border-slate-700 shadow-2xl">
-            <div
-              className="h-2 w-full"
-              style={{
-                backgroundColor: inspectedTile.group
-                  ? DISTRICT_COLORS[inspectedTile.group].hex
-                  : inspectedTile.kind === 'station'
-                  ? '#E2E8F0'
-                  : inspectedTile.kind === 'utility'
-                  ? '#A3E635'
-                  : '#64748B',
-              }}
-            />
+          <div className="paper theme-surface w-full max-w-md max-h-[88%] overflow-y-auto shadow-2xl">
+            <div className="h-3 w-full" style={{ backgroundColor: tileAccent(inspectedTile, true) }} />
 
             {inspectedTile.photo && (
               <CityPhotoTile photo={inspectedTile.photo} className="w-full h-32">
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0D1322] via-[#0D1322]/30 to-black/35" />
                 <button
                   type="button"
                   onClick={() => setSelectedTileId(null)}
                   aria-label="Закрыть карточку города"
-                  className="absolute top-3 right-3 w-9 h-9 rounded-lg bg-[#070B14]/85 border border-slate-600 flex items-center justify-center text-slate-200 hover:text-white"
+                  className="absolute top-2 right-2 w-10 h-10 btn-theme-surface flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <div className="absolute top-3 left-3 px-2 py-0.5 rounded bg-[#070B14]/85 border border-white/10 text-[10px] font-semibold text-cyan-200">
-                  Карточка собственности
-                </div>
                 {inspectedTile.photo.landmark && (
-                  <div className="absolute bottom-2 left-4 text-[11px] font-medium text-slate-200 drop-shadow">
+                  <div className="absolute bottom-2 left-3 px-2 py-0.5 rounded bg-[#140B06]/75 text-[11.5px] font-semibold text-[#FFF7E6]">
                     {inspectedTile.country ? `${inspectedTile.country} · ` : ''}
                     {inspectedTile.photo.landmark}
                   </div>
@@ -2750,10 +2717,8 @@ export function GameArena({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   {inspectedTile.group ? (
-                    <div
-                      className="text-xs font-semibold mb-0.5"
-                      style={{ color: DISTRICT_COLORS[inspectedTile.group].hex }}
-                    >
+                    <div className="text-xs font-semibold mb-0.5 theme-muted flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: DISTRICT_COLORS[inspectedTile.group].hex }} />
                       {DISTRICT_COLORS[inspectedTile.group].name}
                       {inspectedOwner &&
                         ` · Собрано ${inspectedOwnerGroupCount}/${inspectedGroupTiles.length}`}
@@ -2776,7 +2741,7 @@ export function GameArena({
                     type="button"
                     onClick={() => setSelectedTileId(null)}
                     aria-label="Закрыть карточку клетки"
-                    className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-300"
+                    className="w-10 h-10 btn-theme-surface flex items-center justify-center"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -2785,7 +2750,7 @@ export function GameArena({
 
               {inspectedTile.price > 0 ? (
                 <div className="space-y-3 text-xs">
-                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#070B14] border border-slate-800">
+                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--t-surface-deep)] border border-slate-800">
                     {inspectedOwner ? (
                       <div className="flex items-center gap-2.5 min-w-0">
                         <AvatarWithFrame
@@ -2826,20 +2791,20 @@ export function GameArena({
                         </span>
                       ) : inspectedIsMonopoly ? (
                         <span className="px-2 py-1 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-200 font-bold text-[11px]">
-                          Монополия ×2
+                          Весь квартал ×2
                         </span>
                       ) : null}
                     </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
-                    <div className="p-2 rounded-xl bg-[#070B14] border border-slate-800 text-center">
+                    <div className="p-2 rounded-xl bg-[var(--t-surface-deep)] border border-slate-800 text-center">
                       <div className="text-[10px] text-slate-400">Стоимость</div>
                       <div className="font-mono-num text-sm font-bold text-amber-300 mt-0.5">
                         {inspectedTile.price} {cur}
                       </div>
                     </div>
-                    <div className="p-2 rounded-xl bg-[#070B14] border border-slate-800 text-center">
+                    <div className="p-2 rounded-xl bg-[var(--t-surface-deep)] border border-slate-800 text-center">
                       <div className="text-[10px] text-slate-400">Рента</div>
                       <div className="font-mono-num text-sm font-bold text-cyan-300 mt-0.5">
                         {inspectedOwn
@@ -2851,7 +2816,7 @@ export function GameArena({
                           : `${Math.round((inspectedTile.rents?.[0] ?? 0) * gameState.rentMultiplier)} ${cur}`}
                       </div>
                     </div>
-                    <div className="p-2 rounded-xl bg-[#070B14] border border-slate-800 text-center">
+                    <div className="p-2 rounded-xl bg-[var(--t-surface-deep)] border border-slate-800 text-center">
                       <div className="text-[10px] text-slate-400">Залог/Выкуп</div>
                       <div className="font-mono-num text-xs font-bold text-slate-200 mt-1">
                         {Math.floor(inspectedTile.price * 0.5)} / {Math.floor(inspectedTile.price * 0.55)}
@@ -2860,7 +2825,7 @@ export function GameArena({
                   </div>
 
                   {inspectedTile.rents && inspectedTile.kind === 'property' && (
-                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-2.5 space-y-1">
+                    <div className="rounded-xl bg-[var(--t-surface-deep)] border border-slate-800 p-2.5 space-y-1">
                       <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 pb-1 border-b border-slate-800/80">
                         <span>Шкала ренты</span>
                         <span className="font-mono-num text-amber-300">
@@ -2872,7 +2837,7 @@ export function GameArena({
                         <span>{Math.round(inspectedTile.rents[0] * gameState.rentMultiplier)} {cur}</span>
                       </div>
                       <div className="flex justify-between items-center px-2 py-0.5 rounded font-mono-num text-amber-200">
-                        <span>Монополия (×2)</span>
+                        <span>Весь квартал (×2)</span>
                         <span>{Math.round(inspectedTile.rents[0] * 2 * gameState.rentMultiplier)} {cur}</span>
                       </div>
                       {inspectedTile.rents.slice(1).map((r, idx) => {
@@ -2895,7 +2860,7 @@ export function GameArena({
                   )}
 
                   {inspectedTile.kind === 'station' && (
-                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-2.5 space-y-1">
+                    <div className="rounded-xl bg-[var(--t-surface-deep)] border border-slate-800 p-2.5 space-y-1">
                       {[1, 2, 3, 4].map((count) => (
                         <div
                           key={count}
@@ -2913,7 +2878,7 @@ export function GameArena({
                   )}
 
                   {inspectedTile.kind === 'utility' && (
-                    <div className="rounded-xl bg-[#070B14] border border-slate-800 p-2.5 space-y-1">
+                    <div className="rounded-xl bg-[var(--t-surface-deep)] border border-slate-800 p-2.5 space-y-1">
                       <div className={`flex justify-between px-2 py-0.5 rounded font-mono-num ${inspectedOwnerUtilityCount === 1 ? 'bg-cyan-400/15 text-cyan-200 font-bold' : 'text-slate-300'}`}>
                         <span>1 компания</span>
                         <span>Сумма кубиков × 40</span>

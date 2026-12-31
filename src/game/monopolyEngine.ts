@@ -23,40 +23,52 @@ import type {
   TradeOffer,
 } from './types.ts';
 
-export const PLAYER_COLORS = ['#00F0FF', '#FF2A85', '#A3E635', '#FACC15'];
+/** Seat colours: painted-wood tones that read on the paper board and on the dark ones. */
+export const PLAYER_COLORS = ['#2F6DB5', '#C23B2E', '#3E8E4E', '#D9922B'];
+
+/** Seat colours of matches saved before the restyle, in the same order. */
+const OLD_PLAYER_COLORS = ['#00F0FF', '#FF2A85', '#A3E635', '#FACC15'];
+
+/** Repaints a match saved with the old seat colours (in place). */
+export function refreshPlayerColors(state: Pick<MonopolyGameState, 'players'> | null | undefined): void {
+  for (const p of state?.players ?? []) {
+    const old = OLD_PLAYER_COLORS.indexOf(p.color);
+    if (old >= 0) p.color = PLAYER_COLORS[old];
+  }
+}
 
 export const DEFAULT_BOT_PROFILES: Array<{
   name: string;
   equipped: EquippedLoadout;
 }> = [
   {
-    name: 'Кибер-Макс',
+    name: 'Макс',
     equipped: {
-      board: 'board_cyber_tokyo',
+      board: 'board_kvartal',
       token: 'token_wolf',
-      dice: 'dice_electro',
-      frame: 'frame_comet',
-      background: 'bg_synthwave',
+      dice: 'dice_ivory',
+      frame: 'frame_basic',
+      background: 'bg_walnut',
     },
   },
   {
-    name: 'Леди Неон',
+    name: 'Виктория',
     equipped: {
-      board: 'board_gold_syndicate',
+      board: 'board_kvartal',
       token: 'token_crown',
-      dice: 'dice_gold',
+      dice: 'dice_sakura_ivory',
       frame: 'frame_gold_aura',
-      background: 'bg_gold_vault',
+      background: 'bg_walnut',
     },
   },
   {
-    name: 'Дрон-X',
+    name: 'Артур',
     equipped: {
-      board: 'board_arctic_neon',
+      board: 'board_kvartal',
       token: 'token_classic_car',
-      dice: 'dice_cryo',
-      frame: 'frame_frost_crown',
-      background: 'bg_aurora',
+      dice: 'dice_steampunk_brass',
+      frame: 'frame_steampunk_gear',
+      background: 'bg_walnut',
     },
   },
 ];
@@ -360,7 +372,7 @@ export function detectRareDiceCombo(
     return {
       ...base,
       type: 'double',
-      title: `Неоновый дубль ${d1}-${d2}!`,
+      title: `Дубль ${d1}-${d2}!`,
       subtitle: 'Кубики готовы — бросайте ещё раз!',
       bonusCash: 0,
     };
@@ -479,7 +491,7 @@ function cloneState(state: MonopolyGameState): MonopolyGameState {
 }
 
 /** Bots with a feminine name; the chronicle speaks of them in the feminine. */
-const FEMININE_BOT_NAMES = new Set(['Леди Неон']);
+const FEMININE_BOT_NAMES = new Set(['Виктория']);
 
 /** Past-tense verbs used in the chronicle, masculine -> feminine. */
 const FEMININE_VERB_MAP: Record<string, string> = {
@@ -494,7 +506,7 @@ const FEMININE_VERB_MAP: Record<string, string> = {
 for (const v of [
   'заплатил', 'оплатил', 'получил', 'прибыл', 'выбросил', 'построил', 'продал', 'заложил', 'выкупил',
   'выставил', 'предложил', 'забрал', 'открыл', 'поднял', 'стал', 'собрал', 'погасил', 'заглянул',
-  'выиграл', 'встал', 'принял', 'отклонил', 'сделал', 'пропустил', 'бросил', 'отдал', 'остановился',
+  'выиграл', 'встал', 'принял', 'отклонил', 'сделал', 'пропустил', 'бросил', 'отдал', 'остановился', 'победил',
 ]) {
   FEMININE_VERB_MAP[v] = v.endsWith('ся') ? `${v.slice(0, -2)}ась` : `${v}а`;
 }
@@ -506,10 +518,10 @@ function pushLog(
   text: string,
   tone: 'info' | 'cash' | 'combo' | 'alert' = 'info'
 ) {
-  // "Леди Неон заплатила", not "заплатил": fix verb endings for the subject that opens the line
+  // "Виктория заплатила", not "заплатил": fix verb endings for the subject that opens the line
   const subject = state.players.find((p) => text.startsWith(p.name) || text.startsWith(`⚠️ ${p.name}`) || text.startsWith(`✅ ${p.name}`));
   let line = text;
-  if (subject && FEMININE_BOT_NAMES.has(subject.name)) {
+  if (subject?.isBot && FEMININE_BOT_NAMES.has(subject.name)) {
     // only the clause right after the name, up to the first sentence end
     const at = line.indexOf(subject.name) + subject.name.length;
     const end = line.slice(at).search(/[.!]/);
@@ -614,7 +626,7 @@ function finalizePlayerBankruptcy(
   if (alive.length === 1) {
     state.winnerId = alive[0].id;
     state.phase = 'game_over';
-    pushLog(state, `${alive[0].name} стал абсолютным Неоновым Монополистом!`, 'combo');
+    pushLog(state, `${alive[0].name} победил: все соперники выбыли!`, 'combo');
   } else if (state.phase === 'awaiting_debt') {
     state.phase = 'awaiting_end_turn';
   }
@@ -1162,7 +1174,7 @@ export function buyCurrentProperty(prevState: MonopolyGameState): MonopolyGameSt
 
   if (hasFullMonopoly(state, player.id, tile)) {
     emitSound(state, 'monopoly_complete', { actorId: player.id, amount: tile.price });
-    pushLog(state, `${player.name} собрал полную монополию! Рента удвоена и открыто строительство.`, 'combo');
+    pushLog(state, `${player.name} собрал весь квартал! Рента удвоена и открыто строительство.`, 'combo');
   } else {
     emitSound(state, 'property_buy', { actorId: player.id, amount: tile.price });
   }
@@ -1220,7 +1232,7 @@ function finalizeAuction(state: MonopolyGameState, winnerId: string | null) {
   if (hasFullMonopoly(state, winner.id, tile)) {
     pushLog(
       state,
-      `${winner.name} собрал полную монополию по итогам аукциона!`,
+      `${winner.name} собрал весь квартал на аукционе!`,
       'combo'
     );
   }
@@ -1533,7 +1545,7 @@ export function buildHouse(
   own.houses += 1;
   current.matchStats.housesBuilt += 1;
   const isHotel = own.houses === 5;
-  const label = isHotel ? 'Неон-Отель' : `дом №${own.houses}`;
+  const label = isHotel ? 'отель' : `дом №${own.houses}`;
   emitSound(state, isHotel ? 'build_hotel' : 'build_house', {
     actorId: current.id,
     amount: tile.houseCost,

@@ -7,6 +7,8 @@ import {
   claimSeasonalMilestone,
   createDefaultProfile,
   equipShopItem,
+  grantHouseStyle,
+  HOUSE_STYLE,
   purchaseShopItem,
 } from './economyEngine';
 
@@ -26,10 +28,10 @@ test('shop purchase deducts coins, prevents duplicates, and auto-equips', () => 
     assert.equal(dupRes.ok, false);
 
     // Can re-equip default dice
-    const eqRes = equipShopItem(buyRes.profile, 'dice_plasma');
+    const eqRes = equipShopItem(buyRes.profile, 'dice_ivory');
     assert.equal(eqRes.ok, true);
     if (eqRes.ok) {
-      assert.equal(eqRes.profile.equipped.dice, 'dice_plasma');
+      assert.equal(eqRes.profile.equipped.dice, 'dice_ivory');
     }
   }
 });
@@ -120,11 +122,11 @@ test('shop offers expanded 3D boards, smooth tokens, 3D dice, ornate frames, 3D 
   const backgrounds = SHOP_ITEMS.filter((i) => i.category === 'background');
   const emojis = SHOP_ITEMS.filter((i) => i.category === 'emoji');
 
-  assert.equal(boards.length, 8);
+  assert.equal(boards.length, 9);
   assert.equal(tokens.length, 12);
-  assert.equal(dice.length, 9);
+  assert.equal(dice.length, 10);
   assert.equal(frames.length, 10);
-  assert.equal(backgrounds.length, 8);
+  assert.equal(backgrounds.length, 9);
   assert.equal(emojis.length, 12);
 
   for (const b of boards) {
@@ -176,19 +178,19 @@ test('shop offers expanded 3D boards, smooth tokens, 3D dice, ornate frames, 3D 
   }
 });
 
-test('shop offers 6 global UI design themes and supports buying and equipping them', async () => {
+test('shop offers 7 global UI design themes and supports buying and equipping them', async () => {
   const { SHOP_ITEMS } = await import('./catalog');
   const { UI_THEME_LIST } = await import('./themes');
   const themeItems = SHOP_ITEMS.filter((i) => i.category === 'theme');
-  assert.equal(themeItems.length, 6);
-  assert.equal(UI_THEME_LIST.length, 6);
+  assert.equal(themeItems.length, 7);
+  assert.equal(UI_THEME_LIST.length, 7);
 
   for (const t of themeItems) {
     assert.ok(t.previewImage, `Theme ${t.id} must have previewImage`);
   }
 
   let profile = createDefaultProfile('u7', 'СтильТест', 'styletest');
-  assert.equal(profile.equipped.theme, 'theme_cyberpunk');
+  assert.equal(profile.equipped.theme, 'theme_kvartal');
   assert.ok(profile.ownedItems.includes('theme_dynasty'));
 
   const buyAnime = purchaseShopItem(profile, 'theme_anime', 'coins');
@@ -201,6 +203,55 @@ test('shop offers 6 global UI design themes and supports buying and equipping th
     assert.equal(switchBack.ok, true);
     if (switchBack.ok) {
       assert.equal(switchBack.profile.equipped.theme, 'theme_dynasty');
+    }
+  }
+});
+
+test('new players start in the house style, and all of it is free', async () => {
+  const { getShopItemById } = await import('./catalog');
+  const profile = createDefaultProfile('u8', 'Новичок', 'newbie');
+  for (const [slot, id] of Object.entries(HOUSE_STYLE)) {
+    assert.equal(profile.equipped[slot as keyof typeof HOUSE_STYLE], id);
+  }
+  for (const id of profile.ownedItems) {
+    assert.equal(getShopItemById(id)?.price, 0, `${id} is given for free, so it must cost nothing`);
+  }
+});
+
+test('an old profile gets the house style once and keeps everything it had', () => {
+  const profile = createDefaultProfile('u9', 'Старый игрок', 'old');
+  profile.ownedItems = ['theme_cyberpunk', 'board_neon_city', 'token_wolf', 'dice_gold', 'frame_comet', 'bg_obsidian'];
+  profile.equipped = {
+    theme: 'theme_cyberpunk',
+    board: 'board_neon_city',
+    token: 'token_wolf',
+    dice: 'dice_gold',
+    frame: 'frame_comet',
+    background: 'bg_obsidian',
+  };
+
+  assert.equal(grantHouseStyle(profile), true);
+  assert.equal(profile.equipped.theme, 'theme_kvartal');
+  assert.equal(profile.equipped.board, 'board_kvartal');
+  assert.equal(profile.equipped.token, 'token_wolf', 'the figurine is the player\'s own choice');
+  assert.equal(profile.equipped.frame, 'frame_comet');
+  for (const id of ['theme_cyberpunk', 'board_neon_city', 'dice_gold', 'bg_obsidian', ...Object.values(HOUSE_STYLE)]) {
+    assert.ok(profile.ownedItems.includes(id), `${id} stays in the collection`);
+  }
+
+  // The player goes back to neon: the next start of the server must not undo it
+  profile.equipped.theme = 'theme_cyberpunk';
+  assert.equal(grantHouseStyle(profile), false);
+  assert.equal(profile.equipped.theme, 'theme_cyberpunk');
+});
+
+test('every figurine has a photo for each seat colour and a neutral one', async () => {
+  const fs = await import('node:fs');
+  const { SHOP_ITEMS } = await import('./catalog');
+  const { PLAYER_COLORS } = await import('./monopolyEngine');
+  for (const item of SHOP_ITEMS.filter((i) => i.category === 'token')) {
+    for (let seat = 0; seat <= PLAYER_COLORS.length; seat++) {
+      assert.ok(fs.existsSync(`src/assets/tokens/${item.id}_${seat}.webp`), `${item.id}, seat ${seat}`);
     }
   }
 });

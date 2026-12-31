@@ -8,12 +8,33 @@
 }
 
 /* ============================================================================
-   6 WORLD-CRAFTED GLOBAL UI THEMES
+   GLOBAL UI THEMES
    Each theme defines complete surface tokens, typography, button geometry,
    borders, shadows, and interactive controls across the entire Mini App.
+   «Квартал» is the house style and the default.
    ============================================================================ */
 
 :root,
+[data-ui-theme="theme_kvartal"] {
+  --t-bg: #1B100A;
+  --t-surface: #2A1A10;
+  --t-surface-deep: #1E120A;
+  --t-surface-elev: #3B2618;
+  --t-border: rgba(212, 168, 96, 0.30);
+  --t-border-strong: rgba(212, 168, 96, 0.75);
+  --t-accent: #DDB05A;
+  --t-accent-hover: #EBC57A;
+  --t-accent-contrast: #24150B;
+  --t-secondary: #3E7F5B;
+  --t-secondary-soft: rgba(62, 127, 91, 0.26);
+  --t-text: #F7ECD6;
+  --t-muted: #C9B292;
+  --t-display-font: "Bitter", Georgia, serif;
+  --t-display-tracking: -0.01em;
+  --t-radius: 12px;
+  --t-btn-radius: 9px;
+}
+
 [data-ui-theme="theme_dynasty"] {
   --t-bg: #120809;
   --t-surface: #1B0D0F;
@@ -638,6 +659,7 @@
   --pb-card-tile: rgba(255, 255, 255, 0.07);
   --pb-card-money: #FCD34D;
   --pb-card-good: var(--pb-good);
+  --pb-card-bad: var(--pb-bad);
   --pb-card-link: var(--t-accent);
 }
 .pb-text-bad { color: var(--pb-bad); }
@@ -652,7 +674,55 @@
   border-radius: 12px;
   box-shadow: 0 0 0 1px var(--t-border), 0 0 28px rgba(0, 0, 0, 0.5);
 }
-.pb-token { background-color: #050912; }
+/* cells are set in a narrow face, so names stay large; the fallbacks are narrow too */
+.pb-cell { font-family: "PT Sans Narrow", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", "Avenir Next Condensed", sans-serif; }
+.pb-cell .font-mono-num { font-family: inherit; }
+.pb-house { background-color: #2F8F57; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85); }
+.pb-hotel { background-color: #C23B2E; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85); }
+/* the name printed on the cloth */
+.pb-brand { line-height: 1; font-weight: 800; opacity: 0.35; }
+/* a figurine: its foot marks the spot; the one to move has a ring of light under it */
+.pb-token::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -14%;
+  width: 150%;
+  height: 74%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), transparent);
+}
+.pb-token[data-turn]::before {
+  background: radial-gradient(closest-side, currentColor 46%, transparent 48%, transparent 58%, currentColor 60%, transparent 74%);
+  opacity: 0.85;
+  animation: pb-turn 1.3s ease-in-out infinite;
+}
+@keyframes pb-turn {
+  0%, 100% { transform: translateX(-50%) scale(0.94); opacity: 0.55; }
+  50% { transform: translateX(-50%) scale(1.12); opacity: 0.95; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pb-token[data-turn]::before { animation: none; }
+}
+.token-badge-ground { background: radial-gradient(circle at 50% 35%, #F8F0DD, #DDCBA6); }
+
+/* The house board: walnut frame with a brass line, felt cloth, printed paper cells */
+.pb-board[data-board="board_kvartal"] {
+  background: #2c1a10 url("./assets/images/kvartal_walnut.webp") 30% 20% / 160%;
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px #C9A056, 0 0 0 4px #3a2316, 0 0 0 5px #7a5a30, 0 16px 34px 6px rgba(0, 0, 0, 0.62);
+}
+[data-board="board_kvartal"] .pb-cell { border-radius: 3px; }
+[data-board="board_kvartal"] .pb-centre {
+  background:
+    radial-gradient(70% 60% at 42% 34%, rgba(255, 226, 160, 0.20), transparent 70%),
+    radial-gradient(90% 90% at 50% 50%, transparent 50%, rgba(0, 0, 0, 0.42)),
+    url("./assets/images/kvartal_felt.webp") center / 320px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.55);
+}
+[data-board="board_kvartal"] .pb-brand { color: #E9C578; opacity: 0.5; font-family: "Bitter", Georgia, serif; }
 .pb-card {
   background-color: var(--pb-card);
   color: var(--pb-card-ink);
@@ -660,6 +730,9 @@
   border-radius: 12px;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
 }
+.pb-drawn { border-top-width: 5px !important; }
+.pb-deck-chance { border-top-color: #B8372C !important; }
+.pb-deck-treasury { border-top-color: #2F5C9E !important; }
 .pb-card-auction { border-color: rgba(251, 191, 36, 0.65); }
 .pb-card-alert { border-color: rgba(251, 113, 133, 0.75); }
 /* the photo stays clear and melts into the card only under the street's name */
@@ -691,4 +764,329 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .phone-cell-pending { animation: none; }
+}
+
+/* The stock greys and cyan accents follow the style everywhere except the cyberpunk
+   one, which they were picked for. */
+[data-ui-theme="theme_dynasty"],
+[data-ui-theme="theme_medieval"],
+[data-ui-theme="theme_anime"],
+[data-ui-theme="theme_steampunk"],
+[data-ui-theme="theme_noir"] {
+  --color-slate-100: color-mix(in srgb, var(--t-text) 92%, var(--t-muted));
+  --color-slate-200: color-mix(in srgb, var(--t-text) 72%, var(--t-muted));
+  --color-slate-300: color-mix(in srgb, var(--t-text) 42%, var(--t-muted));
+  --color-slate-400: var(--t-muted);
+  --color-slate-500: color-mix(in srgb, var(--t-muted) 76%, var(--t-bg));
+  --color-slate-600: color-mix(in srgb, var(--t-muted) 50%, var(--t-bg));
+  --color-slate-700: color-mix(in srgb, var(--t-muted) 32%, var(--t-bg));
+  --color-slate-800: color-mix(in srgb, var(--t-muted) 20%, var(--t-bg));
+  --color-slate-900: var(--t-surface);
+  --color-slate-950: var(--t-surface-deep);
+  --color-cyan-100: color-mix(in srgb, var(--t-accent) 45%, white);
+  --color-cyan-200: color-mix(in srgb, var(--t-accent) 65%, white);
+  --color-cyan-300: color-mix(in srgb, var(--t-accent) 85%, white);
+  --color-cyan-400: var(--t-accent);
+  --color-cyan-500: color-mix(in srgb, var(--t-accent) 85%, black);
+  --color-cyan-950: color-mix(in srgb, var(--t-accent) 18%, var(--t-bg));
+}
+
+/* ============================================================================
+   «КВАРТАЛ»: a real board game on a table. Walnut, green felt, printed paper, brass.
+   ============================================================================ */
+[data-ui-theme="theme_kvartal"] {
+  --font-display: "Bitter", Georgia, serif;
+  --font-sans: "PT Sans", system-ui, sans-serif;
+  --font-mono: "PT Sans", system-ui, sans-serif;
+  --font-cell: "PT Sans Narrow", "PT Sans", sans-serif;
+  font-family: var(--font-sans);
+
+  /* The stock greys and signal colours, warmed up for wood and lamplight */
+  --color-white: #FFF7E6;
+  --color-black: #0E0704;
+  --color-slate-50: #FFF7E6;
+  --color-slate-100: #F7ECD6;
+  --color-slate-200: #EADBBF;
+  --color-slate-300: #DCC9A9;
+  --color-slate-400: #C9B292;
+  --color-slate-500: #A48C6E;
+  --color-slate-600: #7C644A;
+  --color-slate-700: #5C4430;
+  --color-slate-800: #432C1C;
+  --color-slate-900: #2A1A10;
+  --color-slate-950: #1A0F08;
+  --color-cyan-100: #FBEBC8;
+  --color-cyan-200: #F3DDA9;
+  --color-cyan-300: #E9C578;
+  --color-cyan-400: #DDB05A;
+  --color-cyan-500: #C79A4B;
+  --color-cyan-950: #35230F;
+  --color-sky-200: #CFE3EC;
+  --color-sky-300: #A9CEDF;
+  --color-sky-400: #7FB6CF;
+  --color-sky-500: #5E9FBE;
+  --color-amber-100: #FBEBC8;
+  --color-amber-200: #F3DDA9;
+  --color-amber-300: #EBCB84;
+  --color-amber-400: #DDB05A;
+  --color-amber-500: #C79A4B;
+  --color-amber-600: #A67A33;
+  --color-amber-950: #35230F;
+  --color-emerald-200: #C9E6C4;
+  --color-emerald-300: #A9D9A6;
+  --color-emerald-400: #7FBF86;
+  --color-emerald-500: #4C9A6A;
+  --color-emerald-600: #3E7F5B;
+  --color-emerald-950: #14301F;
+  --color-lime-300: #B9D69A;
+  --color-lime-400: #9CC47C;
+  --color-rose-100: #F9DDD3;
+  --color-rose-200: #F4C5B8;
+  --color-rose-300: #F0A392;
+  --color-rose-400: #DD7461;
+  --color-rose-500: #C4513D;
+  --color-rose-600: #A83F2E;
+  --color-rose-950: #3A1710;
+  --color-pink-200: #F2C9D2;
+  --color-pink-300: #E8A9B8;
+  --color-pink-400: #D9788F;
+  --color-pink-500: #C0587F;
+
+  --pb-press: rgba(247, 236, 214, 0.07);
+  --pb-line: rgba(212, 168, 96, 0.25);
+  --pb-money: #8A3A17;
+  --pb-good: #A9D9A6;
+  --pb-bad: #F0A392;
+  --pb-warn: #F0D28E;
+  --pb-chip: #F3E8D0;
+  --pb-chip-line: rgba(60, 36, 18, 0.35);
+  --pb-card: #F6ECD7;
+  --pb-card-ink: #241B12;
+  --pb-card-muted: #77614A;
+  --pb-card-line: rgba(60, 36, 18, 0.30);
+  --pb-card-tile: rgba(90, 58, 28, 0.10);
+  --pb-card-money: #8A3A17;
+  --pb-card-good: #1F7044;
+  --pb-card-bad: #A03122;
+  --pb-card-link: #8A3A17;
+}
+body[data-state] { font-family: var(--font-sans); }
+
+[data-ui-theme="theme_kvartal"] .font-display { letter-spacing: 0; }
+
+/* --- the table: walnut under one warm lamp --- */
+[data-ui-theme="theme_kvartal"] .on-table,
+[data-ui-theme="theme_kvartal"] .pb-screen {
+  background:
+    radial-gradient(120% 70% at 50% 34%, rgba(255, 196, 120, 0.20), transparent 60%),
+    radial-gradient(130% 90% at 50% 40%, transparent 40%, rgba(8, 4, 2, 0.72)),
+    url("./assets/images/kvartal_walnut.webp") center / cover #2a1a10;
+}
+
+/* --- buttons: brass plates and dark wood --- */
+[data-ui-theme="theme_kvartal"] .btn-theme-primary {
+  background: linear-gradient(180deg, #F0D28E 0%, #D9AC54 46%, #BE8C3C 100%);
+  color: #24150B;
+  border: 1px solid #80591F;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 225, 0.75), inset 0 -2px 3px rgba(92, 56, 14, 0.45), 0 4px 9px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 0 rgba(255, 243, 205, 0.55);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #F7DFA6 0%, #E2B862 46%, #C99845 100%);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-primary:active:not(:disabled) {
+  box-shadow: inset 0 2px 4px rgba(92, 56, 14, 0.55), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-primary:disabled { box-shadow: none; text-shadow: none; }
+[data-ui-theme="theme_kvartal"] .btn-theme-secondary {
+  background: linear-gradient(180deg, #3F7F5C, #2B6045 60%, #245039);
+  color: #F7ECD6;
+  border: 1px solid #173A28;
+  box-shadow: inset 0 1px 0 rgba(220, 255, 230, 0.30), 0 4px 9px rgba(0, 0, 0, 0.45);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-secondary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #4A8F69, #336E50 60%, #2A5C42);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-surface {
+  background: linear-gradient(180deg, #4B3020, #37220F 100%) #3a2416;
+  color: #F7ECD6;
+  border: 1px solid rgba(212, 168, 96, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 170, 0.14), 0 3px 7px rgba(0, 0, 0, 0.42);
+}
+[data-ui-theme="theme_kvartal"] .btn-theme-surface:hover:not(:disabled) {
+  background: linear-gradient(180deg, #5A3B28, #432B15 100%) #432b1a;
+}
+[data-ui-theme="theme_kvartal"] .tab-theme-active {
+  background: linear-gradient(180deg, #EBCB84, #C99A47);
+  color: #24150B;
+  border-radius: 7px;
+}
+
+/* --- phone play screen --- */
+[data-ui-theme="theme_kvartal"] .pb-chip {
+  color: #241B12;
+  border-radius: 5px;
+  background-image: url("./assets/images/kvartal_paper.webp");
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+}
+[data-ui-theme="theme_kvartal"] .pb-btn-done {
+  background: linear-gradient(180deg, #3E7F5B, #2A5F43 60%, #234F38);
+  color: #F7ECD6;
+  border-radius: 9px;
+  border: 1px solid #173a28;
+  box-shadow: inset 0 1px 0 rgba(220, 255, 230, 0.35), 0 4px 9px rgba(0, 0, 0, 0.5);
+}
+[data-ui-theme="theme_kvartal"] [data-testid="phone-feed"] {
+  background: rgba(22, 12, 6, 0.58);
+  border-radius: 8px;
+  padding: 5px 10px 6px;
+  margin-top: 12px;
+}
+[data-ui-theme="theme_kvartal"] .phone-dice-ready {
+  background: rgba(0, 0, 0, 0.18);
+  box-shadow: inset 0 0 0 1.5px rgba(235, 203, 132, 0.75);
+}
+
+/* --- printed paper: cards, deeds, letters. Inside, the greys turn into ink --- */
+[data-ui-theme="theme_kvartal"] .pb-card,
+[data-ui-theme="theme_kvartal"] .paper {
+  border-radius: 7px;
+  background-color: #F6ECD7;
+  background-image: url("./assets/images/kvartal_paper.webp");
+  border: 1px solid #cdb890;
+  box-shadow: 0 1px 0 #fff8e6 inset, 0 12px 24px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+[data-ui-theme="theme_kvartal"] .paper {
+  color: #241B12;
+  --t-text: #241B12;
+  --t-muted: #77614A;
+  --t-accent: #8A3A17;
+  --t-accent-hover: #A3481F;
+  --t-border: rgba(60, 36, 18, 0.28);
+  --t-border-strong: rgba(60, 36, 18, 0.55);
+  --t-surface: #F1E3C6;
+  --t-surface-deep: #EADAB9;
+  --t-surface-elev: #FBF4E4;
+  --color-white: #241B12;
+  --color-slate-100: #2E2318;
+  --color-slate-200: #3B2D1F;
+  --color-slate-300: #4F3E2C;
+  --color-slate-400: #77614A;
+  --color-slate-500: #8B745A;
+  --color-slate-600: #A8906F;
+  --color-slate-700: #C3AE8C;
+  --color-slate-800: #D6C4A3;
+  --color-slate-900: #EADAB9;
+  --color-slate-950: #EADAB9;
+  --color-cyan-200: #8A3A17;
+  --color-cyan-300: #8A3A17;
+  --color-cyan-400: #A3481F;
+  --color-amber-100: #5E3A10;
+  --color-amber-200: #6E4312;
+  --color-amber-300: #8A3A17;
+  --color-amber-400: #A3661B;
+  --color-emerald-200: #1F7044;
+  --color-emerald-300: #1F7044;
+  --color-emerald-400: #2C8455;
+  --color-rose-200: #A03122;
+  --color-rose-300: #A03122;
+  --color-rose-400: #B8372C;
+  --color-sky-300: #2F5C9E;
+  --color-lime-300: #4F7A2A;
+  --color-pink-200: #96395C;
+}
+/* buttons on paper stay the wooden and brass ones */
+[data-ui-theme="theme_kvartal"] .paper .btn-theme-surface { --color-white: #FFF7E6; --t-text: #F7ECD6; }
+
+/* --- themed scrollbar --- */
+[data-ui-theme="theme_kvartal"] ::-webkit-scrollbar-track { background: rgba(26, 15, 8, 0.4); }
+[data-ui-theme="theme_kvartal"] ::-webkit-scrollbar-thumb { background: rgba(212, 168, 96, 0.35); }
+
+/* ============================================================================
+   TITLE SCREEN: photo of the table, name on top, one stack of buttons under the thumb
+   ============================================================================ */
+.game-logo-word {
+  display: block;
+  font-family: var(--t-display-font);
+  font-weight: 800;
+  font-size: clamp(46px, 14.5vw, 60px);
+  line-height: 1;
+  letter-spacing: var(--t-display-tracking);
+  color: var(--t-accent);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+}
+.game-logo-tag {
+  margin-top: 8px;
+  font-size: 15px;
+  color: var(--t-text);
+  text-shadow: 0 1px 4px #000;
+}
+[data-ui-theme="theme_kvartal"] .game-logo-word {
+  color: #F3DDA9;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 0 #7a5420, 0 2px 0 #5c3c14, 0 6px 14px rgba(0, 0, 0, 0.6);
+}
+.title-hero { object-position: center; }
+.title-shade {
+  background: linear-gradient(180deg, var(--shade-mid) 0, transparent 26%, transparent 52%, var(--shade-mid) 74%, var(--shade-left) 100%);
+}
+.title-grid {
+  display: flex;
+  flex-direction: column;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+}
+.title-logo { margin-top: 14px; }
+.title-actions {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.title-rules {
+  color: var(--t-text);
+  background: color-mix(in srgb, var(--t-surface-deep) 72%, transparent);
+  border-radius: var(--t-btn-radius);
+}
+.title-mini {
+  min-height: 58px;
+  border-radius: var(--t-radius);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--t-text);
+  background: color-mix(in srgb, var(--t-surface) 76%, transparent);
+  border: 1px solid var(--t-border);
+}
+.title-mini:active { background: var(--t-surface-elev); }
+
+/* Wide screens: the name and the buttons on the left, the table on the right */
+@media (min-aspect-ratio: 9/10) {
+  .title-hero { object-position: right center; }
+  .title-shade {
+    background: linear-gradient(90deg, var(--shade-left) 0%, var(--shade-mid) 34%, transparent 62%);
+  }
+  .title-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 460px) 1fr;
+    grid-template-rows: auto 1fr auto 1fr;
+    padding: clamp(12px, 3vh, 28px) clamp(20px, 5vw, 72px);
+  }
+  .title-top { grid-column: 1 / -1; grid-row: 1; }
+  .title-logo { grid-row: 3; margin: 0; align-self: end; }
+  .title-actions { grid-row: 4; margin-top: clamp(14px, 4vh, 34px); align-content: start; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .title-wide { grid-column: 1 / -1; }
+  .game-logo-word { font-size: clamp(44px, 11vh, 88px); }
+  .game-logo-tag { font-size: clamp(14px, 2.3vh, 19px); }
+}
+/* A phone on its side: everything in one screen */
+@media (min-aspect-ratio: 9/10) and (max-height: 460px) {
+  .title-grid { grid-template-rows: auto auto 1fr; }
+  .title-logo { grid-row: 2; margin-top: 2px; }
+  .title-actions { grid-row: 3; margin-top: 10px; gap: 7px; }
+  .title-actions button { min-height: 44px; }
+  .game-logo-tag { display: none; }
 }

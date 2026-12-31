@@ -5,13 +5,15 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { Compass, Eye, LocateFixed, ScrollText } from 'lucide-react';
 import { compute3DCameraPreset, computeRaycasterNDC } from '../game/boardCamera';
 import { getBoardTiles, getEdition, getShopItemById } from '../game/catalog';
-import { getUiTheme } from '../game/themes';
+import { GAME_NAME, getUiTheme } from '../game/themes';
 import {
   apply3DBackground,
   type Background3DHandle,
+  type LightRig,
 } from '../game/threeBackgroundBuilder';
 import {
   BOARD_TOP_Y,
+  TILE_PITCH,
   TILE_SIZE,
   build3DBuilding,
   build3DToken,
@@ -22,6 +24,7 @@ import {
   disposeObject3D,
   getTileWorldCenter,
 } from '../game/threeBoardBuilder';
+import { TABLE_FONTS, loadTableTextures, ownerStrip } from '../game/threeTableBoard';
 import { build3DDie, getDieQuaternionForValue } from '../game/threeDiceBuilder';
 import {
   ActiveTurnMarker,
@@ -59,20 +62,23 @@ type CameraPreset = 'overview' | 'follow' | 'top';
  */
 function followCameraPose(c: THREE.Vector3, aspect: number): { target: THREE.Vector3; position: THREE.Vector3 } {
   const narrow = aspect < 1;
-  // portrait: a wider view (about a third of the board) so you see your token and its surroundings
-  const k = narrow ? 0.82 : 0.85;
+  // portrait: a wider view (about a third of the board), leaning inwards so the screen
+  // shows the board and not the table beside it
+  const k = narrow ? 0.62 : 0.85;
+  // the far side is seen at a flatter angle: lean in more there
+  const z = c.z * (narrow && c.z < 0 ? 0.4 : k);
   return {
-    target: new THREE.Vector3(c.x * k, 0.2, c.z * k),
-    position: new THREE.Vector3(c.x * (k + 0.03), narrow ? 13 : 6.2, c.z * (k + 0.03) + (narrow ? 9.4 : 4.8)),
+    target: new THREE.Vector3(c.x * k, 0.2, z),
+    position: new THREE.Vector3(c.x * (k + 0.03), narrow ? 13 : 6.2, z + c.z * 0.03 + (narrow ? 9.4 : 4.8)),
   };
 }
 
 const DEFAULT_3D_THEME: Board3DTheme = {
-  slabHex: '#0B1325',
-  innerHex: '#0D1930',
-  tileBgHex: '#101B33',
-  trimHex: '#00F0FF',
-  sculpture: 'tower',
+  slabHex: '#4A2D1B',
+  innerHex: '#1C4A37',
+  tileBgHex: '#F3E8D0',
+  trimHex: '#C79A4B',
+  sculpture: 'table',
 };
 
 const ATLAS_URLS = [
@@ -178,7 +184,7 @@ function createDiceGlowTexture(): THREE.CanvasTexture {
 export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   gameState,
   boardSkinId,
-  backgroundSkinId = 'bg_obsidian',
+  backgroundSkinId = 'bg_walnut',
   uiThemeId,
   rollingAnim = false,
   landscapeRotated = false,
@@ -199,6 +205,17 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       : 'overview'
   );
   const [atlasVersion, setAtlasVersion] = useState(0);
+  /** Photos of wood and cloth have arrived: the table and the board are drawn with them. */
+  const [photosReady, setPhotosReady] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    void loadTableTextures().then(() => {
+      if (mounted) setPhotosReady(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Tile faces are drawn on canvases: redraw them once the web fonts arrive,
   // or the first board keeps the browser's fallback font.
@@ -206,8 +223,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     if (typeof document === 'undefined' || !document.fonts) return;
     let cancelled = false;
     Promise.all(
-      ['800 32px "Manrope"', '700 32px "JetBrains Mono"', '800 32px "Unbounded"'].map((f) =>
-        document.fonts.load(f).catch(() => [])
+      ['800 32px "Manrope"', '700 32px "JetBrains Mono"', '800 32px "Unbounded"', ...TABLE_FONTS].map((f) =>
+        // Cyrillic comes in a file of its own: ask for it by a sample
+        document.fonts.load(f, 'Квартал 1').catch(() => [])
       )
     ).then(() => {
       if (!cancelled) setAtlasVersion((v) => v + 1);
@@ -259,7 +277,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   }, [gameState.ownership, gameState.players]);
 
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
-  const activeDiceSkin = activePlayer?.equipped.dice || 'dice_plasma';
+  const activeDiceSkin = activePlayer?.equipped.dice || 'dice_ivory';
   const lastDie1 = gameState.lastDice?.[0] ?? 5;
   const lastDie2 = gameState.lastDice?.[1] ?? 6;
   const latestLog = gameState.logs[0];
@@ -302,8 +320,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     } | null;
     highlightMesh: THREE.Mesh;
     centerLight: THREE.PointLight;
-    rimDir: THREE.DirectionalLight;
-    fillDir: THREE.DirectionalLight;
+    rig: LightRig;
+    /** The house board: a real thing on a table, so nothing on it glows. */
+    plain: boolean;
     tableMat: THREE.MeshStandardMaterial;
     requestRender: () => void;
     cameraGoalPos: THREE.Vector3 | null;
@@ -624,8 +643,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       } | null,
       highlightMesh,
       centerLight,
-      rimDir,
-      fillDir,
+      rig: { hemi, key: dirKey, rim: rimDir, fill: fillDir, shadows: !isSoftwareGl } satisfies LightRig,
+      plain: false,
       tableMat,
       cameraGoalPos: null as THREE.Vector3 | null,
       cameraGoalTarget: null as THREE.Vector3 | null,
@@ -724,7 +743,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         const gs = gameStateRef.current;
         const active = gs.phase === 'game_over' ? null : gs.players[gs.currentPlayerIndex];
         const activeEntry = active ? ctxObj.tokenObjects.get(active.id) : undefined;
-        if (active && activeEntry) ctxObj.turnMarker.setColor(active.color);
+        if (active && activeEntry) ctxObj.turnMarker.setColor(active.color, ctxObj.plain);
         ctxObj.turnMarker.update(
           elapsed,
           activeEntry ? activeEntry.group.position : null,
@@ -749,8 +768,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           bd.settleProgress = Math.min(1, bd.settleProgress + (isSoftwareGl ? 1 : dt * 4.5));
           bd.d1.quaternion.slerp(bd.q1, bd.settleProgress);
           bd.d2.quaternion.slerp(bd.q2, bd.settleProgress);
-          bd.d1.position.y = THREE.MathUtils.lerp(bd.d1.position.y, 0.56, bd.settleProgress);
-          bd.d2.position.y = THREE.MathUtils.lerp(bd.d2.position.y, 0.56, bd.settleProgress);
+          const restY = ctxObj.plain ? 0.68 : 0.56; // on the cloth, not sunk into it
+          bd.d1.position.y = THREE.MathUtils.lerp(bd.d1.position.y, restY, bd.settleProgress);
+          bd.d2.position.y = THREE.MathUtils.lerp(bd.d2.position.y, restY, bd.settleProgress);
           if (bd.settleProgress < 1) needsMoreFrames = true;
         }
       }
@@ -764,7 +784,20 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         ctxObj.d2Aura.position.copy(ctxObj.boardDice.d2.position);
       }
 
-      if (canRollRef.current && !rollingRef.current) {
+      if (ctxObj.plain) {
+        // a brass ring on the cloth breathes under dice that wait for a tap, nothing else
+        const waiting = canRollRef.current && !rollingRef.current;
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4.4);
+        padMat.opacity = waiting ? 0.45 + pulse * 0.5 : 0;
+        ctxObj.diceGlowLight.intensity = 0;
+        ctxObj.d1Aura.visible = false;
+        ctxObj.d2Aura.visible = false;
+        if (ctxObj.boardDice) {
+          const s = waiting ? 1 + 0.05 * pulse : 1;
+          ctxObj.boardDice.d1.scale.setScalar(s);
+          ctxObj.boardDice.d2.scale.setScalar(s);
+        }
+      } else if (canRollRef.current && !rollingRef.current) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2);
         padMat.opacity = 0.56 + pulse * 0.4;
         ctxObj.diceGlowLight.intensity = 2.6 + pulse * 2.2;
@@ -1039,14 +1072,14 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       ctx.scene,
       ctx.bgGroup,
       ctx.tableMat,
-      ctx.rimDir,
-      ctx.fillDir,
+      ctx.rig,
       backgroundSkinId,
       ctx.maxAnisotropy,
-      disposeObject3D
+      disposeObject3D,
+      (getShopItemById(boardSkinId)?.board3D ?? DEFAULT_3D_THEME).sculpture === 'table'
     );
     ctx.requestRender();
-  }, [backgroundSkinId]);
+  }, [backgroundSkinId, boardSkinId, photosReady]);
 
   // Rebuild photo-faithful themed 3D board assembly, 40 tiles, owner crest sprites & buildings
   useEffect(() => {
@@ -1061,6 +1094,10 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     const edition = getEdition(gameState.editionId);
     const tiles = getBoardTiles(gameState.editionId);
 
+    const plain = theme.sculpture === 'table';
+    ctx.plain = plain;
+    ctx.centerLight.intensity = plain ? 0 : 1.25;
+    (ctx.highlightMesh.material as THREE.MeshBasicMaterial).color.set(plain ? '#EBCB84' : '#FACC15');
     ctx.centerLight.color.set(accentHex);
     (ctx.dicePadRing.material as THREE.MeshBasicMaterial).color.set(accentHex);
     ctx.diceGlowLight.color.set(accentHex);
@@ -1080,26 +1117,29 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     ownerCrestTexturesRef.current = [];
 
     // 1. Photo-faithful themed board slab, outer frame trim, textured court & centerpiece landmark
-    const assembly = buildThemedBoardAssembly(theme, accentHex, secondaryHex, ctx.maxAnisotropy);
+    const assembly = buildThemedBoardAssembly(theme, accentHex, secondaryHex, ctx.maxAnisotropy, edition.name);
     ctx.boardGroup.add(assembly);
 
     // 2. Edition plaque positioned cleanly behind centerpiece landmark so Chronicle & dice stay unobstructed
-    const logoPlane = createCenterLogoPlane(
-      edition.name,
-      edition.tagline,
-      accentHex,
-      edition.currencySymbol,
-      ctx.maxAnisotropy,
-      `${uiTheme.logoOverline} ${uiTheme.logoTitle}`,
-      `${uiTheme.surfaceHex}E8`
-    );
-    logoPlane.position.set(0, 0.175, -3.25);
-    logoPlane.scale.set(0.80, 0.68, 1);
-    ctx.boardGroup.add(logoPlane);
+    // (the house board has the name printed on its cloth)
+    if (!plain) {
+      const logoPlane = createCenterLogoPlane(
+        edition.name,
+        edition.tagline,
+        accentHex,
+        edition.currencySymbol,
+        ctx.maxAnisotropy,
+        GAME_NAME,
+        `${uiTheme.surfaceHex}E8`
+      );
+      logoPlane.position.set(0, 0.175, -3.25);
+      logoPlane.scale.set(0.80, 0.68, 1);
+      ctx.boardGroup.add(logoPlane);
+    }
 
     // 3. Build 1 cached owner crest CanvasTexture per player who owns at least 1 property
     const ownerTexByPlayerId = new Map<string, THREE.CanvasTexture>();
-    for (const p of gameState.players) {
+    for (const p of plain ? [] : gameState.players) {
       const tex = createOwnerCrestTexture(
         p.equipped.token,
         p.color,
@@ -1117,11 +1157,13 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       theme.sculpture === 'compass' ||
       theme.sculpture === 'spire';
     const tileSideMat = new THREE.MeshStandardMaterial({
-      color: isLightBoard ? '#CBD5E1' : '#1E293B',
+      color: plain ? '#E4D3B2' : isLightBoard ? '#CBD5E1' : '#1E293B',
       roughness: 0.7,
-      metalness: 0.18,
+      metalness: plain ? 0 : 0.18,
     });
-    const tileGeo = new THREE.BoxGeometry(TILE_SIZE, 0.16, TILE_SIZE);
+    // printed cells lie edge to edge, the others are raised plates with gaps
+    const tileSide = plain ? TILE_PITCH - 0.012 : TILE_SIZE;
+    const tileGeo = new THREE.BoxGeometry(tileSide, 0.16, tileSide);
     // Owned tiles: glowing side walls + neon underglow in the owner's colour
     const ownerSideMats = new Map<string, THREE.MeshStandardMaterial>();
     const ownerSideMat = (hex: string, mortgaged: boolean) => {
@@ -1162,20 +1204,20 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         map: topTex,
         emissive: '#FFFFFF',
         emissiveMap: topTex,
-        emissiveIntensity: isLightBoard ? 0.30 : 0.44,
-        roughness: 0.94,
+        emissiveIntensity: plain ? 0.05 : isLightBoard ? 0.30 : 0.44,
+        roughness: plain ? 0.62 : 0.94,
         metalness: 0.0,
         envMapIntensity: 0.04,
       });
 
-      const sideMat = owner ? ownerSideMat(owner.color, !!own?.mortgaged) : tileSideMat;
+      const sideMat = owner && !plain ? ownerSideMat(owner.color, !!own?.mortgaged) : tileSideMat;
       const materials = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
 
       const mesh = new THREE.Mesh(tileGeo, materials);
       const center = getTileWorldCenter(tile);
       // Owned tiles sit a touch higher, so they read as "claimed"
-      mesh.position.set(center.x, BOARD_TOP_Y - 0.08 + (owner && !own?.mortgaged ? 0.03 : 0), center.z);
-      if (owner && !own?.mortgaged) {
+      mesh.position.set(center.x, BOARD_TOP_Y - 0.08 + (owner && !own?.mortgaged && !plain ? 0.03 : 0), center.z);
+      if (owner && !own?.mortgaged && !plain) {
         const glow = new THREE.Mesh(
           glowGeo,
           new THREE.MeshBasicMaterial({
@@ -1198,7 +1240,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
       // Solid owner-colour band along the tile's inner edge: ownership reads at a glance
       if (owner) {
-        const band = new THREE.Mesh(
+        const band = plain ? ownerStrip(own?.mortgaged ? '#8B7A66' : owner.color, TILE_PITCH * 0.92) : new THREE.Mesh(
           ownerBandGeo,
           new THREE.MeshStandardMaterial({
             color: own?.mortgaged ? '#475569' : owner.color,
@@ -1271,16 +1313,20 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         tile.side === 'bottom' ? 0 : tile.side === 'top' ? Math.PI : tile.side === 'left' ? -Math.PI / 2 : Math.PI / 2;
 
       for (let i = 0; i < count; i++) {
-        const bldg = build3DBuilding(isHotel, ownerColor);
+        const bldg = build3DBuilding(isHotel, ownerColor, plain);
         // Big enough to read from the overview camera
         const targetScale = isHotel ? 1.35 : 1.32;
         bldg.scale.setScalar(targetScale);
-        bldg.rotation.y = facing;
+        bldg.rotation.y = plain ? 0 : facing;
         const isNew = prevHouses !== null && (isHotel ? before < 5 : i >= before || before >= 5);
         const spread = (i - (count - 1) / 2) * 0.3;
         let bx = center.x;
         let bz = center.z;
-        if (tile.side === 'bottom') {
+        if (plain) {
+          // every printed cell has its colour band at the far edge: houses stand on it
+          bx += spread;
+          bz -= 0.53;
+        } else if (tile.side === 'bottom') {
           bx += spread;
           bz -= 0.48;
         } else if (tile.side === 'top') {
@@ -1305,7 +1351,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     ctx.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boardSkinId, uiThemeId, gameState.editionId, ownershipSignature, gameState.currencySymbol, atlasVersion]);
+  }, [boardSkinId, uiThemeId, gameState.editionId, ownershipSignature, gameState.currencySymbol, atlasVersion, photosReady]);
 
   // Sync live 3D engraved dice sitting on the board's inner court
   useEffect(() => {
@@ -1319,12 +1365,13 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       disposeObject3D(ctx.diceGroup);
       ctx.diceGroup.clear();
       const d1 = build3DDie(activeDiceSkin, 0.84, ctx.maxAnisotropy);
-      d1.position.set(-0.96, 0.56, 2.24);
+      const restY = ctx.plain ? 0.68 : 0.56;
+      d1.position.set(-0.96, restY, 2.24);
       d1.quaternion.copy(q1);
       ctx.diceGroup.add(d1);
 
       const d2 = build3DDie(activeDiceSkin, 0.84, ctx.maxAnisotropy);
-      d2.position.set(0.96, 0.56, 2.24);
+      d2.position.set(0.96, restY, 2.24);
       d2.quaternion.copy(q2);
       ctx.diceGroup.add(d2);
 
@@ -1343,7 +1390,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     }
 
     ctx.requestRender();
-  }, [activeDiceSkin, lastDie1, lastDie2, rollingAnim]);
+  }, [activeDiceSkin, lastDie1, lastDie2, rollingAnim, boardSkinId]);
 
   useEffect(() => {
     sceneCtxRef.current?.requestRender();
@@ -1563,7 +1610,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       <div ref={mountRef} className="relative z-0 w-full h-full" />
 
       {contextLost && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#060C1A]/90 text-xs text-slate-200 p-4 text-center">
+        <div className="absolute inset-0 z-30 flex items-center justify-center theme-surface-deep text-[13px] p-4 text-center">
           Восстанавливаем 3D-сцену доски...
         </div>
       )}
@@ -1583,7 +1630,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
             title="3D Обзор"
           >
             <Compass className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-            <span className="hidden sm:inline">Обзор</span>
+            <span className="hidden sm:inline [@media(max-height:520px)]:hidden">Обзор</span>
           </button>
           <button
             type="button"
@@ -1596,7 +1643,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
             title="Камера за игроком"
           >
             <LocateFixed className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-            <span className="hidden sm:inline">Игрок</span>
+            <span className="hidden sm:inline [@media(max-height:520px)]:hidden">Игрок</span>
           </button>
           <button
             type="button"
@@ -1609,7 +1656,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
             title="Вид сверху"
           >
             <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-            <span className="hidden sm:inline">Сверху</span>
+            <span className="hidden sm:inline [@media(max-height:520px)]:hidden">Сверху</span>
           </button>
         </div>
 
@@ -1625,10 +1672,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
               onClick={onOpenChronicle}
               data-testid="board-3d-chronicle-btn"
               aria-label="Открыть хронику партии"
-              style={{ backgroundColor: 'rgba(7, 11, 22, 0.92)' }}
-              className="w-full px-2.5 py-1.5 rounded-xl border border-white/20 hover:border-[var(--t-accent)]/70 shadow-xl text-left transition-colors active:scale-[0.98]"
+              className="pb-card w-full px-2.5 py-1.5 text-left transition-transform active:scale-[0.98]"
             >
-              <div className="flex items-center justify-between gap-2 text-[9.5px] font-bold theme-accent-text leading-none">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-bold leading-none">
                 <span className="inline-flex items-center gap-1 min-w-0 flex-1">
                   <ScrollText className="w-3 h-3 shrink-0" />
                   <span className="truncate">
@@ -1637,9 +1683,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
                       : `Хроника · Ход ${gameState.turnNumber}`}
                   </span>
                 </span>
-                <span className="text-[9px] text-slate-400 shrink-0">Открыть ›</span>
+                <span className="text-[10.5px] text-[var(--pb-card-muted)] shrink-0">Открыть ›</span>
               </div>
-              <div className="text-[10px] sm:text-[11px] text-slate-200 line-clamp-2 leading-tight mt-0.5">
+              <div className="text-[11.5px] line-clamp-2 leading-tight mt-1">
                 {gameState.lastCard
                   ? gameState.lastCard.description
                   : latestLog?.text || 'Нажмите, чтобы открыть хронику партии'}
@@ -1650,7 +1696,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
         {/* Subtle top-left interaction hint on desktop */}
         <div className="pointer-events-none hidden lg:block absolute top-2 left-2 theme-surface px-2.5 py-1 text-[10px] font-medium theme-muted">
-          Нажмите на светящиеся кубики — бросок · Клик по городу — карточка
+          Нажмите на кубики — бросок · на улицу — карточка
         </div>
       </div>
     </div>

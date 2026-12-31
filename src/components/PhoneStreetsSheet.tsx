@@ -15,7 +15,7 @@ import {
   hasFullMonopoly,
 } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState } from '../game/types';
-import { tileAccent } from './PhoneBoard2D';
+import { tileAccent } from './Board2D';
 
 const fmt = (n: number) => n.toLocaleString('ru-RU');
 

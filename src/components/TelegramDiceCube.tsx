@@ -3,6 +3,7 @@ import {
   advanceCubeRollRotation,
   clampDieValue,
   CUBE_FACE_VALUES,
+  cubeFaceShade,
   CubeEulerDeg,
   getTargetCubeRotationDeg,
 } from '../game/diceCubeMath';
@@ -20,7 +21,7 @@ export const TelegramDiceCube: React.FC<{
   canRoll?: boolean;
 }> = ({
   value,
-  diceSkinId = 'dice_plasma',
+  diceSkinId = 'dice_ivory',
   rolling = false,
   rollSeq = 0,
   size = 44,
@@ -169,8 +170,10 @@ export const TelegramDiceCube: React.FC<{
       : '';
 
   // Subtle presentation isometric tilt so 3D depth & beveled edges are always visible at rest
-  const restingTiltX = dieIndex === 0 ? -13 : -11;
-  const restingTiltY = dieIndex === 0 ? 14 : -14;
+  const restingTiltX = dieIndex === 0 ? -24 : -22;
+  const restingTiltY = dieIndex === 0 ? 24 : -30;
+  /** Dice that give no light of their own just lie on the table. */
+  const plain = spec.emissiveIntensity === 0;
 
   const faceConfigs: Array<{ face: number; transform: string }> = [
     { face: 1, transform: `translateZ(${half}px)` },
@@ -182,9 +185,9 @@ export const TelegramDiceCube: React.FC<{
   ];
 
   const boxGlow =
-    impactGlow || canRoll || phase !== 'idle'
+    !plain && (impactGlow || canRoll || phase !== 'idle')
       ? `0 0 ${impactGlow ? 18 : 11}px ${spec.pipGlowHex}${impactGlow ? 'cc' : '66'}`
-      : `0 4px 10px rgba(0,0,0,0.45)`;
+      : 'none';
 
   return (
     <div
@@ -206,7 +209,7 @@ export const TelegramDiceCube: React.FC<{
           width: Math.round(cubeSize * 0.96),
           height: Math.max(6, Math.round(cubeSize * 0.24)),
           background:
-            impactGlow || canRoll
+            !plain && (impactGlow || canRoll)
               ? `radial-gradient(ellipse at center, ${spec.pipGlowHex}99 0%, rgba(2,6,23,0.75) 60%, transparent 100%)`
               : 'radial-gradient(ellipse at center, rgba(2,6,23,0.85) 0%, rgba(2,6,23,0.35) 60%, transparent 100%)',
           filter: 'blur(2px)',
@@ -286,8 +289,8 @@ export const TelegramDiceCube: React.FC<{
                     backfaceVisibility: 'hidden',
                     overflow: 'hidden',
                     backgroundColor: spec.baseHex,
-                    border: `1.5px solid ${spec.frameHex}`,
-                    boxShadow: `inset 0 0 6px rgba(0,0,0,0.45), ${boxGlow}`,
+                    border: `${plain ? 1 : 1.5}px solid ${spec.frameHex}`,
+                    boxShadow: boxGlow,
                   }}
                 >
                   {url ? (
@@ -307,6 +310,19 @@ export const TelegramDiceCube: React.FC<{
                       {face}
                     </div>
                   )}
+                  {(() => {
+                    const shade = cubeFaceShade(face, rot, { x: restingTiltX, y: restingTiltY });
+                    return (
+                      <span
+                        className="absolute inset-0"
+                        style={{
+                          backgroundColor: shade < 0 ? '#1A0D05' : '#FFFFFF',
+                          opacity: Math.abs(shade) * 1.6,
+                          transition: `opacity ${transitionMs}ms ease-out`,
+                        }}
+                      />
+                    );
+                  })()}
                 </div>
               );
             })}

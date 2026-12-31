@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 export type DiceEngravingMotif =
+  | 'classic'
   | 'hex'
   | 'diamond'
   | 'spark'
@@ -29,6 +30,23 @@ export interface Dice3DStyleSpec {
 }
 
 export const DICE_STYLE_SPECS: Record<string, Dice3DStyleSpec> = {
+  // Plain bone dice: drilled black pips, no border, no light of their own
+  dice_ivory: {
+    id: 'dice_ivory',
+    baseHex: '#F3E7CE',
+    edgeHex: '#FFFAF0',
+    frameHex: '#DECBA6',
+    pipHex: '#1C110B',
+    pipGlowHex: '#000000',
+    emissiveIntensity: 0,
+    roughness: 0.32,
+    metalness: 0,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.25,
+    motif: 'classic',
+    lightBody: true,
+    bumpScale: 2,
+  },
   dice_plasma: {
     id: 'dice_plasma',
     baseHex: '#0C172C',
@@ -172,7 +190,7 @@ export function getDiceStyleSpec(diceSkinId?: string): Dice3DStyleSpec {
   if (diceSkinId && diceSkinId in DICE_STYLE_SPECS) {
     return DICE_STYLE_SPECS[diceSkinId];
   }
-  return DICE_STYLE_SPECS.dice_plasma;
+  return DICE_STYLE_SPECS.dice_ivory;
 }
 
 // Standard opposing faces sum to 7:
@@ -343,6 +361,7 @@ function drawEngravedBorder(
   size: number,
   mode: 'albedo' | 'bump' | 'emissive'
 ) {
+  if (spec.motif === 'classic') return;
   const m = 28;
   const s = size - m * 2;
   const strokeColor =
@@ -524,6 +543,24 @@ function drawEngravedPip(
   r: number,
   mode: 'albedo' | 'bump' | 'emissive'
 ) {
+  if (spec.motif === 'classic') {
+    if (mode === 'emissive') return;
+    // a drilled hollow: darkest at the shaded upper edge, a lit rim below
+    const g = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.28, r * 0.08, cx, cy, r);
+    if (mode === 'bump') {
+      g.addColorStop(0, '#000000');
+      g.addColorStop(1, '#909090');
+    } else {
+      g.addColorStop(0, '#120B07');
+      g.addColorStop(0.75, '#2C1B12');
+      g.addColorStop(1, '#5A4030');
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
   ctx.save();
   const mainFill = mode === 'bump' ? '#121212' : mode === 'emissive' ? spec.pipGlowHex : spec.pipHex;
   const accentStroke =
@@ -699,7 +736,7 @@ function createDieFaceTextures(
   bgGrad.addColorStop(0, spec.edgeHex);
   bgGrad.addColorStop(0.58, spec.baseHex);
   bgGrad.addColorStop(1, spec.lightBody ? spec.edgeHex : '#050811');
-  aCtx.fillStyle = bgGrad;
+  aCtx.fillStyle = spec.motif === 'classic' ? '#F6ECD6' : bgGrad;
   aCtx.fillRect(0, 0, size, size);
 
   // Subtle surface grain / texture per style
@@ -859,7 +896,7 @@ export function getDieFaceDataUrl(diceSkinId: string, value: number): string | n
   );
   bgGrad.addColorStop(0, spec.edgeHex);
   bgGrad.addColorStop(0.58, spec.baseHex);
-  bgGrad.addColorStop(1, spec.lightBody ? spec.edgeHex : '#050811');
+  bgGrad.addColorStop(1, spec.motif === 'classic' ? spec.frameHex : spec.lightBody ? spec.edgeHex : '#050811');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, size, size);
 
@@ -892,6 +929,16 @@ export function getDieFaceDataUrl(diceSkinId: string, value: number): string | n
     drawEngravedPip(ctx, spec, nx * 256, ny * 256, pipRadius, 'albedo');
   }
   ctx.restore();
+
+  if (spec.motif === 'classic') {
+    // worn, slightly darker edges instead of a glossy sheen
+    ctx.strokeStyle = 'rgba(196, 168, 120, 0.55)';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(0, 0, size, size);
+    const plain = canvas.toDataURL('image/png');
+    faceDataUrlCache.set(cacheKey, plain);
+    return plain;
+  }
 
   // Soft glossy top-left bevel sheen
   const sheen = ctx.createLinearGradient(0, 0, size, size);

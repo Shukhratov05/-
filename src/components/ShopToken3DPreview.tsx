@@ -8,8 +8,11 @@ import {
   build3DToken,
   buildThemedBoardAssembly,
   disposeObject3D,
+  TILE_PITCH,
+  createTileFaceTexture,
   getTileWorldCenter,
 } from '../game/threeBoardBuilder';
+import { loadTableTextures } from '../game/threeTableBoard';
 import { apply3DBackground } from '../game/threeBackgroundBuilder';
 import { DISTRICT_COLORS, getBoardTiles, getShopItemById } from '../game/catalog';
 import type { Board3DTheme } from '../game/types';
@@ -50,11 +53,11 @@ type SnapshotJob =
 
 
 const FALLBACK_BOARD_THEME: Board3DTheme = {
-  slabHex: '#0B1325',
-  innerHex: '#0D1930',
-  tileBgHex: '#101B33',
-  trimHex: '#00F0FF',
-  sculpture: 'tower',
+  slabHex: '#4A2D1B',
+  innerHex: '#1C4A37',
+  tileBgHex: '#F3E8D0',
+  trimHex: '#C79A4B',
+  sculpture: 'table',
 };
 
 /**
@@ -73,7 +76,8 @@ function renderBoardScene(
   renderer.setSize(w * 2, h * 2, false);
   const scene = new THREE.Scene();
   scene.environment = envTexture;
-  scene.add(new THREE.HemisphereLight('#E6F0FF', '#1E293B', 0.96));
+  const hemi = new THREE.HemisphereLight('#E6F0FF', '#1E293B', 0.96);
+  scene.add(hemi);
   const key = new THREE.DirectionalLight('#FFF8EC', 1.5);
   key.position.set(14, 24, -9);
   scene.add(key);
@@ -90,7 +94,8 @@ function renderBoardScene(
   scene.add(table);
   const bgGroup = new THREE.Group();
   scene.add(bgGroup);
-  apply3DBackground(scene, bgGroup, tableMat, rim, fill, backgroundId, maxAniso, disposeObject3D);
+  apply3DBackground(scene, bgGroup, tableMat, { hemi, key, rim, fill, shadows: true }, backgroundId, maxAniso, disposeObject3D,
+    getShopItemById(boardSkinId)?.board3D?.sculpture === 'table');
 
   const item = getShopItemById(boardSkinId);
   const theme = item?.board3D ?? FALLBACK_BOARD_THEME;
@@ -103,8 +108,21 @@ function renderBoardScene(
   const stripeGeo = new THREE.BoxGeometry(TILE_SIZE * 0.92, 0.02, TILE_SIZE * 0.26);
   const baseMat = new THREE.MeshStandardMaterial({ color: theme.tileBgHex, roughness: 0.6, metalness: 0.2 });
   const stripeMats = new Map<string, THREE.MeshStandardMaterial>();
+  const printed = theme.sculpture === 'table';
+  const printedGeo = new THREE.BoxGeometry(TILE_PITCH - 0.012, 0.16, TILE_PITCH - 0.012);
+  const paperEdge = new THREE.MeshStandardMaterial({ color: '#E4D3B2', roughness: 0.8 });
   for (const tile of getBoardTiles('world')) {
     const c = getTileWorldCenter(tile);
+    if (printed) {
+      const face = new THREE.MeshStandardMaterial({
+        map: createTileFaceTexture(tile, theme, null, 0, false, new Map(), 'M', maxAniso),
+        roughness: 0.62,
+      });
+      const cell = new THREE.Mesh(printedGeo, [paperEdge, paperEdge, face, paperEdge, paperEdge, paperEdge]);
+      cell.position.set(c.x, BOARD_TOP_Y - 0.08, c.z);
+      board.add(cell);
+      continue;
+    }
     const mesh = new THREE.Mesh(tileGeo, baseMat);
     mesh.position.set(c.x, BOARD_TOP_Y - 0.08, c.z);
     board.add(mesh);
@@ -146,7 +164,9 @@ const snapshotCache = new Map<string, string>();
 let pendingQueue: SnapshotJob[] = [];
 let flushScheduled = false;
 
-function flushSnapshots() {
+async function flushSnapshots() {
+  // the walnut table and its board are drawn with photos: wait for them first
+  if (pendingQueue.some((j) => j.kind === 'scene')) await loadTableTextures();
   flushScheduled = false;
   const batch = pendingQueue;
   pendingQueue = [];
@@ -174,23 +194,24 @@ function flushSnapshots() {
 
     const scene = new THREE.Scene();
     scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.7;
 
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 1.0);
+    const hemi = new THREE.HemisphereLight('#FFF1DC', '#2A1A10', 0.6);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFF7ED', 1.85);
+    const keyLight = new THREE.DirectionalLight('#FFE9CC', 1.5);
     keyLight.position.set(2.6, 4.0, 2.9);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.05);
+    const rimLight = new THREE.DirectionalLight('#FFD9A6', 0.7);
     rimLight.position.set(-2.6, 2.2, -2.4);
     scene.add(rimLight);
 
     // Subtle reflective studio showcase disc (shown for tokens & dice pair, hidden for single HUD die)
     const stageMat = new THREE.MeshPhysicalMaterial({
-      color: '#0D1528',
-      roughness: 0.48,
-      metalness: 0.42,
+      color: '#3B2416',
+      roughness: 0.4,
+      metalness: 0,
       clearcoat: 0.5,
     });
     const stage = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.05, 36), stageMat);
@@ -330,7 +351,7 @@ function enqueueSnapshot(job: SnapshotJob): Promise<string | null> {
     pendingQueue.push({ ...job, resolve } as SnapshotJob);
     if (!flushScheduled) {
       flushScheduled = true;
-      queueMicrotask(flushSnapshots);
+      queueMicrotask(() => void flushSnapshots());
     }
   });
 }
@@ -368,7 +389,7 @@ export const ShopToken3DPreview: React.FC<{
     <div
       className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
       style={{
-        background: `radial-gradient(circle at 50% 42%, ${accentHex}34 0%, ${secondaryHex}1a 48%, #070C18 90%)`,
+        background: `radial-gradient(circle at 50% 42%, ${accentHex}34 0%, ${secondaryHex}1a 48%, var(--t-surface-deep) 90%)`,
       }}
     >
       {src ? (
@@ -391,8 +412,7 @@ export const ShopScene3DPreview: React.FC<{
   boardSkinId: string;
   backgroundId: string;
   name: string;
-  badge: string;
-}> = ({ boardSkinId, backgroundId, name, badge }) => {
+}> = ({ boardSkinId, backgroundId, name }) => {
   const cacheKey = `scene_${boardSkinId}_${backgroundId}`;
   const [src, setSrc] = useState<string | null>(() => snapshotCache.get(cacheKey) ?? null);
 
@@ -413,15 +433,12 @@ export const ShopScene3DPreview: React.FC<{
   }, [cacheKey, boardSkinId, backgroundId]);
 
   return (
-    <div className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden bg-[#070C18] flex items-center justify-center">
+    <div className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden bg-[var(--t-surface-deep)] flex items-center justify-center">
       {src ? (
         <img src={src} alt={name} className="w-full h-full object-cover select-none pointer-events-none" />
       ) : (
         <div className="w-10 h-10 rounded-lg border-2 border-white/20 animate-pulse" />
       )}
-      <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-cyan-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
-        {badge}
-      </span>
     </div>
   );
 };
@@ -458,7 +475,7 @@ export const ShopDice3DPreview: React.FC<{
     <div
       className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
       style={{
-        background: `radial-gradient(circle at 50% 40%, ${accentHex}30 0%, ${secondaryHex}1c 50%, #070C18 92%)`,
+        background: `radial-gradient(circle at 50% 40%, ${accentHex}30 0%, ${secondaryHex}1c 50%, var(--t-surface-deep) 92%)`,
       }}
     >
       {src ? (
@@ -473,9 +490,6 @@ export const ShopDice3DPreview: React.FC<{
           style={{ borderColor: accentHex, backgroundColor: `${accentHex}20` }}
         />
       )}
-      <span className="absolute bottom-1.5 right-2 text-[10px] font-bold text-amber-200 bg-black/65 border border-white/10 px-1.5 py-0.5 rounded">
-        3D Гравировка
-      </span>
     </div>
   );
 };
@@ -485,7 +499,7 @@ export const Dice3DView: React.FC<{
   diceSkinId?: string;
   rolling?: boolean;
   size?: number;
-}> = ({ value, diceSkinId = 'dice_plasma', rolling = false, size = 56 }) => {
+}> = ({ value, diceSkinId = 'dice_ivory', rolling = false, size = 56 }) => {
   const safeVal = Math.max(1, Math.min(6, Math.round(value || 1)));
   const spec = getDiceStyleSpec(diceSkinId);
   const cacheKey = `dice_single_${spec.id}_${safeVal}`;

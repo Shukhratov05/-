@@ -7,9 +7,10 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { DISTRICT_COLORS, getBoardTiles } from '../game/catalog';
+import { getBoardTiles } from '../game/catalog';
 import { getPlayerActionHints, groupHasBuildings, type ProposeTradeInput } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TradeOffer } from '../game/types';
+import { tileAccent } from './Board2D';
 
 export interface TradeModalProps {
   open: boolean;
@@ -144,11 +145,7 @@ export function TradeModal({
         {list.map((tile) => {
           const own = gameState.ownership[tile.id];
           const selected = selectedIds.includes(tile.id);
-          const stripeHex = tile.group
-            ? DISTRICT_COLORS[tile.group].hex
-            : tile.kind === 'station'
-            ? '#38BDF8'
-            : '#A3E635';
+          const stripeHex = tileAccent(tile);
           const prog = tile.group ? hints.colorGroupProgress[tile.group] : null;
 
           return (
@@ -185,7 +182,7 @@ export function TradeModal({
               <span
                 className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] font-bold shrink-0 ${
                   selected
-                    ? 'bg-cyan-400 border-cyan-300 text-slate-950'
+                    ? 'tab-theme-active border-transparent'
                     : 'border-white/25 text-transparent'
                 }`}
               >

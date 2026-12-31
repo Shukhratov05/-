@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildTokenFigure } from './tokenModels';
 import { buildHotel, buildHouse } from './threeFigures';
 import { DISTRICT_COLORS } from './catalog';
+import { buildTableBoard, buildWoodenHotel, buildWoodenHouse, createPrintedTileTexture } from './threeTableBoard';
 import type { Board3DTheme, BoardTile } from './types';
 
 export const TILE_PITCH = 1.46;
@@ -92,10 +93,9 @@ function createContactShadow(radius = 0.36): THREE.Mesh {
 }
 
 /**
- * Helper to create a smooth turned pedestal base with a recessed glowing player ring.
+ * Turned ebony stand with an enamel ring in the player's colour.
  */
 function addSculptedPedestal(root: THREE.Group, playerColorHex: string): void {
-  const playerColor = new THREE.Color(playerColorHex);
   const pts = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.32, 0.0),
@@ -105,28 +105,34 @@ function addSculptedPedestal(root: THREE.Group, playerColorHex: string): void {
     new THREE.Vector2(0.24, 0.09),
     new THREE.Vector2(0.0, 0.09),
   ];
-  const baseGeo = new THREE.LatheGeometry(pts, 32);
-  const baseMat = new THREE.MeshPhysicalMaterial({
-    color: '#111827',
-    roughness: 0.38,
-    metalness: 0.55,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.22,
-  });
-  const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+  const baseMesh = new THREE.Mesh(
+    new THREE.LatheGeometry(pts, 40),
+    new THREE.MeshPhysicalMaterial({
+      color: '#1C1310',
+      roughness: 0.34,
+      metalness: 0.05,
+      clearcoat: 0.7,
+      clearcoatRoughness: 0.2,
+    })
+  );
   baseMesh.scale.set(0.84, 1, 0.84);
   baseMesh.castShadow = true;
   baseMesh.receiveShadow = true;
   root.add(baseMesh);
 
-  const ringMat = new THREE.MeshStandardMaterial({
-    color: playerColor,
-    emissive: playerColor,
-    emissiveIntensity: 0.9,
-    roughness: 0.22,
-    metalness: 0.45,
-  });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.248, 0.02, 16, 48), ringMat);
+  // Enamel, not light: a touch of emission only keeps the colour readable in shadow
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.248, 0.024, 16, 48),
+    new THREE.MeshPhysicalMaterial({
+      color: playerColorHex,
+      emissive: playerColorHex,
+      emissiveIntensity: 0.22,
+      roughness: 0.3,
+      metalness: 0,
+      clearcoat: 1,
+      clearcoatRoughness: 0.12,
+    })
+  );
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.045;
   root.add(ring);
@@ -147,7 +153,8 @@ export function build3DToken(tokenId: string, playerColorHex: string): THREE.Gro
 /**
  * Multi-part 3D miniature House or Hotel for owned properties.
  */
-export function build3DBuilding(isHotel: boolean, ownerHex?: string): THREE.Group {
+export function build3DBuilding(isHotel: boolean, ownerHex?: string, wooden = false): THREE.Group {
+  if (wooden) return (isHotel ? buildWoodenHotel : buildWoodenHouse)(ownerHex ?? '#2F8F57');
   return isHotel ? buildHotel(ownerHex) : buildHouse(ownerHex);
 }
 
@@ -623,8 +630,12 @@ export function buildThemedBoardAssembly(
   theme: Board3DTheme,
   accentHex: string,
   secondaryHex: string,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  editionName = ''
 ): THREE.Group {
+  if (theme.sculpture === 'table') {
+    return buildTableBoard(TILE_PITCH * 11, TILE_PITCH * 9, editionName, maxAnisotropy);
+  }
   const root = new THREE.Group();
   const boardSpan = TILE_PITCH * 11 + 0.64;
   const innerSpan = TILE_PITCH * 9 - 0.14;
@@ -1695,6 +1706,9 @@ export function createTileFaceTexture(
   currencySymbol: string,
   maxAnisotropy: number
 ): THREE.CanvasTexture {
+  if (theme.sculpture === 'table') {
+    return createPrintedTileTexture(tile, ownerColor, mortgaged, currencySymbol, maxAnisotropy);
+  }
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -1941,7 +1955,7 @@ export function createCenterLogoPlane(
   accentHex: string,
   currencySymbol: string,
   maxAnisotropy = 8,
-  brandOverline = 'МОНОПОЛИЯ 3D',
+  brandOverline = '',
   plaqueBg = 'rgba(15, 11, 14, 0.90)'
 ): THREE.Mesh {
   const w = 1024;

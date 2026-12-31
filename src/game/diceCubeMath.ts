@@ -85,3 +85,34 @@ export function advanceCubeRollRotation(
     rz: advanceAxis(current.rz, target.rz, Math.max(1, spins - 1), dirZ),
   };
 }
+
+/** Outward normal of each face in the cube's own space (CSS axes: y points down). */
+const FACE_NORMALS: Record<number, [number, number, number]> = {
+  1: [0, 0, 1],
+  6: [0, 0, -1],
+  3: [1, 0, 0],
+  4: [-1, 0, 0],
+  2: [0, -1, 0],
+  5: [0, 1, 0],
+};
+
+/**
+ * Shade of a face at rest, for a lamp above and to the left: negative is darker, positive lighter.
+ * `tilt` is the wrapper's presentation turn around X, then Y.
+ */
+export function cubeFaceShade(face: number, rot: CubeEulerDeg, tilt: { x: number; y: number }): number {
+  let [x, y, z] = FACE_NORMALS[face] ?? FACE_NORMALS[1];
+  const turn = (a: number, b: number, deg: number): [number, number] => {
+    const c = Math.cos((deg * Math.PI) / 180);
+    const s = Math.sin((deg * Math.PI) / 180);
+    return [a * c - b * s, a * s + b * c];
+  };
+  // CSS "rotateX(tx) rotateY(ty) rotateX(rx) rotateY(ry) rotateZ(rz)" applies right to left
+  [x, y] = turn(x, y, rot.rz);
+  [z, x] = turn(z, x, rot.ry);
+  [y, z] = turn(y, z, rot.rx);
+  [z, x] = turn(z, x, tilt.y);
+  [y, z] = turn(y, z, tilt.x);
+  const lit = x * -0.35 + y * -0.6 + z * 0.72; // towards the lamp
+  return Math.max(-0.3, Math.min(0.12, (lit - 0.5) * 0.3));
+}

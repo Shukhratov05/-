@@ -9,7 +9,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { DISTRICT_COLORS, getBoardTiles } from '../game/catalog';
+import { getBoardTiles } from '../game/catalog';
 import {
   calculateRent,
   getPlayerActionHints,
@@ -20,6 +20,7 @@ import {
   canManageAssetsNow,
 } from '../game/monopolyEngine';
 import type { BoardTile, MonopolyGameState, TileOwnership } from '../game/types';
+import { tileAccent } from './Board2D';
 import { CityPhotoTile } from './CityPhotoTile';
 
 export type QuickPropertyActionKind = 'build' | 'mortgage' | 'redeem' | 'sell' | null;
@@ -197,7 +198,7 @@ export function PropertyQuickActionModal({
                       >
                         <span
                           className="w-2.5 h-2.5 rounded-sm"
-                          style={{ backgroundColor: t.group ? DISTRICT_COLORS[t.group].hex : '#94A3B8' }}
+                          style={{ backgroundColor: tileAccent(t) }}
                         />
                         +1 дом на квартал ({groupTiles.length * (t.houseCost ?? 0)} {cur})
                       </button>
@@ -207,11 +208,7 @@ export function PropertyQuickActionModal({
               );
             })()}
             {filteredEntries.map(({ tile, own }) => {
-              const stripeHex = tile.group
-                ? DISTRICT_COLORS[tile.group].hex
-                : tile.kind === 'station'
-                ? '#E2E8F0'
-                : '#A3E635';
+              const stripeHex = tileAccent(tile);
               const isMono = hasFullMonopoly(gameState, localPlayerId, tile);
               const groupProg = tile.group ? hints.colorGroupProgress[tile.group] : null;
               const houseCost = tile.houseCost ?? 0;

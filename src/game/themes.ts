@@ -1,4 +1,8 @@
+/** The name of the game, the same in every style. */
+export const GAME_NAME = 'Квартал';
+
 export type UiThemeId =
+  | 'theme_kvartal'
   | 'theme_dynasty'
   | 'theme_medieval'
   | 'theme_anime'
@@ -12,6 +16,8 @@ export interface UiThemeDefinition {
   shortName: string;
   eraTag: string;
   heroImage: string;
+  /** Hero for upright screens; without one the wide picture is cropped. */
+  heroImageTall?: string;
   bgHex: string;
   surfaceHex: string;
   surfaceAltHex: string;
@@ -25,12 +31,32 @@ export interface UiThemeDefinition {
   scrimLeft: string;
   scrimMid: string;
   scrimRight: string;
-  logoOverline: string;
-  logoTitle: string;
   displayFont: 'serif' | 'sans';
 }
 
 export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
+  theme_kvartal: {
+    id: 'theme_kvartal',
+    name: 'Квартал',
+    shortName: 'Квартал',
+    eraTag: 'Орех · Сукно · Бумага',
+    heroImage: '/src/assets/images/kvartal_table_wide.webp',
+    heroImageTall: '/src/assets/images/kvartal_table_tall.webp',
+    bgHex: '#1B100A',
+    surfaceHex: '#2A1A10',
+    surfaceAltHex: '#3B2618',
+    borderHex: 'rgba(212, 168, 96, 0.36)',
+    accentHex: '#DDB05A',
+    secondaryHex: '#1C4A37',
+    textHex: '#F7ECD6',
+    mutedHex: '#C9B292',
+    sceneBgHex: '#120A06',
+    tableHex: '#3B2416',
+    scrimLeft: 'rgba(18, 10, 6, 0.94)',
+    scrimMid: 'rgba(18, 10, 6, 0.62)',
+    scrimRight: 'rgba(18, 10, 6, 0)',
+    displayFont: 'serif',
+  },
   theme_dynasty: {
     id: 'theme_dynasty',
     name: 'Императорская Династия',
@@ -50,8 +76,6 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(18, 8, 9, 0.96)',
     scrimMid: 'rgba(18, 8, 9, 0.78)',
     scrimRight: 'rgba(18, 8, 9, 0.16)',
-    logoOverline: 'НЕОН',
-    logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'serif',
   },
   theme_medieval: {
@@ -73,8 +97,6 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(16, 14, 12, 0.96)',
     scrimMid: 'rgba(16, 14, 12, 0.80)',
     scrimRight: 'rgba(16, 14, 12, 0.18)',
-    logoOverline: 'НЕОН',
-    logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'serif',
   },
   theme_anime: {
@@ -96,8 +118,6 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(13, 11, 30, 0.94)',
     scrimMid: 'rgba(13, 11, 30, 0.72)',
     scrimRight: 'rgba(13, 11, 30, 0.12)',
-    logoOverline: 'НЕОН',
-    logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'sans',
   },
   theme_cyberpunk: {
@@ -119,8 +139,6 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(7, 9, 15, 0.96)',
     scrimMid: 'rgba(7, 9, 15, 0.80)',
     scrimRight: 'rgba(7, 9, 15, 0.20)',
-    logoOverline: 'НЕОН',
-    logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'sans',
   },
   theme_steampunk: {
@@ -142,8 +160,6 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(19, 13, 9, 0.96)',
     scrimMid: 'rgba(19, 13, 9, 0.78)',
     scrimRight: 'rgba(19, 13, 9, 0.16)',
-    logoOverline: 'НЕОН',
-    logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'serif',
   },
   theme_noir: {
@@ -165,13 +181,12 @@ export const UI_THEMES: Record<UiThemeId, UiThemeDefinition> = {
     scrimLeft: 'rgba(10, 11, 13, 0.96)',
     scrimMid: 'rgba(10, 11, 13, 0.78)',
     scrimRight: 'rgba(10, 11, 13, 0.14)',
-    logoOverline: 'НЕОН',
-    logoTitle: 'МОНОПОЛИЯ',
     displayFont: 'serif',
   },
 };
 
 export const UI_THEME_LIST: UiThemeDefinition[] = [
+  UI_THEMES.theme_kvartal,
   UI_THEMES.theme_dynasty,
   UI_THEMES.theme_medieval,
   UI_THEMES.theme_anime,
@@ -180,9 +195,17 @@ export const UI_THEME_LIST: UiThemeDefinition[] = [
   UI_THEMES.theme_noir,
 ];
 
+/**
+ * A seat colour as text. Mixed with the text colour of its surroundings, so it stays
+ * readable on dark wood and on paper alike.
+ */
+export function seatInk(hex: string): string {
+  return `color-mix(in srgb, ${hex} 58%, var(--t-text))`;
+}
+
 export function getUiTheme(id?: string): UiThemeDefinition {
   if (id && id in UI_THEMES) {
     return UI_THEMES[id as UiThemeId];
   }
-  return UI_THEMES.theme_cyberpunk;
+  return UI_THEMES.theme_kvartal;
 }

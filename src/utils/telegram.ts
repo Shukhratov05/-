@@ -185,7 +185,7 @@ export function buildTelegramShareUrl(
 ): string {
   const cleanCode = parseRoomInviteCode(roomCode) || roomCode.trim().toUpperCase();
   const joinUrl = buildDirectInviteUrl(cleanCode, botUsername, fallbackOrigin);
-  const text = `Го играть в Монополию 3D! Заходи сразу в комнату #${cleanCode} — очки идут в рейтинг друзей!`;
+  const text = `Го играть в «Квартал»! Заходи сразу в комнату #${cleanCode} — очки идут в рейтинг друзей!`;
   return `https://t.me/share/url?url=${encodeURIComponent(joinUrl)}&text=${encodeURIComponent(text)}`;
 }
 

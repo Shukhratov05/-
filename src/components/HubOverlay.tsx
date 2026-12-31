@@ -64,11 +64,11 @@ const SHOP_CATEGORIES: Array<{ id: ShopCategory; label: string }> = [
   { id: 'emoji', label: 'Смайлы' },
 ];
 
-const RARITY_LABELS: Record<ShopItem['rarity'], { label: string; color: string; hex: string }> = {
-  standard: { label: 'Базовый', color: 'text-slate-300', hex: '#94A3B8' },
-  rare: { label: 'Редкий', color: 'text-sky-300', hex: '#38BDF8' },
-  epic: { label: 'Эпический', color: 'text-amber-300', hex: '#F59E0B' },
-  seasonal: { label: 'Сезонный', color: 'text-cyan-300', hex: '#22D3EE' },
+const RARITY_LABELS: Record<ShopItem['rarity'], { label: string; hex: string }> = {
+  standard: { label: 'Базовый', hex: '#B9A588' },
+  rare: { label: 'Редкий', hex: '#7FB6CF' },
+  epic: { label: 'Эпический', hex: '#DDB05A' },
+  seasonal: { label: 'Сезонный', hex: '#9BC7D9' },
 };
 
 function ShopItemPreview({
@@ -94,7 +94,7 @@ function ShopItemPreview({
     return (
       <div
         className="w-full aspect-[36/22] rounded-xl overflow-hidden border border-white/10 relative flex items-center justify-center"
-        style={{ background: '#0B0B0F' }}
+        style={{ background: 'var(--t-surface-deep)' }}
       >
         {item.previewImage && !imgErr ? (
           <>
@@ -105,12 +105,8 @@ function ShopItemPreview({
               onError={() => setImgErr(true)}
               className="w-full h-full object-cover object-right"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-            <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between">
-              <span className="text-[10px] font-bold text-white/95 bg-black/70 border border-white/15 px-2 py-0.5 rounded">
-                Всё меню + HUD + кнопки
-              </span>
-              <div className="flex items-center gap-1">
+            <div className="absolute bottom-2 right-2.5">
+              <div className="flex items-center gap-1 rounded-full bg-black/45 p-1">
                 <span
                   className="w-3 h-3 rounded-full border border-white/40"
                   style={{ backgroundColor: item.accentHex }}
@@ -142,7 +138,6 @@ function ShopItemPreview({
         boardSkinId={item.id}
         backgroundId={equippedBackground}
         name={item.name}
-        badge="3D доска"
       />
     );
   }
@@ -174,7 +169,7 @@ function ShopItemPreview({
       <div
         className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
         style={{
-          background: `radial-gradient(circle at 50% 48%, ${item.accentHex}2A 0%, ${item.secondaryHex}14 48%, #070B14 90%)`,
+          background: `radial-gradient(circle at 50% 48%, ${item.accentHex}2A 0%, ${item.secondaryHex}14 48%, var(--t-surface-deep) 90%)`,
         }}
       >
         <AvatarWithFrame
@@ -195,7 +190,6 @@ function ShopItemPreview({
         boardSkinId={equippedBoard}
         backgroundId={item.id}
         name={item.name}
-        badge="3D сцена"
       />
     );
   }
@@ -204,7 +198,7 @@ function ShopItemPreview({
     <div
       className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
       style={{
-        background: `radial-gradient(circle at 50% 45%, ${item.accentHex}26 0%, #070B14 82%)`,
+        background: `radial-gradient(circle at 50% 45%, ${item.accentHex}26 0%, var(--t-surface-deep) 82%)`,
       }}
     >
       <ChatEmojiSticker emojiId={item.id} size={76} />
@@ -412,7 +406,7 @@ export function HubOverlay({
   const isEquipped = (item: ShopItem) => {
     if (item.category === 'emoji') return false;
     if (item.category === 'theme') {
-      return (profile.equipped.theme || 'theme_cyberpunk') === item.id;
+      return (profile.equipped.theme || 'theme_kvartal') === item.id;
     }
     return profile.equipped[item.category] === item.id;
   };
@@ -422,7 +416,7 @@ export function HubOverlay({
       className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Магазин и Хаб Монополии"
+      aria-label="Магазин, рейтинг и награды"
     >
       <div className="w-full max-w-5xl h-dvh sm:h-[86vh] theme-surface flex flex-col overflow-hidden shadow-2xl">
         {/* Top Modal Header */}
@@ -520,7 +514,7 @@ export function HubOverlay({
             className={`mx-5 mt-3 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium border shrink-0 ${
               feedback.isError
                 ? 'bg-rose-950/70 border-rose-500/50 text-rose-200'
-                : 'bg-cyan-950/70 border-cyan-400/50 text-cyan-100'
+                : 'theme-surface-elev'
             }`}
           >
             {feedback.text}
@@ -578,7 +572,7 @@ export function HubOverlay({
                       className="relative rounded-2xl p-2 sm:p-3 flex flex-col gap-2 border transition-all"
                       style={{
                         // Rarity shows: rare items tinted, epic and seasonal ones glow
-                        background: `linear-gradient(180deg, ${rarity.hex}${item.rarity === 'standard' ? '10' : item.rarity === 'rare' ? '22' : '34'} 0%, rgba(8,12,23,0.92) 52%)`,
+                        background: `linear-gradient(180deg, ${rarity.hex}${item.rarity === 'standard' ? '10' : item.rarity === 'rare' ? '22' : '34'} 0%, var(--t-surface-deep) 52%)`,
                         borderColor: equipped ? 'var(--t-accent)' : `${rarity.hex}${item.rarity === 'standard' ? '33' : '88'}`,
                         boxShadow: equipped
                           ? '0 0 0 1px var(--t-accent), 0 8px 28px rgba(0,0,0,0.45)'
@@ -701,7 +695,7 @@ export function HubOverlay({
                   Загрузка таблицы лидеров...
                 </div>
               ) : (
-                <div className="rounded-2xl bg-[#11182A] border border-slate-800 overflow-hidden">
+                <div className="rounded-2xl bg-[var(--t-surface)] border border-slate-800 overflow-hidden">
                   <div className="divide-y divide-slate-800/80">
                     {leaderboard.map((entry, idx) => {
                       const isMe = entry.userId === profile.userId;
@@ -780,7 +774,7 @@ export function HubOverlay({
                     type="button"
                     disabled={dailyClaimedToday || busyId === 'daily'}
                     onClick={handleClaimDaily}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] btn-theme-primary font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0"
                   >
                     <Gift className="w-4 h-4" />
                     {dailyClaimedToday ? 'Награда на сегодня забрана' : 'Забрать награду'}
@@ -798,8 +792,8 @@ export function HubOverlay({
                           isCurrent
                             ? 'bg-amber-400/15 border-amber-400'
                             : isDone
-                            ? 'bg-[#0E1729] border-emerald-500/40 opacity-75'
-                            : 'bg-[#11182A] border-slate-800'
+                            ? 'bg-[var(--t-surface)] border-emerald-500/40 opacity-75'
+                            : 'bg-[var(--t-surface)] border-slate-800'
                         }`}
                       >
                         <div className="text-[11px] font-medium text-slate-400">{d.label}</div>
@@ -831,7 +825,7 @@ export function HubOverlay({
                     return (
                       <div
                         key={ach.id}
-                        className={`rounded-2xl bg-[#11182A] border p-4 flex flex-col justify-between gap-3 ${
+                        className={`rounded-2xl bg-[var(--t-surface)] border p-4 flex flex-col justify-between gap-3 ${
                           ready ? 'border-cyan-400/70' : 'border-slate-800'
                         }`}
                       >
@@ -872,7 +866,7 @@ export function HubOverlay({
                               type="button"
                               disabled={!ready || busyId === ach.id}
                               onClick={() => handleClaimAchievement(ach.id)}
-                              className="px-4 py-2 min-h-[44px] rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap"
+                              className="px-4 py-2 min-h-[44px] btn-theme-primary text-xs font-bold whitespace-nowrap"
                             >
                               {ready ? 'Забрать монеты' : 'В процессе'}
                             </button>
@@ -905,7 +899,7 @@ export function HubOverlay({
                     style={getArenaBackgroundClass('bg_aurora')}
                   />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-r from-[#060D1A]/95 via-[#060D1A]/75 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-r from-[var(--t-bg)]/95 via-[var(--t-bg)]/75 to-transparent" />
                 <div className="relative z-10 max-w-xl space-y-2">
                   <div className="text-xs font-semibold text-sky-300">
                     Сезонное событие · {SEASONAL_EVENT.endsInLabel}
@@ -930,7 +924,7 @@ export function HubOverlay({
                   return (
                     <div
                       key={ms.id}
-                      className={`rounded-2xl p-4 bg-[#11182A] border flex flex-col justify-between gap-3 ${
+                      className={`rounded-2xl p-4 bg-[var(--t-surface)] border flex flex-col justify-between gap-3 ${
                         ready ? 'border-sky-400' : 'border-slate-800'
                       }`}
                     >
@@ -949,7 +943,7 @@ export function HubOverlay({
                           type="button"
                           disabled={!ready || busyId === ms.id}
                           onClick={() => handleClaimMilestone(ms.id)}
-                          className="w-full py-2 min-h-[40px] rounded-xl bg-sky-400 hover:bg-sky-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-bold transition-colors"
+                          className="w-full py-2 min-h-[40px] btn-theme-primary text-xs font-bold"
                         >
                           {ready ? 'Получить награду' : `Нужно ${ms.points} очк.`}
                         </button>
@@ -970,7 +964,7 @@ export function HubOverlay({
                     return (
                       <div
                         key={item.id}
-                        className="rounded-2xl bg-[#11182A] border border-sky-500/30 p-4 flex flex-col justify-between gap-3"
+                        className="rounded-2xl bg-[var(--t-surface)] border border-sky-500/30 p-4 flex flex-col justify-between gap-3"
                       >
                         <div className="space-y-2.5">
                           <ShopItemPreview
@@ -998,7 +992,7 @@ export function HubOverlay({
                                   profile.seasonalPoints < item.seasonalCost
                                 }
                                 onClick={() => handleBuy(item, 'seasonal')}
-                                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[40px] rounded-xl bg-sky-400 hover:bg-sky-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-bold"
+                                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[40px] btn-theme-primary text-xs font-bold"
                               >
                                 <Snowflake className="w-3.5 h-3.5" />
                                 <span className="font-mono-num">{item.seasonalCost}</span>
@@ -1031,14 +1025,14 @@ export function HubOverlay({
                   Общий Telegram Бот · Единый кошелёк
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Все победы в Мафии, Крокодиле, Дураке и Монополии пополняют ваш общий баланс коинов и единую таблицу лидеров.
+                  Все победы в «Квартале», Мафии, Крокодиле и Дураке пополняют ваш общий баланс коинов и единую таблицу лидеров.
                 </p>
               </div>
 
               {/* Profile Name Editor */}
               <form
                 onSubmit={handleSaveName}
-                className="rounded-2xl bg-[#11182A] border border-slate-800 p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
+                className="rounded-2xl bg-[var(--t-surface)] border border-slate-800 p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
               >
                 <div className="flex-1">
                   <label
@@ -1053,13 +1047,13 @@ export function HubOverlay({
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
                     maxLength={24}
-                    className="w-full h-11 px-3.5 rounded-xl bg-[#070B14] border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"
+                    className="w-full h-11 px-3.5 rounded-xl bg-[var(--t-surface-deep)] border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={busyId === 'save_name' || !nameInput.trim()}
-                  className="px-5 h-11 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
+                  className="px-5 h-11 btn-theme-primary font-semibold text-sm whitespace-nowrap shrink-0"
                 >
                   Сохранить имя
                 </button>
@@ -1072,7 +1066,7 @@ export function HubOverlay({
                   return (
                     <div
                       key={game.id}
-                      className="rounded-2xl bg-[#11182A] border border-slate-800 p-4 flex flex-col justify-between gap-3"
+                      className="rounded-2xl bg-[var(--t-surface)] border border-slate-800 p-4 flex flex-col justify-between gap-3"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
@@ -1085,19 +1079,19 @@ export function HubOverlay({
                           <span className="text-xs text-slate-400">{game.tagline}</span>
                         </div>
                         <div className="grid grid-cols-3 gap-2 mt-3 text-center">
-                          <div className="p-2 rounded-xl bg-[#080C17]">
+                          <div className="p-2 rounded-xl bg-[var(--t-surface-deep)]">
                             <div className="font-mono-num text-sm font-bold text-white">
                               {st.games}
                             </div>
                             <div className="text-[11px] text-slate-500">Партий</div>
                           </div>
-                          <div className="p-2 rounded-xl bg-[#080C17]">
+                          <div className="p-2 rounded-xl bg-[var(--t-surface-deep)]">
                             <div className="font-mono-num text-sm font-bold text-emerald-400">
                               {st.wins}
                             </div>
                             <div className="text-[11px] text-slate-500">Побед</div>
                           </div>
-                          <div className="p-2 rounded-xl bg-[#080C17]">
+                          <div className="p-2 rounded-xl bg-[var(--t-surface-deep)]">
                             <div className="font-mono-num text-sm font-bold text-amber-300">
                               +{st.coinsEarned}
                             </div>

@@ -11,7 +11,6 @@ import {
   Plus,
   RotateCcw,
   Rows3,
-  ScrollText,
   Sparkles,
   Train,
   Zap,
@@ -22,87 +21,16 @@ import {
   computeFocusTilePan,
   mapRotatedPointerDelta,
 } from '../game/boardCamera';
-import {
-  BOARD_SIZE,
-  DISTRICT_COLORS,
-  getBoardTiles,
-  getEdition,
-  getShopItemById,
-} from '../game/catalog';
-import { calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
-import { getUiTheme } from '../game/themes';
-import type { BoardTile, GamePlayer, MonopolyGameState } from '../game/types';
+import { BOARD_SIZE, getBoardTiles, getEdition, getShopItemById } from '../game/catalog';
+import { calculateRent } from '../game/monopolyEngine';
+import { seatInk } from '../game/themes';
+import type { MonopolyGameState } from '../game/types';
+import { Board2D, BoardCentre, boardSkin2D, tileAccent, type Peek } from './Board2D';
 import { CityPhotoTile } from './CityPhotoTile';
-import { NeonDiceFace, TokenSprite } from './IconsAndSprites';
+import { TokenSprite } from './IconsAndSprites';
 import { MonopolyBoard3D } from './MonopolyBoard3D';
 
-function OwnerCrestBadge({
-  owner,
-  side,
-}: {
-  owner: GamePlayer;
-  side: BoardTile['side'];
-}) {
-  const [imgErr, setImgErr] = useState(false);
-  const sidePosClass =
-    side === 'bottom'
-      ? '-top-[14px] left-1/2 -translate-x-1/2'
-      : side === 'top'
-      ? '-bottom-[14px] left-1/2 -translate-x-1/2'
-      : side === 'left'
-      ? 'top-1/2 -right-[14px] -translate-y-1/2'
-      : 'top-1/2 -left-[14px] -translate-y-1/2';
-
-  return (
-    <div
-      data-testid="tile-owner-badge"
-      data-board-side={side}
-      title={`Владелец: ${owner.name}`}
-      className={`pointer-events-none absolute ${sidePosClass} z-20 w-[19px] h-[19px] sm:w-[22px] sm:h-[22px] rounded-full bg-[#060A14] flex items-center justify-center overflow-hidden shadow-[0_2px_7px_rgba(0,0,0,0.95)]`}
-      style={{ border: `2px solid ${owner.color}` }}
-    >
-      {owner.avatarUrl && !imgErr ? (
-        <img
-          src={owner.avatarUrl}
-          alt={owner.name}
-          referrerPolicy="no-referrer"
-          onError={() => setImgErr(true)}
-          className="w-full h-full object-cover"
-        />
-      ) : (
-        <TokenSprite tokenId={owner.equipped.token} color={owner.color} size={13} />
-      )}
-    </div>
-  );
-}
-
 export type BoardViewMode = '3d' | 'map' | 'track';
-
-function getTileAccent(tile: BoardTile): string {
-  if (tile.group) return DISTRICT_COLORS[tile.group].hex;
-  switch (tile.kind) {
-    case 'station':
-      return '#38BDF8';
-    case 'utility':
-      return '#A3E635';
-    case 'chance':
-      return '#FF2A85';
-    case 'treasury':
-      return '#FACC15';
-    case 'tax':
-      return '#FB7185';
-    case 'corner_go':
-      return '#00F0FF';
-    case 'corner_parking':
-      return '#A3E635';
-    case 'corner_goto_jail':
-      return '#FB7185';
-    case 'corner_jail':
-      return '#F59E0B';
-    default:
-      return '#64748B';
-  }
-}
 
 export function MonopolyBoard({
   gameState,
@@ -119,6 +47,8 @@ export function MonopolyBoard({
   canRollDice = false,
   onRoll,
   onOpenChronicle,
+  localPlayerId,
+  onBusyChange,
   tallTurnPanel = false,
   turnPanelPx,
 }: {
@@ -136,76 +66,44 @@ export function MonopolyBoard({
   canRollDice?: boolean;
   onRoll?: () => void;
   onOpenChronicle?: () => void;
+  localPlayerId: string;
+  /** True while a card is open on the flat board: the turn must not end by itself. */
+  onBusyChange?: (busy: boolean) => void;
   /** The turn panel under the board is taller (auction, debt): leave it room on phones. */
   tallTurnPanel?: boolean;
   /** Measured height of the phone turn panel: the board leaves exactly that room. */
   turnPanelPx?: number;
 }) {
-  const skinItem = getShopItemById(boardSkinId);
-  const uiTheme = getUiTheme(uiThemeId);
   const edition = getEdition(gameState.editionId);
   const tiles = getBoardTiles(gameState.editionId);
   const cur = gameState.currencySymbol || edition.currencySymbol;
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
-  const activeDiceSkin = activePlayer?.equipped.dice || 'dice_plasma';
+  const skin = boardSkin2D(boardSkinId);
 
-  const theme = {
-    border: `${skinItem?.accentHex || '#00F0FF'}66`,
-    tileBg: skinItem?.board3D?.tileBgHex || '#0D1322',
-    centerImage: skinItem?.previewImage,
-    centerGlow: `${skinItem?.accentHex || '#00F0FF'}28`,
-    title: skinItem?.name || 'Неон Мегаполис',
-  };
+  // The street tapped on the flat board: its card opens in the middle
+  const [peek, setPeek] = useState<Peek>(null);
+  useEffect(() => setPeek(null), [gameState.id, viewMode]);
+  // a decision that waits for this player closes it
+  const auction = gameState.phase === 'awaiting_auction' ? gameState.auction : null;
+  const needsMe =
+    (gameState.phase === 'awaiting_buy' && activePlayer?.id === localPlayerId) ||
+    (gameState.phase === 'awaiting_debt' && gameState.debtorId === localPlayerId) ||
+    (auction != null && auction.activeBidderIds[auction.turnBidderIndex] === localPlayerId);
+  useEffect(() => {
+    if (needsMe) setPeek(null);
+  }, [needsMe, gameState.phase, gameState.pendingTileId]);
+  const peeking = viewMode === 'map' && peek !== null;
+  useEffect(() => {
+    onBusyChange?.(peeking);
+    return () => onBusyChange?.(false);
+  }, [peeking, onBusyChange]);
 
   // Interactive zoom & full X/Y swipe-pan camera state for 2D Map mode
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
-  const [imgError, setImgError] = useState(false);
   const [viewportSize, setViewportSize] = useState({ width: 640, height: 640 });
-  const [visualPositions, setVisualPositions] = useState<Record<string, number>>(() =>
-    Object.fromEntries(gameState.players.map((p) => [p.id, p.position]))
-  );
-
-  // Step-by-step tile hopping for 2D Map tokens
-  useEffect(() => {
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    setVisualPositions((prev) => {
-      const next = { ...prev };
-      let changed = false;
-      for (const p of gameState.players) {
-        if (next[p.id] === undefined) {
-          next[p.id] = p.position;
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-
-    for (const p of gameState.players) {
-      if (p.bankrupt) continue;
-      const shown = visualPositions[p.id] ?? p.position;
-      if (shown === p.position) continue;
-      const forwardSteps = (p.position - shown + BOARD_SIZE) % BOARD_SIZE;
-      const isTeleport = (p.inJail && p.position === 10) || forwardSteps > 14;
-      const timer = setTimeout(
-        () => {
-          setVisualPositions((prev) => ({
-            ...prev,
-            [p.id]: isTeleport ? p.position : (shown + 1) % BOARD_SIZE,
-          }));
-        },
-        isTeleport ? 40 : 120
-      );
-      timers.push(timer);
-    }
-
-    return () => {
-      for (const t of timers) clearTimeout(t);
-    };
-  }, [gameState.players, visualPositions]);
-
   const mapViewportRef = useRef<HTMLDivElement | null>(null);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchRef = useRef<{ initialDist: number; initialZoom: number } | null>(null);
@@ -231,6 +129,7 @@ export function MonopolyBoard({
   const trackScrollRef = useRef<HTMLDivElement | null>(null);
 
   const bounds = compute2DBoardBounds(viewportSize, zoom);
+  const side = Math.round(bounds.boardSize * zoom);
 
   // Track exact 2D board viewport dimensions on mobile, desktop, and landscape toggle
   useEffect(() => {
@@ -256,31 +155,20 @@ export function MonopolyBoard({
     return () => ro.disconnect();
   }, [viewMode, landscapeMode, landscapeRotated]);
 
-  // Open the 2D map zoomed out to the whole board (on phones too); the
-  // player can still pinch or press + to look closer.
-  // It re-fits when the map's size changes (the turn panel grows or shrinks),
-  // unless the player has zoomed in themselves.
-  const fittedZoomRef = useRef<number | null>(null);
+  // The whole board is shown, unless its names would be too small to read (a phone on
+  // its side): then it opens closer and follows the player. Re-fits when the view changes
+  // size, until the player zooms by hand.
+  const handZoomedRef = useRef(false);
   useEffect(() => {
-    if (viewMode !== 'map') return;
+    if (viewMode !== 'map' || handZoomedRef.current) return;
     if (viewportSize.width === 640 && viewportSize.height === 640) return; // not measured yet
-    const fit = compute2DBoardBounds(viewportSize, 1).minZoom;
-    const stillFitted = fittedZoomRef.current === null || Math.abs(zoom - fittedZoomRef.current) < 0.001;
-    if (!stillFitted) return;
-    fittedZoomRef.current = fit;
-    setZoom(fit);
-    setPan({ x: 0, y: 0 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setZoom(compute2DBoardBounds(viewportSize, 1).readableZoom);
   }, [viewMode, viewportSize]);
 
   // Keep pan clamped whenever viewport or zoom changes
   useEffect(() => {
     setPan((prev) => clamp2DPan(prev, bounds));
   }, [bounds.maxPanX, bounds.maxPanY]);
-
-  useEffect(() => {
-    setImgError(false);
-  }, [boardSkinId]);
 
   useEffect(() => {
     if (!autoFollow || !activePlayer || viewMode !== 'map') return;
@@ -307,19 +195,13 @@ export function MonopolyBoard({
     }
   }, [activePlayer?.position, viewMode]);
 
-  const handleZoomIn = () => {
-    setZoom((z) => Math.min(bounds.maxZoom, Number((z + 0.25).toFixed(2))));
+  const zoomTo = (next: number) => {
+    handZoomedRef.current = true;
+    setZoom(Math.max(1, Math.min(bounds.maxZoom, Number(next.toFixed(2)))));
   };
-
-  const handleZoomOut = () => {
-    setZoom((z) => {
-      const next = Math.max(bounds.minZoom, Number((z - 0.25).toFixed(2)));
-      return next;
-    });
-  };
-
   const handleResetView = () => {
-    setZoom(1);
+    handZoomedRef.current = false;
+    setZoom(bounds.readableZoom);
     setPan({ x: 0, y: 0 });
     setAutoFollow(true);
   };
@@ -360,11 +242,7 @@ export function MonopolyBoard({
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       const ratio = dist / pinchRef.current.initialDist;
-      const nextZoom = Math.max(
-        bounds.minZoom,
-        Math.min(bounds.maxZoom, Number((pinchRef.current.initialZoom * ratio).toFixed(2)))
-      );
-      setZoom(nextZoom);
+      zoomTo(pinchRef.current.initialZoom * ratio);
       setAutoFollow(false);
       suppressClickUntilRef.current = Date.now() + 240;
       return;
@@ -417,24 +295,18 @@ export function MonopolyBoard({
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (!e.ctrlKey && Math.abs(e.deltaY) < 4) return;
-    const delta = e.deltaY < 0 ? 0.15 : -0.15;
-    setZoom((prev) =>
-      Math.max(bounds.minZoom, Math.min(bounds.maxZoom, Number((prev + delta).toFixed(2))))
-    );
+    zoomTo(zoom + (e.deltaY < 0 ? 0.15 : -0.15));
   };
 
   const handleTileTap = (tileId: number) => {
     if (Date.now() < suppressClickUntilRef.current) return;
-    onSelectTile(tileId);
+    setPeek((prev) => (prev?.kind === 'tile' && prev.id === tileId ? null : { kind: 'tile', id: tileId }));
   };
 
   const playersByTile = new Map<number, typeof gameState.players>();
   for (const p of gameState.players) {
     if (p.bankrupt) continue;
-    const pos = viewMode === 'map' ? (visualPositions[p.id] ?? p.position) : p.position;
-    const list = playersByTile.get(pos) || [];
-    list.push(p);
-    playersByTile.set(pos, list);
+    playersByTile.set(p.position, [...(playersByTile.get(p.position) ?? []), p]);
   }
 
   const trackStartPos = activePlayer?.position ?? 0;
@@ -526,15 +398,15 @@ export function MonopolyBoard({
               onClick={() => {
                 const next = !autoFollow;
                 setAutoFollow(next);
-                if (next && !bounds.canSwipe) setZoom(1.4);
+                if (next && !bounds.canSwipe) zoomTo(1.6);
               }}
               aria-label="Авто-фокус на активного игрока"
               className={`inline-flex items-center gap-1 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
                 landscapeMode ? 'px-2 h-7' : 'px-2 sm:px-2.5 py-1.5 min-h-[34px]'
               } ${
                 autoFollow && bounds.canSwipe
-                  ? 'bg-cyan-400/15 border-cyan-400/45 text-cyan-200'
-                  : 'bg-[#0D1322] border-slate-800 text-slate-300 hover:border-slate-600'
+                  ? 'dock-action-available'
+                  : 'btn-theme-surface theme-muted'
               }`}
             >
               <Focus className="w-3.5 h-3.5" />
@@ -542,10 +414,10 @@ export function MonopolyBoard({
             </button>
             <button
               type="button"
-              onClick={handleZoomOut}
-              disabled={zoom <= bounds.minZoom + 0.01}
+              onClick={() => zoomTo(zoom - 0.25)}
+              disabled={zoom <= 1.01}
               aria-label="Уменьшить масштаб доски"
-              className={`inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-200 hover:border-slate-600 disabled:opacity-40 ${
+              className={`inline-flex items-center justify-center rounded-lg btn-theme-surface disabled:opacity-40 ${
                 landscapeMode ? 'w-7 h-7' : 'w-8 h-8 sm:w-9 sm:h-9'
               }`}
             >
@@ -556,21 +428,21 @@ export function MonopolyBoard({
             </span>
             <button
               type="button"
-              onClick={handleZoomIn}
+              onClick={() => zoomTo(zoom + 0.25)}
               disabled={zoom >= bounds.maxZoom - 0.01}
               aria-label="Увеличить масштаб доски"
-              className={`inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-200 hover:border-slate-600 disabled:opacity-40 ${
+              className={`inline-flex items-center justify-center rounded-lg btn-theme-surface disabled:opacity-40 ${
                 landscapeMode ? 'w-7 h-7' : 'w-8 h-8 sm:w-9 sm:h-9'
               }`}
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
-            {(zoom !== 1 || pan.x !== 0 || pan.y !== 0) && (
+            {handZoomedRef.current && (
               <button
                 type="button"
                 onClick={handleResetView}
                 aria-label="Сбросить масштаб и позицию"
-                className={`inline-flex items-center justify-center rounded-lg bg-[#0D1322] border border-slate-800 text-slate-300 hover:text-cyan-300 ${
+                className={`inline-flex items-center justify-center rounded-lg btn-theme-surface ${
                   landscapeMode ? 'w-7 h-7' : 'w-8 h-8 sm:w-9 sm:h-9'
                 }`}
               >
@@ -582,7 +454,7 @@ export function MonopolyBoard({
           <div className="hidden sm:block text-xs text-slate-400 truncate">
             <span className="text-slate-200 font-semibold">{edition.shortName}</span>
             {' · '}
-            <span>{theme.title}</span>
+            <span>{getShopItemById(boardSkinId)?.name}</span>
           </div>
         ) : (
           <div className="text-xs text-slate-400 whitespace-nowrap shrink-0">
@@ -625,29 +497,21 @@ export function MonopolyBoard({
         </div>
       )}
 
-      {/* MODE 1: INTERACTIVE 2D PHOTO MAP WITH FREE X/Y SWIPE & PINCH ZOOM */}
+      {/* MODE 1: the flat board, with swipe and pinch zoom */}
       {viewMode === 'map' && (
         <div
           ref={mapViewportRef}
-          className={`relative w-full rounded-2xl overflow-hidden bg-[#060912] border select-none touch-none ${
-            bounds.canSwipe
-              ? isDragging
-                ? 'cursor-grabbing'
-                : 'cursor-grab'
-              : 'cursor-default'
+          className={`relative w-full overflow-hidden select-none ${
+            bounds.canSwipe ? `touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}` : 'touch-pan-y'
           } ${
             landscapeMode
               ? 'flex-1 min-h-0'
               : turnPanelPx
-                ? // phone: the map leaves exactly the turn panel's room, so «Купить» stays above the menu
+                ? // tablets held upright: the board leaves exactly the turn panel's room
                   'h-[min(104vw,calc(100dvh-var(--board-reserve)))] min-h-[220px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
-                : 'h-[min(104vw,calc(100dvh-330px))] min-h-[300px] sm:h-auto sm:aspect-square max-w-[min(100%,86vh)] mx-auto'
+                : 'h-[min(104vw,calc(100dvh-330px))] min-h-[300px] lg:h-[calc(100dvh-184px)] lg:min-h-[480px]'
           }`}
-          style={{
-            borderColor: theme.border,
-            boxShadow: `0 0 36px ${theme.centerGlow}`,
-            ...(turnPanelPx ? ({ ['--board-reserve' as string]: `${232 + turnPanelPx}px` } as React.CSSProperties) : {}),
-          }}
+          style={turnPanelPx ? ({ ['--board-reserve' as string]: `${232 + turnPanelPx}px` } as React.CSSProperties) : undefined}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -659,340 +523,27 @@ export function MonopolyBoard({
           data-zoom={zoom}
           data-can-swipe={String(bounds.canSwipe)}
         >
-          {bounds.canSwipe && (
-            <div className="pointer-events-none absolute top-2 left-2 z-30 px-2 py-0.5 rounded-md bg-[#060912]/80 border border-slate-700/70 text-[10px] text-cyan-200/90">
-              Свайп по доске · Клик — город
-            </div>
-          )}
-
           <div
-            className={`absolute left-1/2 top-1/2 grid gap-[2px] p-[3px] ${
-              isDragging ? '' : 'transition-transform duration-200 ease-out'
-            }`}
-            style={{
-              width: `${bounds.boardSize}px`,
-              height: `${bounds.boardSize}px`,
-              gridTemplateColumns: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
-              gridTemplateRows: '1.16fr repeat(9, minmax(0, 1fr)) 1.16fr',
-              transform: `translate3d(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px), 0) scale(${zoom})`,
-              transformOrigin: 'center center',
-            }}
+            className={`absolute left-1/2 top-1/2 ${isDragging ? '' : 'transition-transform duration-200 ease-out'}`}
+            style={{ transform: `translate3d(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px), 0)` }}
           >
-              {/* Center Medallion spanning rows 2..10, cols 2..10 */}
-              <div
-                className="relative z-0 rounded-xl overflow-hidden flex flex-col items-center justify-center p-5 sm:p-6 text-center border border-slate-800/80"
-                style={{
-                  gridColumn: '2 / 11',
-                  gridRow: '2 / 11',
-                  background: skinItem?.board3D?.innerHex || '#080C17',
+            <Board2D gameState={gameState} skin={skin} side={side} peek={peek} onTapTile={handleTileTap}>
+              <BoardCentre
+                gameState={gameState}
+                localPlayerId={localPlayerId}
+                side={side}
+                innerBg={skin.innerBg}
+                diceSkinId={activePlayer?.equipped.dice ?? 'dice_ivory'}
+                rollingAnim={Boolean(rollingAnim)}
+                peek={peek}
+                onClosePeek={() => setPeek(null)}
+                onOpenTileDetails={onSelectTile}
+                onRoll={() => {
+                  if (canRollDice && !rollingAnim) onRoll?.();
                 }}
-              >
-                {theme.centerImage && !imgError ? (
-                  <>
-                    <img
-                      src={theme.centerImage}
-                      alt={theme.title}
-                      referrerPolicy="no-referrer"
-                      onError={() => setImgError(true)}
-                      className={`absolute inset-0 w-full h-full object-cover ${bounds.canSwipe ? 'opacity-20' : 'opacity-50'}`}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#07090F]/90 via-[#07090F]/55 to-[#07090F]/70" />
-                  </>
-                ) : (
-                  <div
-                    className="absolute inset-0"
-                    style={{
-                      background: `radial-gradient(circle at center, ${
-                        skinItem?.accentHex || '#00F0FF'
-                      }26 0%, rgba(7,9,15,0.94) 70%)`,
-                    }}
-                  />
-                )}
-
-                {/* Zoomed in on a phone, the centre is panned off-screen and would be
-                    cut: hide it (the turn panel has the dice button and the news). */}
-                <div className={`relative z-10 flex-col items-center gap-2 max-w-[90%] ${bounds.canSwipe ? 'hidden' : 'flex'}`}>
-                  <div className="text-[10px] sm:text-xs font-medium tracking-wider text-cyan-300/90">
-                    {edition.name} · Ход {gameState.turnNumber} ·{' '}
-                    <span className="font-mono-num text-lime-300">
-                      {gameState.parkingPool} {cur}
-                    </span>
-                  </div>
-                  <div className="font-display text-sm sm:text-lg font-bold text-white tracking-tight leading-tight">
-                    {uiTheme.logoOverline} {uiTheme.logoTitle}
-                  </div>
-
-                  {/* Interactive In-Board 2D Dice Tray (Telegram-style 3D throw + bounce inside 2D board!) */}
-                  <button
-                    type="button"
-                    data-testid="board-2d-dice-btn"
-                    disabled={!canRollDice || Boolean(rollingAnim)}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => {
-                      if (Date.now() < suppressClickUntilRef.current) return;
-                      if (canRollDice && !rollingAnim && onRoll) {
-                        onRoll();
-                      }
-                    }}
-                    aria-label={
-                      canRollDice
-                        ? 'Бросить кубики на 2D-доске'
-                        : 'Кубики последнего броска'
-                    }
-                    className={`mt-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl border flex flex-col items-center gap-1.5 transition-all ${
-                      canRollDice
-                        ? 'bg-[#0C1730]/95 border-[var(--t-accent)] shadow-[0_0_26px_rgba(0,240,255,0.34)] cursor-pointer hover:scale-[1.03] active:scale-95'
-                        : 'bg-[#0A1122]/85 border-white/10 cursor-default'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 pt-1">
-                      <NeonDiceFace
-                        value={gameState.lastDice?.[0] ?? 5}
-                        diceSkinId={activeDiceSkin}
-                        rolling={rollingAnim}
-                        rollSeq={gameState.lastDiceRollSeq ?? 0}
-                        dieIndex={0}
-                        canRoll={canRollDice}
-                        telegram3D
-                        size={landscapeMode ? 40 : 48}
-                      />
-                      <NeonDiceFace
-                        value={gameState.lastDice?.[1] ?? 6}
-                        diceSkinId={activeDiceSkin}
-                        rolling={rollingAnim}
-                        rollSeq={gameState.lastDiceRollSeq ?? 0}
-                        dieIndex={1}
-                        canRoll={canRollDice}
-                        telegram3D
-                        size={landscapeMode ? 40 : 48}
-                      />
-                    </div>
-                    <span
-                      className={`text-[10px] sm:text-[11px] font-display font-bold leading-none ${
-                        canRollDice ? 'theme-accent-text' : 'text-slate-400'
-                      }`}
-                    >
-                      {rollingAnim
-                        ? 'Бросаем...'
-                        : canRollDice
-                        ? 'Нажмите на кубики'
-                        : `${activePlayer?.name ?? ''}: ${
-                            (gameState.lastDice?.[0] ?? 5) + (gameState.lastDice?.[1] ?? 6)
-                          }`}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="board-2d-chronicle-btn"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => {
-                      if (Date.now() < suppressClickUntilRef.current) return;
-                      onOpenChronicle?.();
-                    }}
-                    aria-label="Открыть хронику партии"
-                    className={`w-full max-w-xs px-3 py-2 rounded-xl border text-left transition-colors active:scale-[0.98] ${
-                      gameState.lastCard
-                        ? 'bg-[#0D1426]/95 border-pink-500/50 hover:border-pink-400'
-                        : 'bg-[#0D1426]/90 border-slate-700/80 hover:border-[var(--t-accent)]/70'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold">
-                      <span
-                        className={`inline-flex items-center gap-1 truncate ${
-                          gameState.lastCard ? 'text-pink-300' : 'theme-accent-text'
-                        }`}
-                      >
-                        <ScrollText className="w-3 h-3 shrink-0" />
-                        {gameState.lastCard
-                          ? `${gameState.lastCard.deck === 'chance' ? 'Шанс' : 'Казна'} · ${
-                              gameState.lastCard.title
-                            }`
-                          : `Хроника · Ход ${gameState.turnNumber}`}
-                      </span>
-                      <span className="text-[9.5px] text-slate-400 shrink-0">Открыть ›</span>
-                    </div>
-                    <div className="text-[11px] text-slate-200 mt-0.5 leading-snug line-clamp-2">
-                      {gameState.lastCard
-                        ? gameState.lastCard.description
-                        : gameState.logs[0]?.text || 'Нажмите для просмотра хроники партии'}
-                    </div>
-                  </button>
-
-                  <div className="text-[10px] text-slate-300/80">
-                    Клик по городу — карточка собственности
-                  </div>
-                </div>
-              </div>
-
-              {/* 40 Official Perimeter Tiles with Full Non-Truncated Names & Amounts */}
-              {tiles.map((tile) => {
-                const own = gameState.ownership[tile.id];
-                const owner = own
-                  ? gameState.players.find((p) => p.id === own.ownerId)
-                  : null;
-                const occupants = playersByTile.get(tile.id) || [];
-                const accent = getTileAccent(tile);
-                const isSelected = selectedTileId === tile.id;
-                const isPending = gameState.pendingTileId === tile.id;
-                const isActiveHere = activePlayer?.position === tile.id;
-                const isMonopoly =
-                  own && hasFullMonopoly(gameState, own.ownerId, tile);
-                const currentRent = own ? calculateRent(gameState, tile.id, 7) : 0;
-
-                const nameLen = tile.shortName.length;
-                const nameSizeClass =
-                  nameLen >= 10
-                    ? 'text-[9px] sm:text-[9.5px]'
-                    : nameLen >= 7
-                    ? 'text-[10px] sm:text-[10.5px]'
-                    : 'text-[11px] sm:text-[11.5px]';
-
-                const amountText =
-                  tile.price > 0
-                    ? own
-                      ? `${currentRent} ${cur}`
-                      : `${tile.price} ${cur}`
-                    : tile.kind === 'tax' && tile.taxAmount
-                    ? `-${tile.taxAmount} ${cur}`
-                    : tile.kind === 'corner_go'
-                    ? `+${gameState.goSalary}`
-                    : null;
-
-                return (
-                  <button
-                    key={tile.id}
-                    type="button"
-                    onClick={() => handleTileTap(tile.id)}
-                    title={`${tile.name}${
-                      tile.price > 0
-                        ? ` · Цена: ${tile.price} ${cur}${
-                            own ? ` · Владелец: ${owner?.name} · Рента: ${currentRent} ${cur}` : ''
-                          }`
-                        : ''
-                    }`}
-                    aria-label={`${tile.name}${tile.price ? `, цена ${tile.price} ${cur}` : ''}`}
-                    style={{
-                      gridRow: tile.gridRow + 1,
-                      gridColumn: tile.gridCol + 1,
-                      backgroundColor: theme.tileBg,
-                      borderColor:
-                        isSelected || isPending
-                          ? '#00F0FF'
-                          : owner
-                          ? owner.color
-                          : 'rgba(71, 85, 105, 0.72)',
-                      // owned: a thick ring in the owner's colour, readable on the zoomed-out map
-                      borderWidth: owner && !isSelected && !isPending ? 3 : undefined,
-                      boxShadow: isActiveHere
-                        ? `inset 0 0 12px ${activePlayer.color}66`
-                        : isMonopoly && owner
-                        ? `inset 0 0 10px ${owner.color}44`
-                        : undefined,
-                    }}
-                    className={`relative z-10 hover:z-30 rounded-md border text-left transition-transform duration-150 hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-                      own?.mortgaged ? 'opacity-65' : ''
-                    }`}
-                  >
-                    {/* Owner Crest Badge anchored on the inner board-facing rim outside the city card */}
-                    {owner && <OwnerCrestBadge owner={owner} side={tile.side} />}
-
-                    <div className="relative w-full h-full flex flex-col justify-between p-[2px] rounded-md overflow-hidden">
-                      {/* City Landmark Photo Background */}
-                      {tile.photo && (
-                        <CityPhotoTile
-                          photo={tile.photo}
-                          className="absolute inset-0 pointer-events-none"
-                        >
-                          <div className="absolute inset-0 bg-gradient-to-b from-[#070B14]/25 via-[#070B14]/35 to-[#060912]/95" />
-                        </CityPhotoTile>
-                      )}
-
-                      {/* Jail Lock Indicator when someone is imprisoned on Tile 10 */}
-                      {tile.kind === 'corner_jail' && occupants.some((o) => o.inJail) && (
-                        <div className="pointer-events-none absolute top-[8px] right-[2px] z-20 px-1 py-0.5 rounded bg-rose-600/90 text-white">
-                          <Lock className="w-2.5 h-2.5" />
-                        </div>
-                      )}
-
-                    {/* Top District Color Bar + Houses/Hotel/Monopoly Indicator */}
-                    <div
-                      className={`relative z-10 w-full ${own && own.houses > 0 ? 'h-[12px]' : 'h-[6px] sm:h-[8px]'} rounded-[2px] shrink-0 flex items-center justify-end gap-0.5 px-0.5`}
-                      style={{ backgroundColor: accent }}
-                    >
-                      {own && own.houses > 0 && own.houses < 5 && (
-                        <span className="text-[10px] leading-none font-black text-slate-950 font-mono-num">
-                          🏠{own.houses}
-                        </span>
-                      )}
-                      {own && own.houses === 5 && (
-                        <span className="text-[10px] leading-none font-black text-slate-950">
-                          🏨
-                        </span>
-                      )}
-                      {isMonopoly && own && own.houses === 0 && !own.mortgaged && (
-                        <span className="text-[7px] leading-none font-black text-slate-950">
-                          ★
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Player Tokens (positioned cleanly in photo strip without hiding name/price) */}
-                    {occupants.length > 0 && (
-                      <div className="relative z-10 flex items-center justify-center -space-x-1 pointer-events-none my-auto">
-                        {occupants.map((occ) => (
-                          <div
-                            key={occ.id}
-                            className={
-                              occ.id === activePlayer?.id ? 'animate-token-hop' : ''
-                            }
-                          >
-                            <TokenSprite
-                              tokenId={occ.equipped.token}
-                              color={occ.color}
-                              size={occupants.length > 2 ? 14 : occupants.length > 1 ? 16 : 19}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* High-Contrast Bottom Nameplate: Always Full Name + Always Full Amount */}
-                    <div className="relative z-10 w-full mt-auto rounded-[3px] bg-[#060A14]/90 px-[2px] py-[2px] flex flex-col items-center justify-center text-center">
-                      <span
-                        className={`${nameSizeClass} font-bold text-white leading-[1.06] whitespace-normal break-words w-full`}
-                      >
-                        {tile.shortName}
-                      </span>
-                      {amountText && (
-                        <span
-                          className={`font-mono-num text-[9.5px] sm:text-[10px] leading-[1.1] font-bold whitespace-nowrap mt-[1px] ${
-                            tile.kind === 'tax'
-                              ? 'text-rose-300'
-                              : tile.kind === 'corner_go'
-                              ? 'text-emerald-300'
-                              : own
-                              ? 'text-amber-300'
-                              : 'text-cyan-200'
-                          }`}
-                        >
-                          {amountText}
-                        </span>
-                      )}
-                    </div>
-
-                      {/* Owner Strip at Bottom Edge */}
-                      {owner && (
-                        <div
-                          className="relative z-10 h-[3px] w-full rounded-full mt-[1px] shrink-0"
-                          style={{ backgroundColor: owner.color }}
-                        />
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+              />
+            </Board2D>
+          </div>
         </div>
       )}
 
@@ -1002,7 +553,7 @@ export function MonopolyBoard({
           {/* Interactive 11x11 Radar Minimap + Current Position Summary */}
           <div className="flex items-center gap-3 p-3 theme-surface">
             <div
-              className="grid gap-[1px] w-24 h-24 shrink-0 p-1 rounded-lg bg-[#060912] border border-slate-700/80"
+              className="grid gap-[1px] w-24 h-24 shrink-0 p-1 rounded-lg bg-[var(--t-surface-deep)] border border-slate-700/80"
               style={{
                 gridTemplateColumns: 'repeat(11, minmax(0, 1fr))',
                 gridTemplateRows: 'repeat(11, minmax(0, 1fr))',
@@ -1030,7 +581,7 @@ export function MonopolyBoard({
                         ? occ[0].color
                         : owner
                         ? `${owner.color}77`
-                        : '#1E293B',
+                        : 'color-mix(in srgb, var(--t-muted) 42%, transparent)',
                     }}
                     className="rounded-[1px]"
                   />
@@ -1065,7 +616,7 @@ export function MonopolyBoard({
                 ? gameState.players.find((p) => p.id === own.ownerId)
                 : null;
               const occupants = playersByTile.get(tile.id) || [];
-              const accent = getTileAccent(tile);
+              const accent = tileAccent(tile);
               const isReachableByDice = offset >= 2 && offset <= 12;
 
               return (
@@ -1073,9 +624,9 @@ export function MonopolyBoard({
                   key={`${tile.id}_${offset}`}
                   type="button"
                   onClick={() => onSelectTile(tile.id)}
-                  className={`snap-start shrink-0 w-48 sm:w-52 rounded-2xl bg-[#0D1322] border text-left overflow-hidden flex flex-col justify-between min-h-[248px] transition-transform duration-150 active:scale-[0.98] ${
+                  className={`snap-start shrink-0 w-48 sm:w-52 rounded-2xl bg-[var(--t-surface)] border text-left overflow-hidden flex flex-col justify-between min-h-[248px] transition-transform duration-150 active:scale-[0.98] ${
                     offset === 0
-                      ? 'border-cyan-400 shadow-[0_0_24px_rgba(0,240,255,0.2)]'
+                      ? 'border-[var(--t-accent)] shadow-lg'
                       : 'border-slate-800 hover:border-slate-600'
                   }`}
                 >
@@ -1087,10 +638,10 @@ export function MonopolyBoard({
                     />
                     {tile.photo ? (
                       <CityPhotoTile photo={tile.photo} className="w-full h-24">
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#0D1322] via-transparent to-black/35" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[var(--t-surface)] via-transparent to-black/35" />
                         <div className="absolute top-2 left-2 right-2 flex items-center justify-between text-[11px]">
                           <span
-                            className={`px-1.5 py-0.5 rounded bg-[#070B14]/85 font-mono-num ${
+                            className={`px-1.5 py-0.5 rounded bg-[var(--t-surface-deep)]/85 font-mono-num ${
                               offset === 0
                                 ? 'text-cyan-300 font-bold'
                                 : isReachableByDice
@@ -1105,14 +656,14 @@ export function MonopolyBoard({
                               : `+${offset} шагов`}
                           </span>
                           {tile.country && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#070B14]/80 text-[10px] font-semibold text-slate-200">
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--t-surface-deep)]/80 text-[10px] font-semibold text-slate-200">
                               {tile.country}
                             </span>
                           )}
                         </div>
                       </CityPhotoTile>
                     ) : (
-                      <div className="w-full h-24 bg-[#080C17] flex flex-col justify-between p-2.5">
+                      <div className="w-full h-24 bg-[var(--t-surface-deep)] flex flex-col justify-between p-2.5">
                         <div className="flex items-center justify-between text-xs">
                           <span
                             className={`font-mono-num ${
@@ -1175,7 +726,7 @@ export function MonopolyBoard({
                   <div className="px-3.5 py-2.5 mt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
                     <div className="text-xs truncate">
                       {owner ? (
-                        <span style={{ color: owner.color }} className="font-semibold">
+                        <span style={{ color: seatInk(owner.color) }} className="font-semibold">
                           {owner.name}
                           {own.houses > 0
                             ? own.houses === 5
@@ -1207,7 +758,7 @@ export function MonopolyBoard({
             })}
           </div>
 
-          <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#0D1322]/80 border border-slate-800/70 text-xs text-slate-400">
+          <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--t-surface)]/80 border border-slate-800/70 text-xs text-slate-400">
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-cyan-400" />
               Нажмите на любой город, чтобы посмотреть фото, строить дома или заложить актив

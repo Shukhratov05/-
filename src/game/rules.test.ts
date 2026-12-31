@@ -23,6 +23,7 @@ import {
   getSellBlockReason,
   rollDiceAndMove,
   sellHouse,
+  refreshPlayerColors,
 } from './monopolyEngine';
 
 const equipped = {
@@ -271,14 +272,14 @@ test('a purchase on credit can be called off: money back, street to auction', ()
   assert.ok(s.phase === 'awaiting_auction' || s.phase === 'awaiting_end_turn');
 });
 
-test('the chronicle speaks of Леди Неон in the feminine', () => {
+test('the chronicle speaks of the bot Виктория in the feminine', () => {
   let s = makeGame();
-  s.players[1].name = 'Леди Неон';
+  s.players[1].name = 'Виктория';
   s.currentPlayerIndex = 1;
   s.players[1].position = 0;
   s = rollDiceAndMove(s, [0, 1]);
   s = buyCurrentProperty(s);
-  assert.match(s.logs[0].text, /Леди Неон приобрела/);
+  assert.match(s.logs[0].text, /Виктория приобрела/);
 });
 
 test('house rules: no auctions, mortgage fee, starting money, bot level', () => {
@@ -326,4 +327,15 @@ test('streets can be managed between turns; whole group doubles rent despite a m
   assert.equal(calculateRent(s, 1, 7), base * 2, 'whole group owned: double rent even with tile 3 mortgaged');
   s.phase = 'awaiting_auction';
   assert.equal(canManageAssetsNow(s, 'p2'), false, 'not during an auction');
+});
+
+test('a match saved with the old seat colours is repainted, a new one is left alone', () => {
+  const s = makeGame();
+  const fresh = s.players.map((p) => p.color);
+  refreshPlayerColors(s);
+  assert.deepEqual(s.players.map((p) => p.color), fresh);
+  ['#00F0FF', '#FF2A85', '#A3E635'].forEach((c, i) => (s.players[i].color = c));
+  refreshPlayerColors(s);
+  assert.deepEqual(s.players.map((p) => p.color), fresh);
+  refreshPlayerColors(null); // a lobby has no match yet
 });

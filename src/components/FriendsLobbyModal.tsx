@@ -198,7 +198,7 @@ export function FriendsLobbyModal({
                   <button
                     type="button"
                     onClick={() => onRejoinRoom(rejoinableRoom.code)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] btn-theme-primary font-display text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
                   >
                     <RotateCcw className="w-4 h-4" />
                     Вернуться в игру
@@ -235,7 +235,7 @@ export function FriendsLobbyModal({
                   </div>
                   <div>
                     <div className="block text-xs theme-muted mb-1.5">
-                      Версия Монополии (40 клеток)
+                      Версия поля
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {EDITION_LIST.map((ed) => (
@@ -264,8 +264,8 @@ export function FriendsLobbyModal({
                       onClick={() => setCreateFastStart((v) => !v)}
                       className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs transition-colors ${
                         createFastStart
-                          ? 'bg-amber-500/15 border-amber-400/55 text-amber-200'
-                          : 'theme-surface-deep border-white/10 theme-muted hover:text-white'
+                          ? 'dock-action-available'
+                          : 'theme-surface-deep theme-muted'
                       }`}
                     >
                       <span className="inline-flex items-center gap-1.5 font-semibold">
@@ -364,7 +364,7 @@ export function FriendsLobbyModal({
           ) : (
             <div className="space-y-5">
               {/* Active Room Invite Banner */}
-              <div className="rounded-2xl bg-[#11182A] border border-cyan-400/40 p-4 space-y-3">
+              <div className="rounded-2xl bg-[var(--t-surface)] border border-cyan-400/40 p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="text-xs text-slate-400">{room.name}</div>
@@ -379,7 +379,7 @@ export function FriendsLobbyModal({
                         type="button"
                         onClick={handleCopyCode}
                         aria-label="Скопировать код комнаты"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] btn-theme-surface text-xs"
                       >
                         {copied ? (
                           <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -393,7 +393,7 @@ export function FriendsLobbyModal({
                         onClick={handleCopyInviteLink}
                         data-invite-url={directInviteUrl}
                         aria-label="Скопировать прямую ссылку-приглашение"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-cyan-200"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] btn-theme-surface text-xs"
                       >
                         {copiedLink ? (
                           <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -408,7 +408,7 @@ export function FriendsLobbyModal({
                   <button
                     type="button"
                     onClick={() => openTelegramRoomShare(room.code, botUsername)}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] btn-theme-secondary font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0"
                   >
                     <Share2 className="w-4 h-4" />
                     Позвать в Telegram
@@ -429,7 +429,7 @@ export function FriendsLobbyModal({
               </div>
 
               {/* Active Room Official Edition Picker */}
-              <div className="rounded-xl bg-[#0D1322] border border-slate-800 p-3.5 space-y-2">
+              <div className="rounded-xl bg-[var(--t-surface)] border border-slate-800 p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-slate-400">Версия поля</span>
                   <span className="font-semibold text-cyan-300">
@@ -445,8 +445,8 @@ export function FriendsLobbyModal({
                         onClick={() => onSetRoomEdition(ed.id)}
                         className={`px-2 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                           room.editionId === ed.id
-                            ? 'bg-cyan-400 text-slate-950 border-cyan-400'
-                            : 'bg-[#070B14] border-slate-800 text-slate-300 hover:border-slate-600'
+                            ? 'tab-theme-active border-transparent'
+                            : 'btn-theme-surface theme-muted'
                         }`}
                       >
                         {ed.shortName}
@@ -461,7 +461,7 @@ export function FriendsLobbyModal({
 
                 {/* Room Rules: Fast Start & AFK Turn Timer */}
                 <div className="pt-2.5 mt-2.5 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#070B14] border border-slate-800">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[var(--t-surface-deep)] border border-slate-800">
                     <span className="inline-flex items-center gap-1.5 text-xs text-slate-200 font-semibold">
                       <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       Быстрый старт (+2 улицы)
@@ -476,8 +476,8 @@ export function FriendsLobbyModal({
                         }
                         className={`px-2.5 py-1 rounded-md text-[11px] font-mono-num font-bold transition-colors ${
                           room.fastStart
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-slate-800 text-slate-400 hover:text-white'
+                            ? 'tab-theme-active'
+                            : 'btn-theme-surface theme-muted'
                         }`}
                       >
                         {room.fastStart ? 'ВКЛ' : 'ВЫКЛ'}
@@ -493,7 +493,7 @@ export function FriendsLobbyModal({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#070B14] border border-slate-800">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[var(--t-surface-deep)] border border-slate-800">
                     <span className="inline-flex items-center gap-1 text-xs text-slate-200 font-semibold shrink-0">
                       <Timer className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                       Таймер
@@ -511,8 +511,8 @@ export function FriendsLobbyModal({
                               }
                               className={`px-1.5 py-1 rounded text-[10px] font-mono-num font-bold transition-colors ${
                                 currentTimer === opt.value
-                                  ? 'bg-cyan-400 text-slate-950'
-                                  : 'bg-slate-800 text-slate-400 hover:text-white'
+                                  ? 'tab-theme-active'
+                                  : 'btn-theme-surface theme-muted'
                               }`}
                             >
                               {opt.label}
@@ -552,7 +552,7 @@ export function FriendsLobbyModal({
                     return (
                       <div
                         key={member.userId}
-                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#0D1322] border border-slate-800"
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--t-surface)] border border-slate-800"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <AvatarWithFrame
@@ -583,7 +583,7 @@ export function FriendsLobbyModal({
                                 : isOnline
                                 ? 'В сети'
                                 : 'Переподключается...'}{' '}
-                              · Кубы: {diceItem?.name || 'Плазма'}
+                              · Кубы: {diceItem?.name || 'Кость'}
                             </div>
                           </div>
                         </div>
@@ -613,7 +613,7 @@ export function FriendsLobbyModal({
               </div>
 
               {/* Lobby Chat with Exclusive Emojis */}
-              <div className="rounded-2xl bg-[#0D1322] border border-slate-800 p-3.5 space-y-3">
+              <div className="rounded-2xl bg-[var(--t-surface)] border border-slate-800 p-3.5 space-y-3">
                 <div className="text-xs font-semibold text-slate-300">Чат комнаты</div>
                 <div className="max-h-36 overflow-y-auto space-y-2 pr-1">
                   {room.chat.map((msg) => (
@@ -637,7 +637,7 @@ export function FriendsLobbyModal({
                       type="button"
                       onClick={() => onSendChat(undefined, em.id)}
                       aria-label={`Отправить стикер ${em.name}`}
-                      className="p-1 rounded-xl bg-[#070B14] border border-slate-800 hover:border-cyan-400 shrink-0 transition-transform active:scale-95"
+                      className="p-1 rounded-xl bg-[var(--t-surface-deep)] border border-slate-800 hover:border-cyan-400 shrink-0 transition-transform active:scale-95"
                     >
                       <ChatEmojiSticker emojiId={em.id} size={34} />
                     </button>
@@ -651,12 +651,12 @@ export function FriendsLobbyModal({
                     value={chatText}
                     onChange={(e) => setChatText(e.target.value)}
                     maxLength={140}
-                    className="flex-1 h-10 px-3 rounded-xl bg-[#070B14] border border-slate-700 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400"
+                    className="flex-1 h-10 px-3 rounded-xl bg-[var(--t-surface-deep)] border border-slate-700 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400"
                   />
                   <button
                     type="submit"
                     aria-label="Отправить сообщение"
-                    className="w-10 h-10 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 flex items-center justify-center shrink-0"
+                    className="w-10 h-10 btn-theme-primary flex items-center justify-center shrink-0"
                   >
                     <Send className="w-4 h-4" />
                   </button>
@@ -668,7 +668,7 @@ export function FriendsLobbyModal({
                 <button
                   type="button"
                   onClick={onLeaveRoom}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-900 border border-slate-700 hover:border-rose-400 text-xs sm:text-sm text-slate-300 font-medium"
+                  className="px-4 py-2.5 min-h-[44px] btn-theme-surface text-xs sm:text-sm font-medium"
                 >
                   Покинуть комнату
                 </button>
@@ -679,7 +679,7 @@ export function FriendsLobbyModal({
                       <button
                         type="button"
                         onClick={onAddBot}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-semibold whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] btn-theme-surface text-xs sm:text-sm font-semibold whitespace-nowrap"
                       >
                         <Bot className="w-4 h-4 text-cyan-300" />
                         Добавить бота
@@ -689,9 +689,9 @@ export function FriendsLobbyModal({
                       type="button"
                       disabled={room.members.length < 2}
                       onClick={onStartRoom}
-                      className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-xs sm:text-sm font-bold whitespace-nowrap"
+                      className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] btn-theme-primary font-display text-xs sm:text-sm font-bold whitespace-nowrap"
                     >
-                      <Play className="w-4 h-4 fill-slate-950" />
+                      <Play className="w-4 h-4 fill-current" />
                       Начать партию
                     </button>
                   </div>

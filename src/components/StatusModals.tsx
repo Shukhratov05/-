@@ -143,7 +143,7 @@ export function GameOverModal({
               className="confetti-piece"
               style={{
                 left: `${(i * 37) % 100}%`,
-                backgroundColor: ['#22D3EE', '#F472B6', '#FACC15', '#A3E635', '#C084FC'][i % 5],
+                backgroundColor: ['#DDB05A', '#C23B2E', '#F3E8D0', '#3E8E4E', '#2F6DB5'][i % 5],
                 animationDelay: `${(i % 9) * 0.12}s`,
                 animationDuration: `${2.2 + (i % 5) * 0.35}s`,
               }}
@@ -152,7 +152,7 @@ export function GameOverModal({
         </div>
       )}
       {/* scrolls on short phones instead of cutting off the title and buttons */}
-      <div className="relative w-full max-w-md max-h-full overflow-y-auto overscroll-contain theme-surface p-4 sm:p-6 space-y-3 sm:space-y-5 text-center shadow-2xl">
+      <div className="relative w-full max-w-md max-h-full overflow-y-auto overscroll-contain paper theme-surface p-4 sm:p-6 space-y-3 sm:space-y-5 text-center shadow-2xl">
         <div className="space-y-1">
           <div className="text-xs font-semibold theme-accent-text">
             {getEdition(gameState.editionId).name} ·{' '}
@@ -161,7 +161,7 @@ export function GameOverModal({
               : 'Партия с ботами'}
           </div>
           <h2 className="font-display text-2xl font-bold">
-            {localWon ? (byRounds || gameState.endedEarly ? 'Победа по капиталу!' : 'Победа Монополиста!') : 'Партия завершена'}
+            {localWon ? (byRounds || gameState.endedEarly ? 'Победа по капиталу!' : 'Победа!') : 'Партия завершена'}
           </h2>
           <p className="text-sm theme-muted">
             Победитель: <strong className="theme-accent-text">{winner?.name || '—'}</strong>
@@ -283,8 +283,8 @@ export function GameOverModal({
             onClick={() => {
               const place = standings.findIndex(({ p }) => p.id === localPlayerId) + 1;
               const text = localWon
-                ? `Я выиграл партию в «Неон Монополию» с капиталом ${netWorth.toLocaleString('ru-RU')} ${cur}! Сыграем?`
-                : `Я занял ${place}-е место в «Неон Монополии». Сыграем?`;
+                ? `Я выиграл партию в «Квартал» с капиталом ${netWorth.toLocaleString('ru-RU')} ${cur}! Сыграем?`
+                : `Я занял ${place}-е место в игре «Квартал». Сыграем?`;
               const url = window.location.origin;
               const tg = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
               const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
