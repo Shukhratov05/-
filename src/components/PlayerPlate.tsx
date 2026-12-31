@@ -56,14 +56,14 @@ export function PlayerPlate({
           <TokenFigure tokenId={p.equipped.token} color={p.color} height={wide ? 62 : 42} />
         </span>
         <span className="min-w-0 flex-1 leading-none">
-          <span className={`flex items-center gap-1 font-bold ${wide ? 'text-[13.5px]' : 'text-[11px]'}`}>
+          <span className={`flex items-center gap-1 font-bold ${wide ? 'text-[13.5px]' : 'text-[11.5px]'}`}>
             <span className="truncate leading-[1.2]">{you ? 'Вы' : p.name}</span>
           </span>
           <span className={`block font-mono-num font-extrabold text-[var(--pb-money)] leading-[1.15] whitespace-nowrap ${wide ? 'text-[18px]' : 'text-[14.5px]'}`}>
             {p.bankrupt ? 'банкрот' : fmt(p.money)}
           </span>
           {(worth || p.inJail) && !p.bankrupt && (
-            <span className={`block leading-[1.2] whitespace-nowrap opacity-80 ${wide ? 'text-[12px]' : 'text-[10.5px]'}`} title="Капитал: деньги, улицы и дома. По нему решается победа">
+            <span className={`block leading-[1.2] whitespace-nowrap opacity-80 ${wide ? 'text-[12px]' : 'text-[11px]'}`} title="Капитал: деньги, улицы и дома. По нему решается победа">
               {p.inJail ? <b className="text-[var(--pb-card-bad)]">в тюрьме</b> : wide ? `капитал ${thousands(calculateNetWorth(gameState, p.id))}` : `кап. ${thousands(calculateNetWorth(gameState, p.id))}`}
             </span>
           )}

@@ -272,10 +272,10 @@ export function PropertyQuickActionModal({
                           Цена {tile.price} {cur} · Рента {rentNow} {cur}
                           {own.houses > 0
                             ? own.houses === 5
-                              ? ' · Отель ★'
-                              : ` · ${own.houses}д`
+                              ? ' · отель'
+                              : ` · домов: ${own.houses}`
                             : own.mortgaged
-                            ? ' · Залог'
+                            ? ' · залог'
                             : ''}
                         </div>
                       </div>

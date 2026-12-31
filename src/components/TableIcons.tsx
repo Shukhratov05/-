@@ -124,6 +124,46 @@ export function KeyIcon(p: IconProps) {
   );
 }
 
+/** The rules of the match: a scroll. */
+export function RulesIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path fillRule="evenodd" d="M5 2.5h11.6c1.3 0 2.4 1.1 2.4 2.4v11.2H8.4v3.1a2.4 2.4 0 0 1-4.8 0V3.9c0-.8.6-1.4 1.4-1.4Zm2 4v1.6h8.6V6.5Zm0 4v1.6h8.6v-1.6Z" />
+      <path opacity={SOFT} d="M10 17.7h12v1.5a2.4 2.4 0 0 1-2.4 2.4H8.9A4 4 0 0 0 10 19Z" />
+    </Svg>
+  );
+}
+
+/** The shop: a bag with a tag. */
+export function BagIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path opacity={0.62} d="M12 1.8a4.6 4.6 0 0 1 4.6 4.6v1.3h-2.3V6.4a2.3 2.3 0 0 0-4.6 0v1.3H7.4V6.4A4.6 4.6 0 0 1 12 1.8Z" />
+      <path fillRule="evenodd" d="M4.5 7.7h15c.7 0 1.2.5 1.3 1.2l.9 11.2c.1 1.1-.8 2.1-1.9 2.1H4.2c-1.1 0-2-1-1.9-2.1l.9-11.2c.1-.7.6-1.2 1.3-1.2ZM8 10.6v1.2a4 4 0 0 0 8 0v-1.2h-1.8v1.2a2.2 2.2 0 0 1-4.4 0v-1.2Z" />
+    </Svg>
+  );
+}
+
+/** The leaders' cup. */
+export function CupIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path opacity={0.62} d="M2 4.2h4.2v2.2H4.3c.1 2.1 1 3.4 2.9 3.9l.7 2.3C4.2 12.1 2 9.4 2 5.3ZM22 4.2h-4.2v2.2h1.9c-.1 2.1-1 3.4-2.9 3.9l-.7 2.3c3.7-.5 5.9-3.2 5.9-7.3Z" />
+      <path d="M6.4 2h11.2v6.7c0 3.5-1.7 5.7-4.3 6.4v2.6h2.9c.7 0 1.2.5 1.2 1.2V22H6.6v-3.1c0-.7.5-1.2 1.2-1.2h2.9v-2.6C8.1 14.4 6.4 12.2 6.4 8.7Z" />
+    </Svg>
+  );
+}
+
+/** Daily rewards: a box with a ribbon. */
+export function GiftIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M3.2 12.6h7.5V22H4.9c-.9 0-1.7-.8-1.7-1.7ZM13.3 12.6h7.5v7.7c0 .9-.8 1.7-1.7 1.7h-5.8ZM2 7.4h8.7V11H2ZM13.3 7.4H22V11h-8.7Z" />
+      <path opacity={0.62} d="M11.9 5.9C11 3.2 9.5 1.8 7.7 1.8a2.5 2.5 0 0 0-2.5 2.5c0 .6.2 1.2.6 1.6h2.7c-.7-.2-1.1-.8-1.1-1.4 0-.5.3-.8.8-.8.9 0 1.6.8 2.1 2.2ZM12.1 5.9c.9-2.7 2.4-4.1 4.2-4.1a2.5 2.5 0 0 1 2.5 2.5c0 .6-.2 1.2-.6 1.6h-2.7c.7-.2 1.1-.8 1.1-1.4 0-.5-.3-.8-.8-.8-.9 0-1.6.8-2.1 2.2Z" />
+    </Svg>
+  );
+}
+
 /** A green house as it stands on the board. */
 export function HouseMark({ size = 9 }: { size?: number }) {
   return (

@@ -156,7 +156,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   // the height it needs and leaves the same strip below itself.
   const below = sideways ? 0 : flat ? stage.h - side - 8 : Math.min(150, stage.h * 0.27);
   const tipShown = Boolean(props.tip) && (sideways || below >= 62);
-  const rackH = below >= 78 ? Math.min(98, Math.max(46, below - 62)) : 0;
+  const rackH = below >= 78 ? Math.min(98, Math.max(46, below - 62)) : below >= 58 ? 34 : 0;
   const feedRoom = below - rackH - (tipShown ? 70 : 0) - 6;
   const feedLines = Math.max(0, Math.min(5, Math.floor(feedRoom / 21)));
   /** Very short phones: the capital is shown in the player's card only. */
@@ -177,8 +177,9 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     : 'конец хода';
 
   /* ---------- actions ---------- */
-  // on its side the panel is narrow: buttons that do not fit go to the next row
-  const primary = 'btn-theme-primary flex-1 min-w-0 min-h-[54px] px-2 text-[17px] font-display font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40';
+  // on its side the panel is narrow: the main button takes a row, the rest go under it
+  const bid = 'btn-theme-primary flex-1 min-w-0 min-h-[54px] px-2 text-[17px] font-display font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40';
+  const primary = `${bid} ${props.sideways ? 'basis-full' : ''}`;
   const secondary = `btn-theme-surface min-h-[54px] px-3 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 ${props.sideways ? 'grow' : ''}`;
   let actions: React.ReactNode;
   if (rollingAnim && isMyTurn) {
@@ -212,11 +213,11 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     const bids = Array.from(new Set([min, auction.currentBid + step(0.1), auction.currentBid + step(0.25)])).filter((b) => b >= min);
     actions = (
       <>
-        <button type="button" className={`${secondary} pb-text-bad`} onClick={props.onAuctionPass}>
+        <button type="button" className={`${secondary} grow-0 pb-text-bad`} onClick={props.onAuctionPass}>
           Пас
         </button>
         {bids.map((b) => (
-          <button key={b} type="button" disabled={myCash < b} className={`${primary} font-mono-num`} onClick={() => props.onAuctionBid(b)} aria-label={`Ставка ${b}`}>
+          <button key={b} type="button" disabled={myCash < b} className={`${bid} font-mono-num`} onClick={() => props.onAuctionBid(b)} aria-label={`Ставка ${b}`}>
             {fmt(b)}
           </button>
         ))}
@@ -243,7 +244,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   } else if (isMyTurn && gameState.phase === 'awaiting_roll') {
     actions = (
       <>
-        <button type="button" className={`${primary} ${props.sideways && active.inJail ? 'basis-[112px]' : ''}`} onClick={props.onRoll}>
+        <button type="button" className={primary} onClick={props.onRoll}>
           <DicePairIcon className="w-6 h-6" /> {active.inJail ? 'Бросить' : 'Бросить кубики'}
         </button>
         {active.inJail && (
@@ -330,7 +331,9 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
       ))}
     </div>
   );
-  const speed = props.onToggleBotsFast && (
+  // a small phone on its side has no room for this one: it moves into the menu
+  const speedInMenu = Boolean(props.onToggleBotsFast) && sideways && frame.w < 780;
+  const speed = props.onToggleBotsFast && !speedInMenu && (
     <button
       type="button"
       onClick={props.onToggleBotsFast}
@@ -358,6 +361,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
           <div className={`absolute z-10 top-[52px] w-60 theme-surface pb-menu shadow-2xl p-1.5 ${sideways ? 'left-1' : 'right-1.5'}`} role="menu">
             {(
               [
+                ...(speedInMenu ? [[FastForward, props.botsFast ? 'Боты ходят быстро' : 'Боты ходят обычно', props.onToggleBotsFast!]] : []),
                 [SmilePlus, 'Отправить реакцию', props.onReactions],
                 [props.muted ? VolumeX : Volume2, props.muted ? 'Включить звук' : 'Выключить звук', props.onToggleMute],
                 ...(desk ? [] : [[RotateCw, sideways ? 'Повернуть обратно' : 'Повернуть экран', props.onRotate]]),
@@ -475,7 +479,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
           players={gameState.players}
           wrap={wrap}
           className={wrap ? 'text-[12px] leading-[1.3]' : `h-[21px] ${i === 0 ? 'text-[13.5px]' : 'text-[12.5px]'}`}
-          style={{ opacity: Math.max(0.62, 1 - i * 0.13) }}
+          style={{ opacity: Math.max(0.76, 1 - i * 0.09) }}
         />
       ))}
     </button>
@@ -519,7 +523,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
           type="button"
           data-dock-action={id}
           onClick={onClick}
-          className={`relative min-h-[50px] rounded-lg flex flex-col items-center justify-center gap-[3px] ${desk ? 'text-[11.5px]' : 'text-[12px]'} font-semibold leading-none hover:bg-[var(--pb-press)] active:bg-[var(--pb-press)] ${on ? '' : 'opacity-50'}`}
+          className={`relative min-h-[50px] rounded-lg flex flex-col items-center justify-center gap-[3px] ${desk ? 'text-[11px]' : 'text-[12px]'} font-semibold leading-none hover:bg-[var(--pb-press)] active:bg-[var(--pb-press)] ${on ? '' : 'opacity-50'}`}
         >
           <Icon className="w-6 h-6 pb-dock-icon" />
           {label}

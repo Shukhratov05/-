@@ -40,12 +40,7 @@ export function DeedRack({
   if (mine.length === 0) {
     return (
       <div className="deed-rack relative w-full" style={{ height }} data-testid="deed-rack">
-        <div className="absolute inset-x-0 bottom-0 flex justify-center items-end gap-2" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
-            <span key={i} className="deed-slot" style={{ height: Math.min(height - 4, 44) }} />
-          ))}
-        </div>
-        <p className="absolute inset-x-0 bottom-3 text-center text-[12px] theme-muted">Здесь лягут карты ваших улиц</p>
+        <p className="deed-slot absolute inset-x-6 bottom-0 h-[42px] flex items-center justify-center text-[12.5px] theme-muted">Здесь лягут карты ваших улиц</p>
       </div>
     );
   }
@@ -64,7 +59,9 @@ export function DeedRack({
           const held = group.filter(owns);
           const full = hasFullMonopoly(gameState, localPlayerId, held[0]);
           // a tall column shows as many heads as the room allows, the rest lie under them
-          const step = held.length > 1 ? Math.min(HEAD, (height - FRONT) / (held.length - 1)) : 0;
+          const room = held.length > 1 ? Math.min(HEAD, (height - FRONT) / (held.length - 1)) : 0;
+          // no room for a readable head: just the edges of the cards beneath
+          const step = room < 12 ? Math.min(3, Math.max(0, room)) : room;
           const ink = bandInk(tileAccent(held[0], true));
           return (
             <span key={held[0].id} className="relative block flex-1 min-w-[56px] max-w-[84px]" style={{ height: step * (held.length - 1) + FRONT }}>
@@ -74,9 +71,9 @@ export function DeedRack({
                 return (
                   <span key={t.id} className="deed-mini absolute inset-x-0" style={{ top: i * step, height: wrap ? FRONT : FRONT + 14 }} data-mortgaged={own.mortgaged || undefined}>
                     <span className="deed-mini-head" style={{ backgroundColor: ink.bg, color: ink.ink, height: HEAD - 1 }}>
-                      <span className="truncate">{t.shortName}</span>
-                      {own.houses > 0 && own.houses < 5 && <span className="deed-mini-houses">{own.houses}</span>}
-                      {own.houses === 5 && <HotelMark size={7} />}
+                      <span className="truncate">{(front || step >= 12) && t.shortName}</span>
+                      {(front || step >= 12) && own.houses > 0 && own.houses < 5 && <span className="deed-mini-houses">{own.houses}</span>}
+                      {(front || step >= 12) && own.houses === 5 && <HotelMark size={7} />}
                     </span>
                     {front && (
                       <span className="flex items-center justify-center gap-0.5 h-[17px] text-[10.5px] font-bold leading-none whitespace-nowrap">

@@ -2,15 +2,10 @@ import React, { useEffect, useState } from 'react';
 import {
   ChevronRight,
   Coins,
-  Gift,
   Globe2,
   Palette,
   Play,
   RotateCcw,
-  ShoppingBag,
-  SlidersHorizontal,
-  Trophy,
-  Users,
   X,
   Zap,
 } from 'lucide-react';
@@ -26,6 +21,7 @@ import type {
 import { MATCH_ROUND_OPTIONS } from '../game/types';
 import { AvatarWithFrame, GameLogo } from './IconsAndSprites';
 import type { HubTab } from './HubOverlay';
+import { BagIcon, CupIcon, GiftIcon, PawnsIcon, RulesIcon } from './TableIcons';
 
 export function TitleScreen({
   profile,
@@ -218,7 +214,7 @@ export function TitleScreen({
             onClick={onOpenFriends}
             className={`btn-theme-surface title-friends min-h-[50px] px-4 font-bold inline-flex items-center justify-center gap-2.5 text-[15px]`}
           >
-            <Users className="w-5 h-5 theme-accent-text" /> С друзьями
+            <PawnsIcon className="w-6 h-6 theme-accent-text" /> С друзьями
           </button>
 
           {/* What the next match is like; opens the settings */}
@@ -238,14 +234,14 @@ export function TitleScreen({
           <nav className="title-wide grid grid-cols-4 gap-2" aria-label="Разделы">
             {(
               [
-                [SlidersHorizontal, 'Правила', () => setSettingsOpen(true)],
-                [ShoppingBag, 'Магазин', () => onOpenHub('shop')],
-                [Trophy, 'Рейтинг', () => onOpenHub('leaderboard')],
-                [Gift, 'Награды', () => onOpenHub('quests')],
-              ] as Array<[typeof Gift, string, () => void]>
+                [RulesIcon, 'Правила', () => setSettingsOpen(true)],
+                [BagIcon, 'Магазин', () => onOpenHub('shop')],
+                [CupIcon, 'Рейтинг', () => onOpenHub('leaderboard')],
+                [GiftIcon, 'Награды', () => onOpenHub('quests')],
+              ] as Array<[typeof GiftIcon, string, () => void]>
             ).map(([Icon, label, act]) => (
               <button key={label} type="button" onClick={act} className="title-mini">
-                <Icon className="w-5 h-5 theme-accent-text" />
+                <Icon className="w-6 h-6 theme-accent-text" />
                 {label}
               </button>
             ))}

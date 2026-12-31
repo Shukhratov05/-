@@ -46,7 +46,7 @@ import type { HubTab } from './HubOverlay';
 import { BoardViewMode, MonopolyBoard } from './MonopolyBoard';
 import { boardSkin2D, tileAccent } from './Board2D';
 import { FeedLine } from './FeedLine';
-import { BankIcon, BuildIcon, DeedsIcon, KeyIcon, TradeIcon } from './TableIcons';
+import { BankIcon, BuildIcon, DeedsIcon, HotelMark, HouseMark, KeyIcon, TradeIcon } from './TableIcons';
 import { PhoneBoard2D } from './PhoneBoard2D';
 import { PhoneStreetsSheet } from './PhoneStreetsSheet';
 import {
@@ -611,7 +611,7 @@ export function GameArena({
                       size="sm"
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-white truncate flex items-center gap-1.5">
+                      <div className="text-[14px] font-bold text-white truncate flex items-center gap-1.5">
                         {!p.isBot && connectedUserIds && (
                           <span
                             className={`w-2 h-2 rounded-full shrink-0 ${
@@ -626,10 +626,10 @@ export function GameArena({
                           {p.id === localPlayerId && ' (Вы)'}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 truncate">
+                      <div className="text-[12px] text-slate-400 truncate">
                         {p.bankrupt
                           ? 'Банкрот'
-                          : `${tiles[p.position].shortName} · Активов: ${ownedTiles.length}`}
+                          : `${tiles[p.position].shortName} · улиц: ${ownedTiles.length}`}
                       </div>
                     </div>
                   </div>
@@ -638,8 +638,8 @@ export function GameArena({
                       <div className="font-mono-num text-sm font-bold text-amber-300">
                         {p.money.toLocaleString('ru-RU')} {cur}
                       </div>
-                      <div className="font-mono-num text-[10px] text-slate-500">
-                        Кап: {calculateNetWorth(gameState, p.id).toLocaleString('ru-RU')}
+                      <div className="font-mono-num text-[11.5px] text-slate-400">
+                        капитал {calculateNetWorth(gameState, p.id).toLocaleString('ru-RU')}
                       </div>
                     </div>
                     {isHost && onKickMember && p.id !== localPlayerId && !p.bankrupt && (
@@ -667,7 +667,7 @@ export function GameArena({
                             setDrawerOpen(false);
                             setSelectedTileId(tile.id);
                           }}
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-[10px] text-slate-200 ${
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-[11.5px] text-slate-200 ${
                             own.mortgaged ? 'opacity-55 line-through' : ''
                           }`}
                         >
@@ -677,8 +677,8 @@ export function GameArena({
                           />
                           <span className="font-medium">{tile.shortName}</span>
                           {own.houses > 0 && (
-                            <span className="font-mono-num text-[9px] font-bold text-emerald-300">
-                              {own.houses === 5 ? 'H★' : `${own.houses}д`}
+                            <span className="inline-flex items-center gap-0.5 font-mono-num text-[11px] font-bold">
+                              {own.houses === 5 ? <HotelMark size={8} /> : <><HouseMark size={8} /> {own.houses}</>}
                             </span>
                           )}
                         </button>
@@ -713,7 +713,7 @@ export function GameArena({
                 Все ({allOwnedEntries.length})
               </button>
             </div>
-            <span className="text-[10px] text-slate-400">Клик — карта</span>
+            <span className="text-[11.5px] text-slate-400">Нажмите, чтобы открыть карту</span>
           </div>
           {visibleOwnedEntries.length === 0 ? (
             <div className="py-6 px-3 text-center rounded-xl bg-[var(--t-surface-deep)] border border-slate-800/80 text-xs text-slate-400">
@@ -748,14 +748,14 @@ export function GameArena({
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-white truncate flex items-center gap-1.5">
+                          <span className="text-[14px] font-bold text-white truncate flex items-center gap-1.5">
                             <span className="truncate">{tile.name}</span>
                             {tile.group && (() => {
                               const prog = actionHints.colorGroupProgress[tile.group];
                               if (!prog || own.ownerId !== localPlayerId) return null;
                               return (
                                 <span
-                                  className={`text-[9px] font-mono-num font-bold px-1 rounded shrink-0 ${
+                                  className={`text-[11px] font-mono-num font-bold px-1 rounded shrink-0 ${
                                     prog.isMonopoly
                                       ? 'bg-amber-400/20 text-amber-300'
                                       : 'bg-white/5 text-slate-400'
@@ -770,7 +770,7 @@ export function GameArena({
                             {rentNow} {cur}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-400 flex items-center justify-between mt-0.5">
+                        <div className="text-[12px] text-slate-400 flex items-center justify-between mt-0.5">
                           <span>
                             Цена <strong className="font-mono-num text-amber-300">{tile.price}</strong>
                           </span>
@@ -778,9 +778,9 @@ export function GameArena({
                             {own.mortgaged
                               ? 'В залоге'
                               : own.houses === 5
-                              ? 'Отель ★'
+                              ? 'Отель'
                               : own.houses > 0
-                              ? `${own.houses}д`
+                              ? `Домов: ${own.houses}`
                               : owner && assetsFilter === 'all'
                               ? owner.name
                               : 'Актив'}

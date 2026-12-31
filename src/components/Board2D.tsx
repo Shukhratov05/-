@@ -310,6 +310,7 @@ export function StreetCard({
   localPlayerId,
   headline,
   tight,
+  narrow = false,
   onClose,
   onMore,
 }: {
@@ -318,6 +319,8 @@ export function StreetCard({
   localPlayerId: string;
   headline?: React.ReactNode;
   tight: boolean;
+  /** Hardly 200 px wide (a small phone on its side): a number stands for the row of houses. */
+  narrow?: boolean;
   onClose?: () => void;
   onMore?: () => void;
 }) {
@@ -417,16 +420,25 @@ export function StreetCard({
           <div className="rent-table grid" style={{ gridTemplateColumns: `repeat(${rents.length}, minmax(0, 1fr))` }} aria-label="Рента">
             {rents.map((r) => (
               <div key={r.label} data-on={r.on || undefined} aria-label={`${r.label}: ${r.value}`}>
-                <span className="h-[12px] flex items-center justify-center gap-px text-[10px] leading-none">
+                <span className="h-[12px] flex items-center justify-center gap-px text-[11px] leading-none">
                   {r.houses === undefined || r.houses === 0 ? (
-                    r.label
+                    narrow && r.houses === 0 ? (
+                      '0'
+                    ) : (
+                      r.label
+                    )
                   ) : r.houses === 5 ? (
                     <HotelMark size={11} />
+                  ) : narrow ? (
+                    <>
+                      {r.houses}
+                      <HouseMark size={9} />
+                    </>
                   ) : (
                     Array.from({ length: r.houses }, (_, i) => <HouseMark key={i} size={8} />)
                   )}
                 </span>
-                <b className="block font-mono-num leading-[1.25]" style={{ fontSize: tight ? 11.5 : 12.5 }}>
+                <b className="block font-mono-num leading-[1.25]" style={{ fontSize: narrow ? 10.5 : tight ? 11.5 : 12.5 }}>
                   {r.value}
                 </b>
               </div>
@@ -510,6 +522,7 @@ export function boardNotice({
   const active = gameState.players[gameState.currentPlayerIndex];
   const isMyTurn = active?.id === localPlayerId;
   const tight = side < 372;
+  const narrow = side < 330;
   /** Desktop: the middle is much larger than a card needs. */
   const roomy = side >= 560;
   const auction = gameState.phase === 'awaiting_auction' ? gameState.auction ?? null : null;
@@ -520,9 +533,9 @@ export function boardNotice({
   const peekTile = peek?.kind === 'tile' ? tiles[peek.id] : null;
   const peekPlayer = peek?.kind === 'player' ? gameState.players.find((p) => p.id === peek.id) ?? null : null;
 
-  const card = (key: string, node: React.ReactNode, height = 380) => (
+  const card = (key: string, node: React.ReactNode, height = side * 0.58) => (
     <div className="w-full h-full flex items-center justify-center">
-      <div key={key} className="w-full h-full animate-deal" style={roomy ? { maxWidth: 320, maxHeight: height } : undefined}>
+      <div key={key} className="w-full h-full animate-deal" style={roomy ? { maxWidth: Math.min(400, side * 0.52), maxHeight: height } : undefined}>
         {node}
       </div>
     </div>
@@ -536,6 +549,7 @@ export function boardNotice({
         gameState={gameState}
         localPlayerId={localPlayerId}
         tight={tight}
+        narrow={narrow}
         onClose={onClosePeek}
         onMore={() => onOpenTileDetails(peekTile.id)}
       />
@@ -594,7 +608,7 @@ export function boardNotice({
       `a${auction.tileId}`,
       <div className="w-full h-full flex flex-col gap-1.5">
         <div className="flex-1 min-h-0">
-          <StreetCard tile={tiles[auction.tileId]} gameState={gameState} localPlayerId={localPlayerId} tight={!roomy} headline="Аукцион" />
+          <StreetCard tile={tiles[auction.tileId]} gameState={gameState} localPlayerId={localPlayerId} tight={!roomy} narrow={narrow} headline="Аукцион" />
         </div>
         <div className="pb-card pb-card-auction shrink-0 px-3 py-1.5 flex items-center justify-between gap-2">
           <div className="min-w-0">
@@ -620,6 +634,7 @@ export function boardNotice({
         gameState={gameState}
         localPlayerId={localPlayerId}
         tight={tight}
+        narrow={narrow}
         headline={isMyTurn ? 'Свободна' : `Решает ${active.name}`}
       />
     );

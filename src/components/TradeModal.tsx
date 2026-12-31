@@ -145,7 +145,7 @@ export function TradeModal({
         {list.map((tile) => {
           const own = gameState.ownership[tile.id];
           const selected = selectedIds.includes(tile.id);
-          const stripeHex = tileAccent(tile);
+          const stripeHex = tileAccent(tile, true);
           const prog = tile.group ? hints.colorGroupProgress[tile.group] : null;
 
           return (
