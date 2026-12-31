@@ -38,6 +38,16 @@ import type { BoardViewMode } from './MonopolyBoard';
 import { PlayerPlate } from './PlayerPlate';
 import { BankIcon, ChronicleIcon, DeedsIcon, DicePairIcon, GavelIcon, PawnsIcon, TradeIcon } from './TableIcons';
 
+export interface DeskAction {
+  id: string;
+  label: string;
+  icon: typeof TradeIcon;
+  active: boolean;
+  badge: number;
+  highlightBadge: boolean;
+  onClick: () => void;
+}
+
 export interface PhoneBoard2DProps {
   gameState: MonopolyGameState;
   localPlayerId: string;
@@ -51,6 +61,10 @@ export interface PhoneBoard2DProps {
   viewMode: BoardViewMode;
   /** The phone lies on its side (or the player turned the screen). */
   sideways: boolean;
+  /** Size of the screen as the player sees it (turned with the phone), px. */
+  frame: { w: number; h: number };
+  /** Desktop: the match panel (events, players, streets, chat) and a dock with every action. */
+  desk?: { panel: React.ReactNode; actions: DeskAction[] };
   /** The board in the 3D and track views; the flat one is drawn here. */
   renderBoard: (peekTileId: number | null, onTapTile: (tileId: number) => void) => React.ReactNode;
   botsFast?: boolean;
@@ -124,7 +138,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   );
 
   // The board is a square: as wide as the screen, or as tall as the rest of the screen lets it be
-  const { sideways, viewMode } = props;
+  const { sideways, viewMode, frame, desk } = props;
   const flat = viewMode === 'map';
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [stage, setStage] = useState({ w: 0, h: 0 });
@@ -146,7 +160,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   const feedRoom = below - rackH - (tipShown ? 70 : 0) - 6;
   const feedLines = Math.max(0, Math.min(5, Math.floor(feedRoom / 21)));
   /** Very short phones: the capital is shown in the player's card only. */
-  const short = typeof window !== 'undefined' && !sideways && window.innerHeight < 620;
+  const short = !sideways && frame.h < 620;
 
   const phaseText = auction
     ? 'аукцион'
@@ -163,8 +177,9 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     : 'конец хода';
 
   /* ---------- actions ---------- */
+  // on its side the panel is narrow: buttons that do not fit go to the next row
   const primary = 'btn-theme-primary flex-1 min-w-0 min-h-[54px] px-2 text-[17px] font-display font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40';
-  const secondary = 'btn-theme-surface min-h-[54px] px-3 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40';
+  const secondary = `btn-theme-surface min-h-[54px] px-3 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 ${props.sideways ? 'grow' : ''}`;
   let actions: React.ReactNode;
   if (rollingAnim && isMyTurn) {
     // the result is still rolling: nothing to decide yet
@@ -228,7 +243,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   } else if (isMyTurn && gameState.phase === 'awaiting_roll') {
     actions = (
       <>
-        <button type="button" className={primary} onClick={props.onRoll}>
+        <button type="button" className={`${primary} ${props.sideways && active.inJail ? 'basis-[112px]' : ''}`} onClick={props.onRoll}>
           <DicePairIcon className="w-6 h-6" /> {active.inJail ? 'Бросить' : 'Бросить кубики'}
         </button>
         {active.inJail && (
@@ -345,7 +360,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
               [
                 [SmilePlus, 'Отправить реакцию', props.onReactions],
                 [props.muted ? VolumeX : Volume2, props.muted ? 'Включить звук' : 'Выключить звук', props.onToggleMute],
-                [RotateCw, sideways ? 'Повернуть обратно' : 'Повернуть экран', props.onRotate],
+                ...(desk ? [] : [[RotateCw, sideways ? 'Повернуть обратно' : 'Повернуть экран', props.onRotate]]),
                 [Trophy, 'Рейтинг', props.onLeaderboard],
                 [Coins, `Магазин · ${fmt(props.coins)} коинов`, props.onShop],
               ] as Array<[typeof Box, string, () => void]>
@@ -373,7 +388,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   const count = gameState.players.length;
   const players = (
     <div
-      className={`shrink-0 grid ${sideways ? 'grid-cols-2 gap-x-1.5 gap-y-3 pt-2.5' : 'gap-1 px-1.5 pt-3'}`}
+      className={`shrink-0 grid ${desk ? 'gap-y-[18px] pt-5' : sideways ? 'grid-cols-2 gap-x-1.5 gap-y-3 pt-2.5' : 'gap-1 px-1.5 pt-3'}`}
       style={sideways ? undefined : { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
       data-testid="phone-players"
     >
@@ -387,6 +402,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
             turn={p.id === active?.id}
             picked={on}
             you={p.id === localPlayerId}
+            wide={Boolean(desk) || (!sideways && frame.w >= 640)}
             showWorth={!short}
             onClick={() => setPeek(on ? null : { kind: 'player', id: p.id })}
             label={`${p.name}: ${fmt(p.money)} ${cur}. Показать улицы`}
@@ -432,7 +448,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
       </Board2D>
     )
   ) : (
-    <div className="pb-view relative w-full flex-1 min-h-0">
+    <div className={`pb-view relative flex-1 min-h-0 ${sideways || viewMode === 'track' ? 'w-full' : 'pb-view-wide w-[calc(100%+12px)]'}`}>
       {props.renderBoard(peek?.kind === 'tile' ? peek.id : null, tapTile)}
       {(notice || drawn) && (
         <div className="pointer-events-none absolute inset-x-0 bottom-2 z-30 flex justify-center px-3">
@@ -484,32 +500,37 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     </section>
   );
 
+  const dockItems: DeskAction[] = desk?.actions ?? [
+    { id: 'trade', icon: TradeIcon, label: 'Обмен', onClick: props.onOpenTrade, badge: props.tradeBadge ? 1 : 0, highlightBadge: true, active: props.canTrade || props.tradeBadge },
+    { id: 'streets', icon: DeedsIcon, label: 'Мои улицы', onClick: props.onOpenStreets, badge: buildable || myStreets, highlightBadge: buildable > 0, active: myStreets > 0 },
+    { id: 'players', icon: PawnsIcon, label: 'Игроки', onClick: props.onOpenPlayers, badge: 0, highlightBadge: false, active: true },
+    props.online
+      ? { id: 'chat', icon: MessageCircle as typeof TradeIcon, label: 'Чат', onClick: props.onOpenChat, badge: 0, highlightBadge: false, active: true }
+      : { id: 'log', icon: ChronicleIcon, label: 'Хроника', onClick: props.onOpenLog, badge: 0, highlightBadge: false, active: true },
+  ];
   const dock = (
-    <nav className={`pb-dock shrink-0 grid ${sideways ? 'grid-cols-2 gap-1 pt-1.5' : 'grid-cols-4 gap-1 px-1.5 pt-1 pb-[max(4px,env(safe-area-inset-bottom))]'}`} aria-label="Меню партии">
-      {(
-        [
-          ['trade', TradeIcon, 'Обмен', props.onOpenTrade, props.tradeBadge ? '!' : '', props.canTrade || props.tradeBadge],
-          ['streets', DeedsIcon, 'Мои улицы', props.onOpenStreets, buildable > 0 ? '+' : myStreets ? String(myStreets) : '', myStreets > 0],
-          ['players', PawnsIcon, 'Игроки', props.onOpenPlayers, '', true],
-          props.online ? ['chat', MessageCircle, 'Чат', props.onOpenChat, '', true] : ['log', ChronicleIcon, 'Хроника', props.onOpenLog, '', true],
-        ] as Array<[string, typeof TradeIcon, string, () => void, string, boolean]>
-      ).map(([id, Icon, label, act, badge, on]) => (
+    <nav
+      className={`pb-dock shrink-0 grid gap-1 ${desk ? 'grid-cols-5 -mx-2 pt-1.5' : sideways ? 'grid-cols-2 pt-1.5' : 'grid-cols-4 px-1.5 pt-1 pb-[max(4px,env(safe-area-inset-bottom))]'}`}
+      aria-label="Меню партии"
+    >
+      {dockItems.map(({ id, icon: Icon, label, onClick, badge, highlightBadge, active: on }) => (
         <button
           key={id}
           type="button"
           data-dock-action={id}
-          onClick={act}
-          className={`relative min-h-[50px] rounded-lg flex flex-col items-center justify-center gap-[3px] text-[12px] font-semibold leading-none active:bg-[var(--pb-press)] ${on ? '' : 'opacity-50'}`}
+          onClick={onClick}
+          className={`relative min-h-[50px] rounded-lg flex flex-col items-center justify-center gap-[3px] ${desk ? 'text-[11.5px]' : 'text-[12px]'} font-semibold leading-none hover:bg-[var(--pb-press)] active:bg-[var(--pb-press)] ${on ? '' : 'opacity-50'}`}
         >
           <Icon className="w-6 h-6 pb-dock-icon" />
           {label}
-          {badge && (
+          {badge > 0 && (
             <span
               className={`absolute top-0 left-1/2 ml-2 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-black flex items-center justify-center ${
-                badge === '!' || badge === '+' ? 'bg-amber-400 text-slate-950' : 'bg-[var(--t-text)] text-[var(--t-bg)]'
+                highlightBadge ? 'bg-amber-400 text-slate-950' : 'bg-[var(--t-text)] text-[var(--t-bg)]'
               }`}
             >
-              {badge}
+              {/* on a phone the one badge says «you can build» or «an offer came» rather than how many */}
+              {desk || !highlightBadge ? badge : id === 'trade' ? '!' : '+'}
             </span>
           )}
         </button>
@@ -518,28 +539,42 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   );
 
   if (sideways) {
+    // Desktop: the board is as tall as the window, the sides share the rest
+    const boardW = desk ? Math.min(frame.h - 12, frame.w - 500) : undefined;
+    const sideCls = desk ? 'flex-1 min-w-0 max-w-[420px]' : 'shrink-0';
     return (
-      <div className="pb-screen h-full w-full flex items-stretch gap-2 p-1.5 overflow-hidden select-none" data-testid="landscape-arena">
-        <div className="shrink-0 w-[clamp(148px,22%,240px)] flex flex-col gap-1.5 min-h-0">
+      <div className={`pb-screen h-full w-full flex items-stretch justify-center overflow-hidden select-none ${desk ? 'gap-4 p-1.5 px-3' : 'gap-2 p-1.5'}`} data-testid="landscape-arena">
+        <div className={`${sideCls} ${desk ? 'pt-1.5' : 'w-[clamp(148px,22%,240px)]'} flex flex-col gap-1.5 min-h-0`}>
           <header className="relative z-30 flex items-center gap-1.5">
             {controls}
             <span className="flex-1" />
+            {desk && (
+              <button type="button" onClick={props.onReactions} data-testid="reaction-picker-btn" aria-label="Отправить быструю реакцию-стикер" className="pb-tool shrink-0 w-11 h-11 flex items-center justify-center">
+                <SmilePlus className="w-[18px] h-[18px]" />
+              </button>
+            )}
             {speed}
             {more}
           </header>
           {tabs}
-          {tipShown ? <div className="flex-1 min-h-0 overflow-hidden">{props.tip}</div> : feed(6, true)}
-          {dock}
+          {tipShown && <div className={desk ? 'shrink-0' : 'flex-1 min-h-0 overflow-hidden'}>{props.tip}</div>}
+          {desk ? desk.panel : !tipShown && feed(6, true)}
+          {!desk && dock}
         </div>
-        <main ref={stageRef} className="flex-1 min-w-0 flex flex-col items-center justify-center">
+        <main ref={stageRef} className={`${desk ? 'shrink-0' : 'flex-1'} min-w-0 flex flex-col items-center justify-center`} style={{ width: boardW }}>
           {board}
         </main>
-        <div className="shrink-0 w-[clamp(184px,29%,300px)] flex flex-col justify-between gap-2 min-h-0">
+        <div className={`${sideCls} ${desk ? '' : 'w-[clamp(184px,29%,300px)]'} flex flex-col justify-between gap-2 min-h-0`}>
           {players}
           <div className="flex-1 min-h-0 flex flex-col justify-end overflow-hidden -mb-2">
-            {stage.h >= 340 && <DeedRack gameState={gameState} localPlayerId={localPlayerId} height={Math.min(112, stage.h - 262)} onOpen={props.onOpenStreets} />}
+            {(desk || stage.h >= 340) && (
+              <DeedRack gameState={gameState} localPlayerId={localPlayerId} height={desk ? 96 : Math.min(112, stage.h - 262)} wrap={Boolean(desk)} onOpen={props.onOpenStreets} />
+            )}
           </div>
-          <div className="pb-rail relative z-10 px-2 pb-1 -mx-1.5 -mb-1.5">{turnPanel}</div>
+          <div className={`pb-rail relative z-10 px-2 pb-1 -mb-1.5 ${desk ? 'rounded-t-lg pb-2 px-3' : '-mx-1.5'}`}>
+            {turnPanel}
+            {desk && dock}
+          </div>
         </div>
       </div>
     );

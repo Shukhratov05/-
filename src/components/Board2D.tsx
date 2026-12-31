@@ -376,7 +376,11 @@ export function StreetCard({
     ? 'Аэропорты'
     : tile.kind === 'utility'
     ? 'Энергия'
-    : 'Поле';
+    : tile.kind === 'chance' || tile.kind === 'treasury'
+    ? 'Колода карт'
+    : tile.kind === 'tax'
+    ? 'Налог'
+    : 'Угол доски';
 
   return (
     <div className="pb-card street-card w-full h-full flex flex-col overflow-hidden" data-testid="street-card">
@@ -396,7 +400,7 @@ export function StreetCard({
         </div>
       ) : (
         <div className="flex-1 min-h-[30px] shrink flex items-center justify-center">
-          <SpecialIcon tile={tile} size={40} onLight />
+          {tile.side === 'corner' ? <CornerMark kind={tile.kind} size={44} ink="#3B2D1F" /> : <SpecialIcon tile={tile} size={44} onLight />}
         </div>
       )}
       <div className={`px-3 ${tight ? 'pb-2 pt-1 space-y-1' : 'pb-2.5 pt-1.5 space-y-2'}`}>
@@ -704,7 +708,7 @@ export function BoardCentre({ innerBg, diceSkinId, onRoll, ...props }: CentrePro
       ) : (
         <div className="shrink-0 w-full flex items-center justify-between gap-1">
           <Deck kind="chance" side={side} />
-          <div className={`pb-note flex-1 min-w-0 leading-snug line-clamp-4 font-bold ${roomy ? 'text-[16px]' : side < 372 ? 'text-[13px]' : 'text-[14px]'}`}>
+          <div className={`pb-note flex-1 min-w-0 leading-snug line-clamp-4 font-bold ${roomy ? 'text-[18px]' : side < 372 ? 'text-[13px]' : 'text-[14px]'}`}>
             {!myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}
           </div>
           <Deck kind="treasury" side={side} />

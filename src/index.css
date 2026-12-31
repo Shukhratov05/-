@@ -696,6 +696,9 @@
   box-shadow: inset 0 0 0 2px var(--seat), inset 0 -4px 0 var(--seat);
 }
 .player-plate[data-picked] { outline: 2px solid var(--t-text); outline-offset: 1px; }
+/* the 3D table runs from edge to edge of an upright phone */
+.pb-view-wide [data-testid="board-3d-stage"] { border-radius: 0; border-inline: 0; }
+.match-panel { background: color-mix(in srgb, var(--t-surface-deep) 72%, transparent); border: 1px solid var(--t-border); border-radius: var(--t-radius); }
 /* the dice stand in a tray sunk into the cloth */
 .dice-tray { border-radius: 18px; }
 .felt-frame, .felt-deck { display: none; }
@@ -738,6 +741,73 @@
 }
 .deed-mini[data-mortgaged] .deed-mini-head { opacity: 0.55; text-decoration: line-through; }
 .deed-slot { width: 58px; border: 1.5px dashed var(--t-border-strong); border-bottom: 0; border-radius: 5px 5px 0 0; opacity: 0.35; }
+/* the full deed: a card with a line printed inside its edge */
+.title-deed { padding: 7px; }
+.deed-inner { border: 1.5px solid var(--t-border-strong); border-radius: 3px; overflow: hidden; }
+.deed-row { padding: 3.5px 6px; margin-inline: -6px; border-radius: 4px; }
+.deed-row[data-on] { background: var(--t-accent); color: #FFF7E6; }
+.deed-terms { display: flex; margin: 8px 0; border-block: 1px solid var(--t-border-strong); text-align: center; }
+.deed-terms > div { flex: 1; padding: 6px 2px; }
+.deed-terms > div + div { border-left: 1px solid var(--t-border); }
+.deed-terms dt { font-size: 12px; color: var(--t-muted); line-height: 1.2; }
+.deed-terms dd { font-weight: 700; white-space: nowrap; line-height: 1.3; }
+/* a rubber stamp */
+.deed-stamp {
+  position: absolute;
+  right: 4px;
+  padding: 3px 9px 4px;
+  font: 800 17px/1.1 "Bitter", Georgia, serif;
+  color: #A8301F;
+  border: 2.5px solid currentColor;
+  border-radius: 5px;
+  transform: rotate(-9deg);
+  opacity: 0.85;
+}
+.track-plan { background: color-mix(in srgb, var(--t-surface-deep) 80%, transparent); border: 1px solid var(--t-border); border-radius: 6px; }
+/* moments: a street bought, a quarter completed (TableMoments) */
+.moment-deed {
+  display: block;
+  width: 118px;
+  overflow: hidden;
+  border-radius: 6px;
+  background-color: var(--pb-card);
+  color: var(--pb-card-ink);
+  border: 1px solid var(--pb-card-line);
+  box-shadow: 0 14px 26px rgba(0, 0, 0, 0.55);
+}
+.moment-bought { animation: moment-bought 1250ms both; }
+@keyframes moment-bought {
+  0% { opacity: 0; transform: scale(1.5); }
+  16% { opacity: 1; transform: scale(1.35); animation-timing-function: linear; }
+  62% { opacity: 1; transform: scale(1.35); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  100% { opacity: 0.2; transform: translateY(34vh) rotate(-6deg) scale(0.45); }
+}
+.moment-stamp { right: 6px; top: 46px; background: rgba(246, 236, 215, 0.88); animation: stamp 260ms 260ms cubic-bezier(0.5, 0, 0.9, 0.5) both; }
+@keyframes stamp {
+  0% { opacity: 0; transform: rotate(-9deg) scale(2.2); }
+  100% { opacity: 1; transform: rotate(-9deg) scale(1); }
+}
+.moment-quarter { animation: moment-out 2300ms both; }
+.moment-quarter .moment-deed { transform-origin: 50% 130%; animation: fan 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes fan {
+  0% { opacity: 0; transform: translateY(70px) rotate(0deg); }
+  100% { opacity: 1; transform: translateY(var(--drop)) rotate(var(--turn)); }
+}
+@keyframes moment-out {
+  0%, 86% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.moment-plate {
+  position: relative;
+  margin-top: -14px;
+  padding: 9px 22px 10px;
+  text-align: center;
+  color: var(--t-accent-contrast);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--t-accent) 72%, white), var(--t-accent) 50%, color-mix(in srgb, var(--t-accent) 84%, black));
+  border-radius: var(--t-btn-radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 10px 24px rgba(0, 0, 0, 0.6), 0 0 44px color-mix(in srgb, var(--t-accent) 45%, transparent);
+  animation: pop-in 320ms 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
 /* cards are dealt, not switched on */
 @keyframes deal {
   0% { opacity: 0; transform: translateY(26px) rotate(-3deg) scale(0.94); }
@@ -765,7 +835,9 @@
 }
 .pb-house, .pb-hotel { animation: house-drop 420ms cubic-bezier(0.4, 0, 0.7, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .animate-deal, .animate-draw, .animate-bump, .pb-house, .pb-hotel { animation: none; }
+  .animate-deal, .animate-draw, .animate-bump, .pb-house, .pb-hotel, .moment-stamp, .moment-plate { animation: none; }
+  .moment-quarter .moment-deed { animation: none; transform: translateY(var(--drop)) rotate(var(--turn)); }
+  .moment-bought { animation: moment-out 1250ms both; }
 }
 /* a figurine: its foot marks the spot; the one to move has a ring of light under it */
 .pb-token::before {
@@ -1059,6 +1131,16 @@ body[data-state] { font-family: var(--font-sans); }
 }
 [data-ui-theme="theme_kvartal"] .pb-dock { border-top-color: transparent; }
 
+/* --- windows: the lid of the game's box, dark wood with an inlaid brass line --- */
+[data-ui-theme="theme_kvartal"] [role="dialog"] > .theme-surface:not(.paper) {
+  background:
+    linear-gradient(180deg, rgba(255, 214, 150, 0.10), transparent 90px),
+    linear-gradient(rgba(26, 14, 7, 0.55), rgba(20, 10, 5, 0.72)),
+    url("./assets/images/kvartal_slab.webp") center top / 576px #24150b;
+  border-color: #100804;
+  box-shadow: inset 0 0 0 1px rgba(255, 224, 165, 0.16), inset 0 0 0 4px rgba(12, 6, 3, 0.45), inset 0 0 0 5px rgba(212, 168, 96, 0.42), 0 24px 50px rgba(0, 0, 0, 0.65);
+}
+
 /* --- phone play screen --- */
 [data-ui-theme="theme_kvartal"] .pb-chip {
   color: #241B12;
@@ -1132,6 +1214,8 @@ body[data-state] { font-family: var(--font-sans); }
   --color-lime-300: #4F7A2A;
   --color-pink-200: #96395C;
 }
+/* a paper row or section inside a window: it lies on the window, it does not float */
+[data-ui-theme="theme_kvartal"] .paper-flat { box-shadow: 0 1px 0 #fff8e6 inset, 0 2px 5px rgba(0, 0, 0, 0.45); --tw-ring-shadow: 0 0 #0000; }
 /* buttons on paper stay the wooden and brass ones */
 [data-ui-theme="theme_kvartal"] .paper .btn-theme-surface { --color-white: #FFF7E6; --t-text: #F7ECD6; }
 

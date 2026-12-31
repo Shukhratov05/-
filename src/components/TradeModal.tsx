@@ -264,7 +264,7 @@ export function TradeModal({
         {/* Two-sided Trade Builder */}
         <div className="flex-1 overflow-y-auto px-4 py-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* LEFT: MY OFFER */}
-          <div className="theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
+          <div className="paper paper-flat theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-bold flex items-center gap-1.5">
                 <span
@@ -352,7 +352,7 @@ export function TradeModal({
           </div>
 
           {/* RIGHT: REQUEST FROM PARTNER */}
-          <div className="theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
+          <div className="paper paper-flat theme-surface-elev p-3 space-y-2.5 rounded-xl border border-white/10">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-bold flex items-center gap-1.5">
                 <span

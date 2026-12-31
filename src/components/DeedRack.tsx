@@ -18,12 +18,15 @@ export function DeedRack({
   gameState,
   localPlayerId,
   height,
+  wrap = false,
   onOpen,
 }: {
   gameState: MonopolyGameState;
   localPlayerId: string;
   /** Room above the action panel, px; the cards go on under its edge. */
   height: number;
+  /** Desktop: the columns go on in a second row instead of scrolling sideways. */
+  wrap?: boolean;
   onOpen: () => void;
 }) {
   const tiles = getBoardTiles(gameState.editionId);
@@ -52,11 +55,11 @@ export function DeedRack({
       type="button"
       onClick={onOpen}
       aria-label="Ваши карты: открыть мои улицы"
-      className="deed-rack relative w-full overflow-x-auto no-scrollbar text-left"
-      style={{ height }}
+      className={`deed-rack relative w-full no-scrollbar text-left ${wrap ? '' : 'overflow-x-auto'}`}
+      style={wrap ? undefined : { height }}
       data-testid="deed-rack"
     >
-      <span className="absolute bottom-0 left-0 min-w-full w-max flex justify-center items-end gap-[5px] px-1.5">
+      <span className={`flex justify-center items-end gap-[5px] px-1.5 ${wrap ? 'flex-wrap gap-y-3' : 'absolute bottom-0 left-0 min-w-full w-max'}`}>
         {mine.map((group) => {
           const held = group.filter(owns);
           const full = hasFullMonopoly(gameState, localPlayerId, held[0]);
@@ -69,7 +72,7 @@ export function DeedRack({
                 const own = gameState.ownership[t.id]!;
                 const front = i === held.length - 1;
                 return (
-                  <span key={t.id} className="deed-mini absolute inset-x-0" style={{ top: i * step, height: FRONT + 14 }} data-mortgaged={own.mortgaged || undefined}>
+                  <span key={t.id} className="deed-mini absolute inset-x-0" style={{ top: i * step, height: wrap ? FRONT : FRONT + 14 }} data-mortgaged={own.mortgaged || undefined}>
                     <span className="deed-mini-head" style={{ backgroundColor: ink.bg, color: ink.ink, height: HEAD - 1 }}>
                       <span className="truncate">{t.shortName}</span>
                       {own.houses > 0 && own.houses < 5 && <span className="deed-mini-houses">{own.houses}</span>}
