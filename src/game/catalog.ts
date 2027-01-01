@@ -41,45 +41,45 @@ const ATLAS_EU_NORTH = '/src/assets/images/cities_europe_north_1795856953486.jpg
 const ATLAS_AMERICA = '/src/assets/images/cities_america_classic_1795856955172.jpg';
 
 export const CITY_PHOTOS: Record<string, CityPhotoSpec> = {
-  paris: { atlas: ATLAS_EU_WEST, col: 0, row: 0, landmark: 'Эйфелева башня' },
-  london: { atlas: ATLAS_EU_WEST, col: 1, row: 0, landmark: 'Тауэрский мост' },
-  rome: { atlas: ATLAS_EU_WEST, col: 0, row: 1, landmark: 'Колизей' },
-  barcelona: { atlas: ATLAS_EU_WEST, col: 1, row: 1, landmark: 'Саграда Фамилия' },
+  paris: { atlas: ATLAS_EU_WEST, col: 0, row: 0, landmark: 'Эйфелева башня', city: 'Париж' },
+  london: { atlas: ATLAS_EU_WEST, col: 1, row: 0, landmark: 'Тауэрский мост', city: 'Лондон' },
+  rome: { atlas: ATLAS_EU_WEST, col: 0, row: 1, landmark: 'Колизей', city: 'Рим' },
+  barcelona: { atlas: ATLAS_EU_WEST, col: 1, row: 1, landmark: 'Саграда Фамилия', city: 'Барселона' },
 
-  moscow: { atlas: ATLAS_EU_EAST, col: 0, row: 0, landmark: 'Москва-Сити' },
-  prague: { atlas: ATLAS_EU_EAST, col: 1, row: 0, landmark: 'Карлов мост' },
-  istanbul: { atlas: ATLAS_EU_EAST, col: 0, row: 1, landmark: 'Босфор' },
-  athens: { atlas: ATLAS_EU_EAST, col: 1, row: 1, landmark: 'Акрополь' },
+  moscow: { atlas: ATLAS_EU_EAST, col: 0, row: 0, landmark: 'Москва-Сити', city: 'Москва' },
+  prague: { atlas: ATLAS_EU_EAST, col: 1, row: 0, landmark: 'Карлов мост', city: 'Прага' },
+  istanbul: { atlas: ATLAS_EU_EAST, col: 0, row: 1, landmark: 'Босфор', city: 'Стамбул' },
+  athens: { atlas: ATLAS_EU_EAST, col: 1, row: 1, landmark: 'Акрополь', city: 'Афины' },
 
-  tokyo: { atlas: ATLAS_ASIA, col: 0, row: 0, landmark: 'Токийская башня' },
-  seoul: { atlas: ATLAS_ASIA, col: 1, row: 0, landmark: 'Башня Намсан' },
-  singapore: { atlas: ATLAS_ASIA, col: 0, row: 1, landmark: 'Марина Бэй Сэндс' },
-  hongkong: { atlas: ATLAS_ASIA, col: 1, row: 1, landmark: 'Бухта Виктория' },
+  tokyo: { atlas: ATLAS_ASIA, col: 0, row: 0, landmark: 'Токийская башня', city: 'Токио' },
+  seoul: { atlas: ATLAS_ASIA, col: 1, row: 0, landmark: 'Башня Намсан', city: 'Сеул' },
+  singapore: { atlas: ATLAS_ASIA, col: 0, row: 1, landmark: 'Марина Бэй Сэндс', city: 'Сингапур' },
+  hongkong: { atlas: ATLAS_ASIA, col: 1, row: 1, landmark: 'Бухта Виктория', city: 'Гонконг' },
 
-  newyork: { atlas: ATLAS_LUXURY, col: 0, row: 0, landmark: 'Манхэттен' },
-  dubai: { atlas: ATLAS_LUXURY, col: 1, row: 0, landmark: 'Бурдж-Халифа' },
-  sydney: { atlas: ATLAS_LUXURY, col: 0, row: 1, landmark: 'Оперный театр' },
-  rio: { atlas: ATLAS_LUXURY, col: 1, row: 1, landmark: 'Сахарная голова' },
+  newyork: { atlas: ATLAS_LUXURY, col: 0, row: 0, landmark: 'Манхэттен', city: 'Нью-Йорк' },
+  dubai: { atlas: ATLAS_LUXURY, col: 1, row: 0, landmark: 'Бурдж-Халифа', city: 'Дубай' },
+  sydney: { atlas: ATLAS_LUXURY, col: 0, row: 1, landmark: 'Оперный театр', city: 'Сидней' },
+  rio: { atlas: ATLAS_LUXURY, col: 1, row: 1, landmark: 'Сахарная голова', city: 'Рио-де-Жанейро' },
 
-  venice: { atlas: ATLAS_RESORTS, col: 0, row: 0, landmark: 'Гранд-канал' },
-  santorini: { atlas: ATLAS_RESORTS, col: 1, row: 0, landmark: 'Эгейское побережье' },
-  miami: { atlas: ATLAS_RESORTS, col: 0, row: 1, landmark: 'Майами-Бич' },
-  sanfrancisco: { atlas: ATLAS_RESORTS, col: 1, row: 1, landmark: 'Золотые Ворота' },
+  venice: { atlas: ATLAS_RESORTS, col: 0, row: 0, landmark: 'Гранд-канал', city: 'Венеция' },
+  santorini: { atlas: ATLAS_RESORTS, col: 1, row: 0, landmark: 'Эгейское побережье', city: 'Санторини' },
+  miami: { atlas: ATLAS_RESORTS, col: 0, row: 1, landmark: 'Майами-Бич', city: 'Майами' },
+  sanfrancisco: { atlas: ATLAS_RESORTS, col: 1, row: 1, landmark: 'Золотые Ворота', city: 'Сан-Франциско' },
 
   airport: { atlas: ATLAS_HUBS, col: 0, row: 0, landmark: 'Международный терминал' },
   railway: { atlas: ATLAS_HUBS, col: 1, row: 0, landmark: 'Центральный вокзал' },
   powerplant: { atlas: ATLAS_HUBS, col: 0, row: 1, landmark: 'Электростанция' },
-  monaco: { atlas: ATLAS_HUBS, col: 1, row: 1, landmark: 'Порт Монте-Карло' },
+  monaco: { atlas: ATLAS_HUBS, col: 1, row: 1, landmark: 'Порт Монте-Карло', city: 'Монако' },
 
-  zurich: { atlas: ATLAS_EU_NORTH, col: 0, row: 0, landmark: 'Набережная Лиммат' },
-  amsterdam: { atlas: ATLAS_EU_NORTH, col: 1, row: 0, landmark: 'Каналы Амстердама' },
-  stockholm: { atlas: ATLAS_EU_NORTH, col: 0, row: 1, landmark: 'Гамла Стан' },
-  vienna: { atlas: ATLAS_EU_NORTH, col: 1, row: 1, landmark: 'Рингштрассе' },
+  zurich: { atlas: ATLAS_EU_NORTH, col: 0, row: 0, landmark: 'Набережная Лиммат', city: 'Цюрих' },
+  amsterdam: { atlas: ATLAS_EU_NORTH, col: 1, row: 0, landmark: 'Каналы Амстердама', city: 'Амстердам' },
+  stockholm: { atlas: ATLAS_EU_NORTH, col: 0, row: 1, landmark: 'Гамла Стан', city: 'Стокгольм' },
+  vienna: { atlas: ATLAS_EU_NORTH, col: 1, row: 1, landmark: 'Рингштрассе', city: 'Вена' },
 
-  atlantic: { atlas: ATLAS_AMERICA, col: 0, row: 0, landmark: 'Набережная Бордуок' },
-  chicago: { atlas: ATLAS_AMERICA, col: 1, row: 0, landmark: 'Мичиган-авеню' },
-  boston: { atlas: ATLAS_AMERICA, col: 0, row: 1, landmark: 'Исторический квартал' },
-  fifthave: { atlas: ATLAS_AMERICA, col: 1, row: 1, landmark: 'Пятая авеню' },
+  atlantic: { atlas: ATLAS_AMERICA, col: 0, row: 0, landmark: 'Набережная с пирсом', city: 'Атлантик-Сити' },
+  chicago: { atlas: ATLAS_AMERICA, col: 1, row: 0, landmark: 'Мичиган-авеню', city: 'Чикаго' },
+  boston: { atlas: ATLAS_AMERICA, col: 0, row: 1, landmark: 'Исторический квартал', city: 'Бостон' },
+  fifthave: { atlas: ATLAS_AMERICA, col: 1, row: 1, landmark: 'Пятая авеню', city: 'Нью-Йорк' },
 };
 
 interface TileSlotBlueprint {
@@ -90,8 +90,13 @@ interface TileSlotBlueprint {
   taxAmount?: number;
 }
 
+/** Many cities borrow a photo of another one: only a city's own photo keeps its caption. */
+function photoFor(photo: CityPhotoSpec, place: string): CityPhotoSpec {
+  return photo.city && !place.includes(photo.city) ? { ...photo, landmark: undefined } : photo;
+}
+
 /**
- * Official 40-tile Monopoly board layout (11x11 perimeter):
+ * The 40-tile board layout (11x11 perimeter):
  * 4 Corners, 22 Properties across 8 official color groups (2-3-3-3-3-3-3-2),
  * 4 Railroads/Stations, 2 Utilities, 3 Chance, 3 Community Chest, 2 Taxes.
  */
@@ -153,7 +158,7 @@ function buildEditionBoard(slots: Record<number, TileSlotBlueprint>): BoardTile[
       name: info.name,
       shortName: info.shortName,
       country: info.country,
-      photo: info.photo,
+      photo: info.photo && photoFor(info.photo, `${info.name} ${info.country ?? ''}`),
       taxAmount: info.taxAmount ?? slot.taxAmount,
     };
   });
@@ -210,9 +215,9 @@ const WORLD_TILES = buildEditionBoard({
   10: { name: 'Тюрьма', shortName: 'Тюрьма' },
   11: { name: 'Стамбул', shortName: 'Стамбул', country: 'Турция', photo: CITY_PHOTOS.istanbul },
   12: { name: 'Солнечная Энергия', shortName: 'Солнце', country: 'Энергия', photo: CITY_PHOTOS.powerplant },
-  13: { name: 'Киев', shortName: 'Киев', country: 'Украина', photo: CITY_PHOTOS.moscow },
+  13: { name: 'Киев', shortName: 'Киев', country: 'Украина', photo: CITY_PHOTOS.vienna },
   14: { name: 'Торонто', shortName: 'Торонто', country: 'Канада', photo: CITY_PHOTOS.chicago },
-  15: { name: 'Аэропорт Ханеда', shortName: 'Ханеда', country: 'Аэропорт', photo: CITY_PHOTOS.railway },
+  15: { name: 'Аэропорт Ханеда', shortName: 'Ханеда', country: 'Аэропорт', photo: CITY_PHOTOS.airport },
   16: { name: 'Рим', shortName: 'Рим', country: 'Италия', photo: CITY_PHOTOS.rome },
   17: { name: 'Общ. казна', shortName: 'Казна' },
   18: { name: 'Шанхай', shortName: 'Шанхай', country: 'Китай', photo: CITY_PHOTOS.singapore },
@@ -327,48 +332,48 @@ const BANKING_TILES = buildEditionBoard({
   39: { name: 'Монако', shortName: 'Монако', country: 'Монако', photo: CITY_PHOTOS.monaco },
 });
 
-// 4. Official US Atlantic City / Speed Edition (all 22 iconic US Monopoly streets — 0 overlap!)
+// 4. A fast trip across the USA: 22 cities grouped by region, from the music south to the two oceans
 const SPEED_TILES = buildEditionBoard({
-  0: { name: 'GO · Турбо Старт', shortName: 'Старт' },
-  1: { name: 'Медитеррениан ав.', shortName: 'Медитерр.', country: 'США', photo: CITY_PHOTOS.boston },
+  0: { name: 'Турбо Старт', shortName: 'Старт' },
+  1: { name: 'Мемфис', shortName: 'Мемфис', country: 'Теннесси', photo: CITY_PHOTOS.boston },
   2: { name: 'Общ. казна', shortName: 'Казна' },
-  3: { name: 'Балтик ав.', shortName: 'Балтик', country: 'США', photo: CITY_PHOTOS.boston },
+  3: { name: 'Нэшвилл', shortName: 'Нэшвилл', country: 'Теннесси', photo: CITY_PHOTOS.miami },
   4: { name: 'Подоходный налог', shortName: 'Налог', taxAmount: 2000 },
-  5: { name: 'Ридинг ж/д', shortName: 'Ридинг ж/д', country: 'Ж/Д США', photo: CITY_PHOTOS.railway },
-  6: { name: 'Ориентал ав.', shortName: 'Ориентал', country: 'США', photo: CITY_PHOTOS.atlantic },
+  5: { name: 'Аэропорт Лав-Филд', shortName: 'Лав-Филд', country: 'Аэропорт', photo: CITY_PHOTOS.airport },
+  6: { name: 'Детройт', shortName: 'Детройт', country: 'Мичиган', photo: CITY_PHOTOS.chicago },
   7: { name: 'Турбо Шанс', shortName: 'Шанс' },
-  8: { name: 'Вермонт ав.', shortName: 'Вермонт', country: 'США', photo: CITY_PHOTOS.boston },
-  9: { name: 'Коннектикут ав.', shortName: 'Коннект.', country: 'США', photo: CITY_PHOTOS.chicago },
+  8: { name: 'Кливленд', shortName: 'Кливленд', country: 'Огайо', photo: CITY_PHOTOS.fifthave },
+  9: { name: 'Милуоки', shortName: 'Милуоки', country: 'Висконсин', photo: CITY_PHOTOS.boston },
   10: { name: 'Тюрьма', shortName: 'Тюрьма' },
-  11: { name: 'Сент-Чарльз пл.', shortName: 'С.-Чарльз', country: 'США', photo: CITY_PHOTOS.atlantic },
-  12: { name: 'Электрокомпания', shortName: 'Электро', country: 'Сеть', photo: CITY_PHOTOS.powerplant },
-  13: { name: 'Стейтс ав.', shortName: 'Стейтс', country: 'США', photo: CITY_PHOTOS.chicago },
-  14: { name: 'Вирджиния ав.', shortName: 'Вирджиния', country: 'США', photo: CITY_PHOTOS.miami },
-  15: { name: 'Пенсильвания ж/д', shortName: 'Пенсил. ж/д', country: 'Ж/Д США', photo: CITY_PHOTOS.railway },
-  16: { name: 'Сент-Джеймс пл.', shortName: 'С.-Джеймс', country: 'США', photo: CITY_PHOTOS.boston },
+  11: { name: 'Остин', shortName: 'Остин', country: 'Техас', photo: CITY_PHOTOS.miami },
+  12: { name: 'Ветропарк Техаса', shortName: 'Ветропарк', country: 'Энергия', photo: CITY_PHOTOS.powerplant },
+  13: { name: 'Даллас', shortName: 'Даллас', country: 'Техас', photo: CITY_PHOTOS.newyork },
+  14: { name: 'Хьюстон', shortName: 'Хьюстон', country: 'Техас', photo: CITY_PHOTOS.chicago },
+  15: { name: 'Аэропорт Мидуэй', shortName: 'Мидуэй', country: 'Аэропорт', photo: CITY_PHOTOS.airport },
+  16: { name: 'Финикс', shortName: 'Финикс', country: 'Аризона', photo: CITY_PHOTOS.fifthave },
   17: { name: 'Общ. казна', shortName: 'Казна' },
-  18: { name: 'Теннесси ав.', shortName: 'Теннесси', country: 'США', photo: CITY_PHOTOS.miami },
-  19: { name: 'Нью-Йорк авеню', shortName: 'Н.-Йорк ав.', country: 'США', photo: CITY_PHOTOS.fifthave },
+  18: { name: 'Денвер', shortName: 'Денвер', country: 'Колорадо', photo: CITY_PHOTOS.chicago },
+  19: { name: 'Лас-Вегас', shortName: 'Лас-Вегас', country: 'Невада', photo: CITY_PHOTOS.miami },
   20: { name: 'Джекпот-Зона', shortName: 'Джекпот' },
-  21: { name: 'Кентукки ав.', shortName: 'Кентукки', country: 'США', photo: CITY_PHOTOS.chicago },
+  21: { name: 'Атланта', shortName: 'Атланта', country: 'Джорджия', photo: CITY_PHOTOS.newyork },
   22: { name: 'Турбо Шанс', shortName: 'Шанс' },
-  23: { name: 'Индиана ав.', shortName: 'Индиана', country: 'США', photo: CITY_PHOTOS.boston },
-  24: { name: 'Иллинойс ав.', shortName: 'Иллинойс', country: 'США', photo: CITY_PHOTOS.chicago },
-  25: { name: 'Би-энд-О ж/д', shortName: 'B&O ж/д', country: 'Ж/Д США', photo: CITY_PHOTOS.airport },
-  26: { name: 'Атлантик ав.', shortName: 'Атлантик', country: 'США', photo: CITY_PHOTOS.atlantic },
-  27: { name: 'Вентнор ав.', shortName: 'Вентнор', country: 'США', photo: CITY_PHOTOS.miami },
-  28: { name: 'Водная компания', shortName: 'Водоканал', country: 'Сеть', photo: CITY_PHOTOS.sanfrancisco },
-  29: { name: 'Марвин Гарденс', shortName: 'М. Гарденс', country: 'США', photo: CITY_PHOTOS.santorini },
+  23: { name: 'Саванна', shortName: 'Саванна', country: 'Джорджия', photo: CITY_PHOTOS.boston },
+  24: { name: 'Тампа', shortName: 'Тампа', country: 'Флорида', photo: CITY_PHOTOS.miami },
+  25: { name: 'Аэропорт Логан', shortName: 'Логан', country: 'Аэропорт', photo: CITY_PHOTOS.airport },
+  26: { name: 'Портленд', shortName: 'Портленд', country: 'Орегон', photo: CITY_PHOTOS.sanfrancisco },
+  27: { name: 'Сиэтл', shortName: 'Сиэтл', country: 'Штат Вашингтон', photo: CITY_PHOTOS.newyork },
+  28: { name: 'Солнечная станция Мохаве', shortName: 'Мохаве', country: 'Энергия', photo: CITY_PHOTOS.powerplant },
+  29: { name: 'Сан-Диего', shortName: 'Сан-Диего', country: 'Калифорния', photo: CITY_PHOTOS.atlantic },
   30: { name: 'Штраф! В Тюрьму', shortName: 'Арест' },
-  31: { name: 'Пасифик ав.', shortName: 'Пасифик', country: 'США', photo: CITY_PHOTOS.sanfrancisco },
-  32: { name: 'Сев. Каролина ав.', shortName: 'Каролина', country: 'США', photo: CITY_PHOTOS.miami },
+  31: { name: 'Вашингтон', shortName: 'Вашингтон', country: 'Столица США', photo: CITY_PHOTOS.fifthave },
+  32: { name: 'Бостон', shortName: 'Бостон', country: 'Массачусетс', photo: CITY_PHOTOS.boston },
   33: { name: 'Общ. казна', shortName: 'Казна' },
-  34: { name: 'Пенсильвания ав.', shortName: 'Пенсильв.', country: 'США', photo: CITY_PHOTOS.chicago },
-  35: { name: 'Шорт Лайн ж/д', shortName: 'Шорт Лайн', country: 'Ж/Д США', photo: CITY_PHOTOS.railway },
+  34: { name: 'Чикаго', shortName: 'Чикаго', country: 'Иллинойс', photo: CITY_PHOTOS.chicago },
+  35: { name: 'Аэропорт О’Хара', shortName: 'О’Хара', country: 'Аэропорт', photo: CITY_PHOTOS.airport },
   36: { name: 'Турбо Шанс', shortName: 'Шанс' },
-  37: { name: 'Парк Плейс', shortName: 'Парк Плейс', country: 'США', photo: CITY_PHOTOS.fifthave },
+  37: { name: 'Майами', shortName: 'Майами', country: 'Флорида', photo: CITY_PHOTOS.miami },
   38: { name: 'Налог на роскошь', shortName: 'Налог', taxAmount: 1300 },
-  39: { name: 'Бордуок', shortName: 'Бордуок', country: 'Атлантик', photo: CITY_PHOTOS.atlantic },
+  39: { name: 'Сан-Франциско', shortName: 'Сан-Франциско', country: 'Калифорния', photo: CITY_PHOTOS.sanfrancisco },
 });
 
 const BANKING_CHANCE: EventCard[] = [
@@ -451,10 +456,10 @@ export const MONOPOLY_EDITIONS: Record<MonopolyEditionId, EditionDefinition> = {
   },
   speed: {
     id: 'speed',
-    name: 'Классика США · Быстрая',
+    name: 'Через всю Америку · Быстрая',
     shortName: 'США · Быстрая',
-    tagline: '40 клеток · Оригинальные 22 улицы Атлантик-Сити от Медитеррениан до Бордуок',
-    ruleTwist: 'Улицы Атлантик-Сити. Меньше денег (11 000 $) и рента на 30% выше: партии короче.',
+    tagline: '40 клеток · 22 города США: Мемфис, Остин, Лас-Вегас, Чикаго, Майами и Сан-Франциско',
+    ruleTwist: 'Города США. Меньше денег (11 000 $) и рента на 30% выше: партии короче.',
     currencySymbol: '$',
     startingMoney: 11000,
     goSalary: 1500,

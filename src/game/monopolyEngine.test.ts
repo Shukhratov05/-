@@ -570,3 +570,14 @@ test('players with the same name are told apart in a match', () => {
   const state = createInitialGameState([mk('a', 'Али'), mk('b', 'Али'), mk('c', 'Вера'), mk('d', 'Али')], 'friends', 'names', 'world');
   assert.deepEqual(state.players.map((p) => p.name), ['Али', 'Али 2', 'Вера', 'Али 3']);
 });
+
+test('every edition has its own 22 cities or streets, and a photo caption only under its own city', () => {
+  for (const id of ['world', 'classic_ru', 'banking', 'speed'] as const) {
+    const streets = getBoardTiles(id).filter((t) => t.kind === 'property');
+    assert.equal(new Set(streets.map((t) => t.name)).size, 22, id);
+    for (const t of getBoardTiles(id)) {
+      if (t.photo?.city && t.photo.landmark) assert.ok(`${t.name} ${t.country}`.includes(t.photo.city), `${id}: ${t.name}`);
+    }
+  }
+  assert.ok(!getBoardTiles('speed').some((t) => /Бордуок|Парк Плейс|ав\./.test(t.name)));
+});

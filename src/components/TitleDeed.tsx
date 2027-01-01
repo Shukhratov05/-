@@ -78,10 +78,9 @@ export function TitleDeed({
         {tile.photo ? (
           <div className="p-2 pb-0">
             <CityPhotoTile photo={tile.photo} className="deed-photo w-full h-[124px]" />
-            {tile.photo.landmark && (
+            {(tile.country || tile.photo.landmark) && (
               <div className="text-center text-[12px] italic theme-muted mt-1">
-                {tile.country ? `${tile.country}, ` : ''}
-                {tile.photo.landmark}
+                {[tile.country, tile.photo.landmark].filter(Boolean).join(', ')}
               </div>
             )}
           </div>

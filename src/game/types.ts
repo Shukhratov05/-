@@ -29,6 +29,8 @@ export interface CityPhotoSpec {
   col: 0 | 1;
   row: 0 | 1;
   landmark?: string;
+  /** Whose photo it is: other cities may borrow it, but not its caption. */
+  city?: string;
 }
 
 export interface BoardTile {
