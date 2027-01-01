@@ -149,6 +149,8 @@ export function createPrintedTileTexture(
   tile: BoardTile,
   skin: BoardSkin,
   ownerColor: string | null,
+  /** Photo of the owner's figure (see tablePhotos). */
+  ownerFigure: string | null,
   mortgaged: boolean,
   currencySymbol: string,
   maxAnisotropy: number
@@ -162,12 +164,12 @@ export function createPrintedTileTexture(
   const special = specialPlate(tile.kind, skin);
   // an owned airport takes the owner's colour like any street and keeps a header in its own
   const plate = ownerColor ? null : special;
-  ctx.fillStyle = plate?.ground ?? cell.stock;
+  ctx.fillStyle = ownerColor ?? plate?.ground ?? cell.stock;
   ctx.fillRect(0, 0, size, size);
   // paper grain; the same for the same cell, so a redraw does not flicker
   let seed = tile.id * 7919 + 17;
   const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  const photo = !plate && cell.photo && photoImage(cell.photo.file);
+  const photo = !plate && !ownerColor && cell.photo && photoImage(cell.photo.file);
   if (photo) {
     // stone shows through the print, another piece of it in every cell
     const cut = photo.naturalWidth * 0.5;
@@ -182,7 +184,20 @@ export function createPrintedTileTexture(
     }
   }
   if (ownerColor) {
-    ctx.fillStyle = `${ownerColor}${mortgaged ? '1F' : '5C'}`;
+    // their figure behind the name, larger than the cell, the stand under the edge
+    const figure = ownerFigure && photoImage(ownerFigure);
+    if (figure) {
+      const top = tile.group ? 125 : 216;
+      const h = (size - top) * 1.75;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, top, size, size - top);
+      ctx.clip();
+      ctx.globalAlpha = 0.75;
+      ctx.drawImage(figure, size / 2 - (h * 5) / 12, top + 6, (h * 5) / 6, h);
+      ctx.restore();
+    }
+    ctx.fillStyle = mortgaged ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.14)';
     ctx.fillRect(0, 0, size, size);
   }
 
@@ -224,15 +239,21 @@ export function createPrintedTileTexture(
   const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
   if (widest > size - 40) font = Math.floor((font * (size - 40)) / widest);
   ctx.font = `700 ${font}px ${corner ? SERIF : NARROW}`;
-  ctx.fillStyle = plate?.ink ?? cell.ink;
+  ctx.fillStyle = ownerColor ? '#FFFFFF' : plate?.ink ?? cell.ink;
+  if (ownerColor) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 16;
+  }
   const nameY = icon ? (amount ? 292 : corner ? 412 : 404) : y + (lines.length > 1 ? 72 : 118);
   lines.forEach((l, i) => ctx.fillText(l, size / 2, nameY + i * font * 0.94, size - 24));
 
   if (amount && !mortgaged) {
-    ctx.fillStyle = tile.taxAmount ? cell.tax : plate?.ink ?? cell.price;
+    ctx.fillStyle = ownerColor ? '#FFFFFF' : tile.taxAmount ? cell.tax : plate?.ink ?? cell.price;
     ctx.font = `700 112px ${NARROW}`;
     ctx.fillText(amount, size / 2, 428, size - 40);
   }
+
+  ctx.shadowColor = 'transparent';
 
   if (plate?.glow) {
     // light from under the edge
@@ -255,8 +276,7 @@ export function createPrintedTileTexture(
     // stamped over the price; the name stays readable
     ctx.translate(size / 2, 420);
     ctx.rotate(-0.09);
-    ctx.strokeStyle = ctx.fillStyle = cell.tax;
-    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = ctx.fillStyle = '#FFFFFF';
     ctx.lineWidth = 11;
     ctx.strokeRect(-170, -56, 340, 112);
     ctx.font = `700 96px ${NARROW}`;

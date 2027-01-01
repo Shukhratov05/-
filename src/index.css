@@ -1069,6 +1069,17 @@ body[data-state] { font-family: var(--font-sans); }
   border-radius: 5px;
   background-image: url("./assets/images/kvartal_paper.webp");
 }
+/* the figure stands on a field in the colour its streets have on the board */
+.player-plate::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--field);
+  border-radius: inherit;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  background: var(--seat);
+}
 [data-ui-theme="theme_kvartal"] .player-plate { box-shadow: inset 0 0 0 1px var(--pb-chip-line), inset 0 -3px 0 var(--seat), 0 3px 6px rgba(0, 0, 0, 0.5); }
 [data-ui-theme="theme_kvartal"] .player-plate[data-turn] {
   background-image: linear-gradient(color-mix(in srgb, var(--seat) 16%, transparent), color-mix(in srgb, var(--seat) 16%, transparent)), url("./assets/images/kvartal_paper.webp");

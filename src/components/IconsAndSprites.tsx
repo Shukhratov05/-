@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { imageUrl } from '../game/boardSkins';
 import { PLAYER_COLORS } from '../game/monopolyEngine';
 import { GAME_NAME } from '../game/themes';
 
@@ -28,11 +29,13 @@ const TOKEN_IDS = [
 ];
 
 /** Photo of a figurine (made from the 3D model): one per seat colour, the last with a brass ring. */
-function tokenPhoto(tokenId: string, color?: string): string {
+/** File of a figure's photo on its stand in the seat's colour (see imageUrl). */
+export function tokenPhotoFile(tokenId: string, color?: string): string {
   const id = TOKEN_IDS.includes(tokenId) ? tokenId : 'token_crystal';
   const seat = color ? PLAYER_COLORS.indexOf(color) : -1;
-  return `/src/assets/tokens/${id}_${seat < 0 ? PLAYER_COLORS.length : seat}.webp`;
+  return `tokens/${id}_${seat < 0 ? PLAYER_COLORS.length : seat}`;
 }
+const tokenPhoto = (tokenId: string, color?: string) => imageUrl(tokenPhotoFile(tokenId, color));
 
 /** A figurine standing on the board; the box around it only marks the spot. */
 export function TokenFigure({ tokenId, color, height }: { tokenId: string; color?: string; height: number }) {
