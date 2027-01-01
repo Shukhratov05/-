@@ -62,7 +62,7 @@ export function fitFont(text: string, widthPx: number, maxFont = 10, minFont = 6
 
 /**
  * Fits a tile name into a narrow cell: on one line while it stays readable, else on
- * two (at a space or a dash, or after a vowel near the middle).
+ * two (at a space or a dash, or between syllables near the middle).
  */
 export function fitTileName(name: string, widthPx: number, maxFont = 10): { lines: string[]; font: number } {
   const oneLine = fitFont(name, widthPx, maxFont, 0);
@@ -73,11 +73,19 @@ export function fitTileName(name: string, widthPx: number, maxFont = 10): { line
   if (gap > 0) {
     lines = [name.slice(0, name[gap] === '-' ? gap + 1 : gap), name.slice(gap + 1)];
   } else if (name.length >= 7) {
-    let cut = -1;
-    for (let i = 3; i <= name.length - 3; i++) {
-      const good = /[аеёиоуыэюяaeiouy]/i.test(name[i - 1]) && /\p{L}/u.test(name[i]) && !/[ьъйы]/i.test(name[i]);
-      if (good && (cut < 0 || Math.abs(i - name.length / 2) < Math.abs(cut - name.length / 2))) cut = i;
-    }
+    const vowel = (i: number) => /[аеёиоуыэюяaeiouy]/i.test(name[i] ?? '');
+    const nearestCut = (good: (i: number) => boolean, tail = 3): number => {
+      let cut = -1;
+      for (let i = 3; i <= name.length - tail; i++) {
+        if (good(i) && (cut < 0 || Math.abs(i - name.length / 2) < Math.abs(cut - name.length / 2))) cut = i;
+      }
+      return cut;
+    };
+    // best: the second line opens with a consonant and a vowel (Вашинг-тон, Клив-ленд)
+    const syllable = (i: number) => !vowel(i) && !/[ьъй]/i.test(name[i]) && vowel(i + 1);
+    let cut = nearestCut(syllable);
+    if (cut < 0) cut = nearestCut(syllable, 2);
+    if (cut < 0) cut = nearestCut((i) => vowel(i - 1) && !/[ьъйы]/i.test(name[i]));
     if (cut > 0) lines = [`${name.slice(0, cut)}-`, name.slice(cut)];
   }
   return { lines, font: Math.min(...lines.map((l) => fitFont(l, widthPx, maxFont))) };

@@ -6,6 +6,7 @@ import {
   getEdition,
 } from './catalog.ts';
 import { cheapestWayToRaiseCash } from './boardMath.ts';
+import { chooseBotAction } from './bots.ts';
 import type {
   AuctionState,
   TurnPhase,
@@ -13,6 +14,7 @@ import type {
   DistrictColor,
   EquippedLoadout,
   EventCard,
+  DrawnCardRecord,
   GameMode,
   GamePlayer,
   GameSoundEffectType,
@@ -222,13 +224,14 @@ export function createInitialGameState(
     names.push(unique);
   }
 
+  const startingMoney = Math.round((edition.startingMoney * (options?.startMoneyFactor ?? 1)) / 500) * 500;
   const players: GamePlayer[] = playersInput.slice(0, 4).map((p, idx) => ({
     id: p.id,
     name: names[idx],
     avatarUrl: p.avatarUrl,
     isBot: p.isBot,
     color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
-    money: Math.round((edition.startingMoney * (options?.startMoneyFactor ?? 1)) / 500) * 500,
+    money: startingMoney,
     position: 0,
     inJail: false,
     jailTurns: 0,
@@ -274,6 +277,7 @@ export function createInitialGameState(
     parkingPool: options?.classicRules ? 0 : 500,
     maxRounds: Math.max(0, Math.floor(options?.maxRounds ?? 0)),
     botLevel: options?.botLevel ?? 'normal',
+    startingMoney,
     houseRules: {
       ...(options?.classicRules
         ? { parkingJackpot: false, exactGoBonus: false, diceBonuses: false }
@@ -518,7 +522,7 @@ const FEMININE_VERB_MAP: Record<string, string> = {
 for (const v of [
   'заплатил', 'оплатил', 'получил', 'прибыл', 'выбросил', 'построил', 'продал', 'заложил', 'выкупил',
   'выставил', 'предложил', 'забрал', 'открыл', 'поднял', 'стал', 'собрал', 'погасил', 'заглянул',
-  'выиграл', 'встал', 'принял', 'отклонил', 'сделал', 'пропустил', 'бросил', 'отдал', 'остановился', 'победил',
+  'выиграл', 'встал', 'принял', 'отклонил', 'сделал', 'пропустил', 'бросил', 'использовал', 'покинул', 'выбыл', 'отдал', 'остановился', 'победил',
 ]) {
   FEMININE_VERB_MAP[v] = v.endsWith('ся') ? `${v.slice(0, -2)}ась` : `${v}а`;
 }
@@ -531,8 +535,8 @@ function pushLog(
   tone: 'info' | 'cash' | 'combo' | 'alert' = 'info'
 ) {
   // "Виктория заплатила", not "заплатил": fix verb endings for the subject that opens the line
-  // (a line may open with a pictogram)
-  const words = text.replace(/^[^\p{L}\p{N}]+/u, '');
+  // (a line may open with a pictogram or with «Продано!»)
+  const words = text.replace(/^(Продано!)?[^\p{L}\p{N}]+/u, '');
   const subject = state.players.find((p) => words.startsWith(p.name));
   let line = text;
   if (subject?.isBot && FEMININE_BOT_NAMES.has(subject.name)) {
@@ -719,6 +723,8 @@ function settleDebt(state: MonopolyGameState): void {
   state.jailExitRoll = null;
   const current = state.players[state.currentPlayerIndex];
   if (roll && current && !current.bankrupt) {
+    // the debt phase ends here: left on, the new cell would wait for a debtor who no longer exists
+    state.phase = 'awaiting_roll';
     walkToken(state, current, roll);
     return;
   }
@@ -898,6 +904,10 @@ function resolveLanding(
     }
     const card: EventCard = deck[idx];
     state.lastCard = card;
+    const moneyBefore = player.money;
+    const record: DrawnCardRecord = { card, playerId: player.id, cash: 0 };
+    state.draws = [...(state.draws ?? []), record];
+    state.drawnAt = Date.now();
     pushLog(state, `${player.name} открыл карту «${card.title}»: ${card.description}`, 'combo');
 
     let cardNetCash = 0;
@@ -944,6 +954,7 @@ function resolveLanding(
         }
       }
     }
+    record.cash = player.money - moneyBefore;
     if (card.goToJail) {
       player.position = JAIL_TILE_ID;
       player.inJail = true;
@@ -963,6 +974,7 @@ function resolveLanding(
         player.money += state.goSalary;
         cardNetCash += state.goSalary;
       }
+      record.cash = player.money - moneyBefore;
       player.position = pos;
       state.nextRentMultiplier = 2;
       resolveLanding(state, player, diceSum);
@@ -973,6 +985,7 @@ function resolveLanding(
         player.money += state.goSalary;
         cardNetCash += state.goSalary;
       }
+      record.cash = player.money - moneyBefore;
       player.position = card.moveTo;
       emitSound(state, cardNetCash > 0 ? 'income_salary' : 'card_draw', {
         actorId: player.id,
@@ -996,6 +1009,7 @@ function resolveLanding(
           amount: state.goSalary,
         });
       }
+      record.cash = player.money - moneyBefore;
       player.position = nextPos;
       // Whatever is there takes effect, another card cell included (Chance 36 back to the Treasury on 33)
       resolveLanding(state, player, diceSum);
@@ -1088,6 +1102,7 @@ export function rollDiceAndMove(
   state.lastDice = [d1, d2];
   state.lastDiceRollSeq = (state.lastDiceRollSeq ?? 0) + 1;
   state.lastCard = null;
+  state.draws = undefined;
   state.lastCombo = null;
 
   if (player.inJail) {
@@ -2028,6 +2043,8 @@ export function applyAfkTimeoutAction(prevState: MonopolyGameState): MonopolyGam
   let state = prevState;
   if (state.pendingTrade) {
     state = declineTrade(state, state.pendingTrade.toPlayerId);
+    // It was a bot's turn, waiting for this answer: it plays on by itself
+    if (chooseBotAction(state)) return state;
   }
 
   if (state.phase === 'awaiting_auction' && state.auction) {

@@ -918,9 +918,22 @@
   border-radius: 12px;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
 }
-.pb-drawn { overflow: hidden; }
-.pb-drawn-head { padding: 5px 0; font-size: 14px; font-weight: 800; line-height: 1; color: #FFF7E6; background: #A8301F; }
-.pb-deck-treasury .pb-drawn-head { background: #2F5C9E; }
+/* a «Шанс» or «Казна» card: a printed picture on rays in the colour of the deck */
+.fortune-card { --deck: #A8301F; }
+.fortune-card[data-deck="treasury"] { --deck: #2F5C9E; }
+.fortune-head { color: #FFF7E6; background: var(--deck); }
+.fortune-art {
+  --art-paper: #F3E6CB;
+  color: var(--deck);
+  background:
+    radial-gradient(circle at 50% 50%, var(--art-paper) 0 24%, transparent 62%),
+    repeating-conic-gradient(from 0deg at 50% 50%, color-mix(in srgb, var(--deck) 24%, var(--art-paper)) 0 6deg, var(--art-paper) 6deg 12deg);
+  border-block: 1px solid color-mix(in srgb, var(--deck) 45%, transparent);
+  box-shadow: inset 0 3px 0 var(--art-paper), inset 0 -3px 0 var(--art-paper);
+}
+.fortune-sum { color: var(--pb-card-ink); }
+.fortune-sum[data-sign="plus"] { color: var(--pb-card-good); }
+.fortune-sum[data-sign="minus"] { color: var(--pb-card-bad); }
 .pb-card-auction { border-color: rgba(251, 191, 36, 0.65); }
 .pb-card-alert { border-color: rgba(251, 113, 133, 0.75); }
 .deed-photo { border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28); }

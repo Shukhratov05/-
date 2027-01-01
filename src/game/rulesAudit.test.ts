@@ -55,6 +55,24 @@ test('third failed try in jail with no cash: raise the fine first, then walk the
   assert.equal(s.phase, 'awaiting_buy');
 });
 
+test('after a fine raised by hand the turn goes on, whatever cell the token walks to', () => {
+  const debtor = () => {
+    const s = game('hhh');
+    Object.assign(s.players[0], { inJail: true, jailTurns: 2, position: 10, money: 100 });
+    own(s, 39, 'p1');
+    return s;
+  };
+  // 10 + 5: a rival's airport, 10 + 7: a card that pays
+  let s = debtor();
+  own(s, 15, 'p2');
+  s = toggleMortgage(rollDiceAndMove(s, [2, 3]), 39, 'p1');
+  assert.deepEqual([s.players[0].position, s.phase], [15, 'awaiting_end_turn']);
+  s = debtor();
+  s.treasuryDeckOrder = [cards.treasuryCards.findIndex((c) => (c.cashDelta ?? 0) > 0)];
+  s = toggleMortgage(rollDiceAndMove(s, [3, 4]), 39, 'p1');
+  assert.deepEqual([s.players[0].position, s.phase], [17, 'awaiting_end_turn'], 'used to hang here for good');
+});
+
 test('bankrupt by the jail fine: the token does not walk on', () => {
   let s = game('bhh');
   s.players[0].inJail = true;

@@ -305,13 +305,15 @@ export function positionStrength(v: TableView, seat: number): number {
     }
     if (mine === group.length) full.push(group);
     else {
-      // Chance to complete it: free streets can still be bought, taken ones only traded for
+      // Chance to complete it: free streets can still be bought, taken ones only traded for.
+      // Halved against the first guess: in 1500 matches whoever paid well for half a colour
+      // won less often than whoever sold it to them
       const missing = group.length - mine;
       const chance =
-        missing === 1 && mine > 1 ? (free ? 0.28 : 0.13)
-        : missing === 1 ? (free ? 0.07 : 0.04) // one of a pair: only a start
-        : free === missing ? 0.05
-        : split ? 0.01 : 0.03;
+        missing === 1 && mine > 1 ? (free ? 0.14 : 0.065)
+        : missing === 1 ? (free ? 0.035 : 0.02) // one of a pair: only a start
+        : free === missing ? 0.025
+        : split ? 0.005 : 0.015;
       hopes += chance * groupPotential(v, group, Math.max(0, money) * 0.5 + 1500, visits).gain;
     }
   }
@@ -365,12 +367,15 @@ function groupPotential(v: TableView, group: number[], budget: number, visits: n
 }
 
 /**
- * Each seat's chances to win (0-1). Checked on 1000 matches between strong
- * bots: a seat shown 25%, 45% or 85% went on to win 24%, 47% and 94% of them.
+ * Each seat's chances to win (0-1). Being twice as strong is worth more than
+ * twice the chances: the leader squeezes the rest out, and the nearer the last
+ * round of a match decided by capital, the less time there is to turn it. The
+ * power was fitted to who won 800 matches of 15 and 30 rounds: about 2.5 at
+ * first, 4-5 with seven rounds to go, 6-9 in the last one.
  */
 export function winShares(v: TableView): number[] {
-  // Being twice as strong is worth more than twice the chances: the leader squeezes the rest out
-  const powers = v.alive.map((on, i) => (on ? Math.pow(positionStrength(v, i), 2.5) : 0));
+  const power = 2.5 + 4.5 * v.endgame * v.endgame;
+  const powers = v.alive.map((on, i) => (on ? Math.pow(positionStrength(v, i) / 10000, power) : 0));
   const total = powers.reduce((a, b) => a + b, 0) || 1;
   return powers.map((p) => p / total);
 }

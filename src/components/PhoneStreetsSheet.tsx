@@ -96,7 +96,7 @@ export function PhoneStreetsSheet({
               <section key={first.id} className="paper paper-flat rounded-xl bg-[var(--pb-press)] ring-1 ring-[var(--pb-line)] overflow-hidden">
                 <div className="flex items-center gap-2 px-3 min-h-[40px]" style={{ backgroundColor: band.bg, color: band.ink }}>
                   <span className="text-[13.5px] font-bold flex-1 min-w-0 truncate">
-                    {first.kind === 'station' ? 'Аэропорты' : first.kind === 'utility' ? 'Энергия' : full ? 'Квартал собран' : 'Квартал'} {count}/{group.length}
+                    {first.kind === 'station' ? (first.country === 'Вокзал' ? 'Вокзалы' : 'Аэропорты') : first.kind === 'utility' ? 'Энергия' : full ? 'Квартал собран' : 'Квартал'} {count}/{group.length}
                     {missing.length > 0 && <span className="font-normal opacity-90"> · нет: {missing.map((t) => t.shortName).join(', ')}</span>}
                   </span>
                   {full && onBuildRound && roundCost > 0 && open && !debt ? (

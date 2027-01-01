@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { getBoardTiles } from './catalog';
 import assert from 'node:assert/strict';
+import { cardPauseMs } from './drawnCards';
 import {
   BANK_HOUSES,
   canManageAssetsNow,
@@ -13,6 +14,7 @@ import {
   countBuildingsInUse,
   calculateRent,
   botProposeTrade,
+  placeAuctionBid,
   evaluateBotTradeDecision,
   findBotTradeProposal,
   endTurn,
@@ -184,6 +186,8 @@ test('a bot offers to buy the last street of a colour group, once per few rounds
   s.ownership[1] = { ownerId: 'p1', houses: 0, mortgaged: false };
   s.ownership[3] = { ownerId: 'p2', houses: 0, mortgaged: false };
   s.players[0].money = 20000;
+  assert.equal(findBotTradeProposal(s, 'p1'), null, 'the first rounds are for buying from the bank');
+  s.turnNumber = 6;
   const proposal = findBotTradeProposal(s, 'p1');
   assert.ok(proposal);
   assert.deepEqual(proposal!.requestTileIds, [3]);
@@ -282,6 +286,11 @@ test('the chronicle speaks of the bot Виктория in the feminine', () => {
   assert.match(s.logs[0].text, /Виктория приобрела/);
   s = proposeTrade(s, { fromPlayerId: 'p2', toPlayerId: 'p1', offerTileIds: [], requestTileIds: [], offerMoney: 100, requestMoney: 0 });
   assert.match(s.logs[0].text, /Виктория предложила/, 'also after a pictogram');
+  s.pendingTrade = null;
+  s.phase = 'awaiting_auction';
+  s.auction = { tileId: 5, currentBid: 200, highestBidderId: null, activeBidderIds: ['p2'], turnBidderIndex: 0, minIncrement: 100, bidsCount: 0 };
+  s = placeAuctionBid(s, 'p2', 200);
+  assert.ok(s.logs.some((l) => /Продано! Виктория выиграла/.test(l.text)), 'and after «Продано!»');
 });
 
 test('house rules: no auctions, mortgage fee, starting money, bot level', () => {
@@ -340,4 +349,30 @@ test('a match saved with the old seat colours is repainted, a new one is left al
   refreshPlayerColors(s);
   assert.deepEqual(s.players.map((p) => p.color), fresh);
   refreshPlayerColors(null); // a lobby has no match yet
+});
+
+test('a card that moved the figure on stays on the table with what it brought', () => {
+  let s = makeGame();
+  s.players[0].position = 4;
+  s.players[0].money = 50000;
+  s = rollDiceAndMove(s, [1, 2], 10);
+  assert.equal(s.lastCard, null, 'the landing that follows clears the last card');
+  assert.deepEqual(s.draws?.map((d) => [d.card.id, d.playerId, d.cash]), [['c11', 'p1', 0]]);
+  s.phase = 'awaiting_roll';
+  s = rollDiceAndMove(s, [1, 1]);
+  assert.ok(!s.draws?.some((d) => d.card.id === 'c11'), 'the next throw clears the table');
+});
+
+test('bots wait while people read their card, but never longer than the card lies open', () => {
+  const s = makeGame();
+  const card = { id: 'x', deck: 'chance' as const, title: 'x', description: 'x' };
+  s.players[0].isBot = true;
+  s.draws = [{ card, playerId: 'p1', cash: 0 }];
+  s.drawnAt = 1_000_000;
+  const full = cardPauseMs(s, false, 1_000_000);
+  assert.ok(full > 2000 && full < 5000);
+  assert.equal(cardPauseMs(s, false, 1_000_000 + full), 0);
+  assert.equal(cardPauseMs(s, false, 0), full, 'a clock set back does not stall the match');
+  s.players[0].isBot = false;
+  assert.equal(cardPauseMs(s, false, 1_000_000), 0, 'people end their own turn themselves');
 });

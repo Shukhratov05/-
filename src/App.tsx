@@ -44,6 +44,7 @@ import type {
   MatchRules,
 } from './game/types';
 import { DEFAULT_MATCH_RULES, sanitizeMatchRules } from './game/types';
+import { cardPauseMs } from './game/drawnCards';
 import { getUiTheme } from './game/themes';
 import {
   bootstrapSession,
@@ -752,7 +753,7 @@ export default function App() {
     const action = chooseBotAction(soloGame);
     if (!action) return;
 
-    const delayMs = botActionDelayMs(action, botsFast);
+    const delayMs = Math.max(botActionDelayMs(action, botsFast), cardPauseMs(soloGame, botsFast));
 
     const timer = setTimeout(() => {
       if (action.type === 'roll') soundFX.diceRoll();

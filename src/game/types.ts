@@ -29,6 +29,8 @@ export interface CityPhotoSpec {
   col: 0 | 1;
   row: 0 | 1;
   landmark?: string;
+  /** Whose photo it is: other cities may borrow it, but not its caption. */
+  city?: string;
 }
 
 export interface BoardTile {
@@ -259,6 +261,14 @@ export interface EventCard {
   repairPerHotel?: number;
 }
 
+/** A card turned over during the current throw (a card can lead to another one). */
+export interface DrawnCardRecord {
+  card: EventCard;
+  playerId: string;
+  /** What it brought or cost that player, the salary on the way included. */
+  cash: number;
+}
+
 export type TurnPhase =
   | 'awaiting_roll'
   | 'awaiting_buy'
@@ -354,6 +364,9 @@ export interface MonopolyGameState {
   turnTimerSec?: number;
   turnDeadlineAt?: number | null;
   lastCard: EventCard | null;
+  /** All cards of the current throw, kept for the table even after one has moved the figure on. */
+  draws?: DrawnCardRecord[];
+  drawnAt?: number;
   lastCombo: RareComboInfo | null;
   lastSoundEvent: GameSoundEvent | null;
   lastDiceRollSeq?: number;
@@ -372,6 +385,8 @@ export interface MonopolyGameState {
   maxRounds?: number;
   /** Bot strength for this match (missing = normal). */
   botLevel?: BotLevel;
+  /** Money everybody started with (missing = the edition's): bots keep a part of it aside. */
+  startingMoney?: number;
   /** Net worth of each player at the start of every round (for the final chart). */
   worthHistory?: Record<string, number[]>;
   /** Bot trade offers already made: `${botId}:${tileId}` -> round, so bots don't repeat them every turn. */
