@@ -50,7 +50,7 @@ export function PlayerPlate({
         data-turn={turn || undefined}
         data-picked={picked || undefined}
         className={`pb-chip player-plate relative w-full min-w-0 flex items-center text-left ${wide ? 'gap-2 pl-[54px] pr-2 py-2' : 'pl-[31px] pr-1 py-[5px]'} ${p.bankrupt ? 'opacity-45' : ''}`}
-        style={{ ['--seat' as string]: p.color }}
+        style={{ ['--seat' as string]: p.color, ['--field' as string]: wide ? '48px' : '28px' }}
       >
         <span className={`absolute bottom-[5px] ${wide ? 'left-[26px]' : 'left-[15px]'} w-0 h-0`}>
           <TokenFigure tokenId={p.equipped.token} color={p.color} height={wide ? 58 : 36} />

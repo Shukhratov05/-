@@ -7,6 +7,7 @@ import { compute3DCameraPreset, computeRaycasterNDC } from '../game/boardCamera'
 import { boardPhotos, getBoardSkin } from '../game/boardSkins';
 import { getBoardTiles, getEdition } from '../game/catalog';
 import { TABLE_FONTS, createPrintedTileTexture } from '../game/printedTile';
+import { tokenPhotoFile } from './IconsAndSprites';
 import type { Mover } from '../game/sceneProps';
 import { getTableScene, scenePhotos } from '../game/tableScenes';
 import { hasPhotos, loadPhotos } from '../game/tablePhotos';
@@ -208,6 +209,9 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   const sceneReady = hasPhotos(scenePhotos(tableScene));
   // the dice of everyone at the table: they change hands with every turn
   const diceKey = [...new Set(gameState.players.map((p) => p.equipped.dice))].join();
+  // figures of the owners, printed on their cells
+  const figureKey = gameState.players.map((p) => tokenPhotoFile(p.equipped.token, p.color)).join();
+  const figuresReady = hasPhotos(figureKey.split(','));
   useEffect(() => {
     let mounted = true;
     const done = () => {
@@ -217,10 +221,11 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     if (!sceneReady) void loadPhotos(scenePhotos(tableScene)).then(done);
     const dice = diceKey.split(',').flatMap(dicePhotos);
     if (!hasPhotos(dice)) void loadPhotos(dice).then(done);
+    if (!figuresReady) void loadPhotos(figureKey.split(',')).then(done);
     return () => {
       mounted = false;
     };
-  }, [skin, tableScene, boardReady, sceneReady, diceKey]);
+  }, [skin, tableScene, boardReady, sceneReady, diceKey, figureKey, figuresReady]);
   const [contextLost, setContextLost] = useState(false);
 
   const onSelectTileRef = useRef(onSelectTile);
@@ -883,12 +888,14 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         gameState.currencySymbol,
         fontsVersion,
         owner?.color,
+        owner?.equipped.token,
+        figuresReady,
         own?.mortgaged,
       ].join('|');
       let face = cellFacesRef.current.get(tile.id);
       if (face?.key !== faceKey) {
         face?.tex.dispose();
-        const tex = createPrintedTileTexture(tile, skin, owner?.color ?? null, own?.mortgaged ?? false, gameState.currencySymbol, ctx.maxAnisotropy);
+        const tex = createPrintedTileTexture(tile, skin, owner?.color ?? null, owner ? tokenPhotoFile(owner.equipped.token, owner.color) : null, own?.mortgaged ?? false, gameState.currencySymbol, ctx.maxAnisotropy);
         tex.userData.sharedTexture = true; // disposed here and on unmount, not with the meshes
         face = { key: faceKey, tex };
         cellFacesRef.current.set(tile.id, face);
@@ -953,7 +960,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
     ctx.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skin, gameState.editionId, ownershipSignature, gameState.currencySymbol, fontsVersion, boardReady]);
+  }, [skin, gameState.editionId, ownershipSignature, gameState.currencySymbol, fontsVersion, boardReady, figuresReady]);
 
   // The two dice on the cloth
   useEffect(() => {

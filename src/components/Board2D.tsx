@@ -157,12 +157,16 @@ function SpecialIcon({ tile, size, onLight = false, color = tileAccent(tile, onL
 /** The stock's colour with the picture showing through at the given strength. */
 const veil = (hex: string, strength: number) => `${hex}${Math.round((1 - strength) * 255).toString(16).padStart(2, '0')}`;
 
+/** Keeps white letters readable over a figure. */
+const OVER_FIGURE = '0 0 2px rgba(0,0,0,0.9), 0 0 4px rgba(0,0,0,0.55), 0 1px 2px rgba(0,0,0,0.9)';
+
 /** One cell: a flat plate with the group band on the inner edge, a name and one number. */
 const Cell = React.memo(function Cell({
   tile,
   unit,
   skin,
   ownerColor,
+  ownerToken,
   houses,
   mortgaged,
   rent,
@@ -177,6 +181,8 @@ const Cell = React.memo(function Cell({
   unit: number;
   skin: BoardSkin;
   ownerColor?: string;
+  /** The owner's figure, shown behind the name. */
+  ownerToken?: string;
   houses: number;
   mortgaged: boolean;
   rent: number;
@@ -224,7 +230,9 @@ const Cell = React.memo(function Cell({
   const light = cell.light;
   const plate = specialPlate(tile.kind, skin);
   const printed = plate && !ownerColor ? plate : null; // an owned one takes the owner's colour like any street
-  const ink = printed?.ink ?? cell.ink;
+  // whose street it is must be seen at once: the whole cell in the owner's colour, their figure behind the name
+  const fill = Boolean(ownerColor);
+  const ink = printed?.ink ?? (fill ? '#FFFFFF' : cell.ink);
   const accent = plate?.ground ?? tileAccent(tile, light);
   const bandSide = { top: 'bottom', bottom: 'top', left: 'right', right: 'left', corner: 'top' }[tile.side];
   const pad = { [`padding${bandSide[0].toUpperCase()}${bandSide.slice(1)}`]: band } as React.CSSProperties;
@@ -241,16 +249,13 @@ const Cell = React.memo(function Cell({
       style={{
         gridRow: tile.gridRow + 1,
         gridColumn: tile.gridCol + 1,
-        backgroundColor: printed?.ground ?? cell.stock,
+        backgroundColor: printed?.ground ?? (fill ? `color-mix(in srgb, ${ownerColor} 88%, black)` : cell.stock),
         backgroundImage: [
           // a lit enamel plate rather than a flat patch
           printed && 'radial-gradient(120% 90% at 50% 20%, rgba(255,255,255,0.24), transparent 60%)',
-          ownerColor &&
-            (mortgaged
-              ? `repeating-linear-gradient(135deg, ${ownerColor}40 0 4px, transparent 4px 9px)`
-              : `linear-gradient(${ownerColor}${light ? '66' : '78'}, ${ownerColor}${light ? '66' : '78'})`),
+          mortgaged && 'repeating-linear-gradient(135deg, rgba(0,0,0,0.38) 0 4px, transparent 4px 9px)',
           // stone shows through the print
-          !printed && cell.photo && `linear-gradient(${veil(cell.stock, cell.photo.strength)}, ${veil(cell.stock, cell.photo.strength)}), url(${imageUrl(cell.photo.file)})`,
+          !printed && !fill && cell.photo && `linear-gradient(${veil(cell.stock, cell.photo.strength)}, ${veil(cell.stock, cell.photo.strength)}), url(${imageUrl(cell.photo.file)})`,
         ]
           .filter(Boolean)
           .join(', '),
@@ -283,6 +288,14 @@ const Cell = React.memo(function Cell({
               )}
         </span>
       )}
+      {ownerToken && (
+        <span className="absolute overflow-hidden" style={{ inset: 0, [bandSide]: band, opacity: mortgaged ? 0.35 : 0.8 }}>
+          {/* larger than the cell, so the figure fills it and its stand goes under the edge */}
+          <span className="absolute left-1/2" style={{ top: `calc(50% + ${Math.min(cellH, w) * 0.84}px)` }}>
+            <TokenFigure tokenId={ownerToken} color={ownerColor} height={Math.min(cellH, w) * 1.7} />
+          </span>
+        </span>
+      )}
       <span className={`absolute inset-0 flex flex-col items-center text-center ${corner ? 'justify-end pb-[3px]' : 'justify-center'}`} style={corner ? undefined : pad}>
         {corner && !busy && <CornerMark kind={tile.kind} size={cellH - name.font - (number ? numberFont : 0) - 12} ink={cell.ink} />}
         {icon && tile.kind !== 'tax' && <SpecialIcon tile={tile} size={Math.min(30, unit * 0.46)} color={plate?.icon} solid />}
@@ -290,7 +303,7 @@ const Cell = React.memo(function Cell({
           <span
             key={i}
             className="font-bold leading-[1.08] whitespace-nowrap"
-            style={{ fontSize: name.font, color: ink }}
+            style={{ fontSize: name.font, color: ink, textShadow: fill ? OVER_FIGURE : undefined }}
           >
             {line}
           </span>
@@ -299,8 +312,9 @@ const Cell = React.memo(function Cell({
           <span
             className="font-mono-num font-bold leading-[1.15] whitespace-nowrap"
             style={{
+              textShadow: fill ? OVER_FIGURE : undefined,
               fontSize: Math.min(numberFont, textW / (number.length * 0.61 * fontWidth)),
-              color: tile.taxAmount ? cell.tax : tile.kind === 'corner_go' ? cell.salary : ownerColor ? cell.ink : printed ? printed.ink : cell.price,
+              color: tile.taxAmount ? cell.tax : tile.kind === 'corner_go' ? cell.salary : ownerColor ? ink : printed ? printed.ink : cell.price,
             }}
           >
             {number}
@@ -826,6 +840,7 @@ export function Board2D({
             unit={unit}
             skin={skin}
             ownerColor={owner?.color}
+            ownerToken={owner?.equipped.token}
             houses={own?.houses ?? 0}
             mortgaged={Boolean(own?.mortgaged)}
             rent={rents.get(tile.id) ?? 0}
