@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Landmark, Plane, TrainFront, X, Zap } from 'lucide-react';
 import { imageUrl, type BoardSkin } from '../game/boardSkins';
 import { fitFont, fitTileName } from '../game/boardCamera';
-import { DISTRICT_COLORS, getBoardTiles, getShopItemById } from '../game/catalog';
+import { DISTRICT_COLORS, getBoardTiles } from '../game/catalog';
 import { calculateNetWorth, calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
 import { GAME_NAME } from '../game/themes';
 import type { BoardTile, DrawnCardRecord, GamePlayer, MonopolyGameState } from '../game/types';

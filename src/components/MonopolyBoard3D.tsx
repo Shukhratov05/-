@@ -549,7 +549,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         const gs = gameStateRef.current;
         const active = gs.phase === 'game_over' ? null : gs.players[gs.currentPlayerIndex];
         const activeEntry = active ? ctxObj.tokenObjects.get(active.id) : undefined;
-        if (active && activeEntry) ctxObj.turnMarker.setColor(active.color, true);
+        if (active && activeEntry) ctxObj.turnMarker.setColor(active.color);
         ctxObj.turnMarker.update(
           elapsed,
           activeEntry ? activeEntry.group.position : null,
