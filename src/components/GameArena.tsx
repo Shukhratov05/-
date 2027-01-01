@@ -1275,7 +1275,10 @@ export function GameArena({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm sm:text-base font-bold flex items-center gap-2">
                   <ArrowLeftRight className="w-4 h-4 theme-accent-text" />
-                  {sender?.name || 'Игрок'} предлагает обмен
+                  {sender?.name || 'Игрок'}{' '}
+                  {sender && gameState.botTradeAttempts?.[`counter:${sender.id}:${localPlayerId}`] === gameState.turnNumber
+                    ? 'предлагает свои условия'
+                    : 'предлагает обмен'}
                 </h3>
               </div>
 
