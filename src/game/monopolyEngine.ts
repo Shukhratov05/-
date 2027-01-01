@@ -223,13 +223,14 @@ export function createInitialGameState(
     names.push(unique);
   }
 
+  const startingMoney = Math.round((edition.startingMoney * (options?.startMoneyFactor ?? 1)) / 500) * 500;
   const players: GamePlayer[] = playersInput.slice(0, 4).map((p, idx) => ({
     id: p.id,
     name: names[idx],
     avatarUrl: p.avatarUrl,
     isBot: p.isBot,
     color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
-    money: Math.round((edition.startingMoney * (options?.startMoneyFactor ?? 1)) / 500) * 500,
+    money: startingMoney,
     position: 0,
     inJail: false,
     jailTurns: 0,
@@ -275,6 +276,7 @@ export function createInitialGameState(
     parkingPool: options?.classicRules ? 0 : 500,
     maxRounds: Math.max(0, Math.floor(options?.maxRounds ?? 0)),
     botLevel: options?.botLevel ?? 'normal',
+    startingMoney,
     houseRules: {
       ...(options?.classicRules
         ? { parkingJackpot: false, exactGoBonus: false, diceBonuses: false }

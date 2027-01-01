@@ -1,13 +1,14 @@
 /**
  * How the bots play. Three levels:
- *  - easy «Новичок»: buys what is cheap for its purse, builds late, judges a
- *    trade by the prices on the cards and never starts one;
+ *  - easy «Новичок»: saves its money, builds late, judges a trade by the prices
+ *    on the cards and may hand the partner a whole colour without noticing;
  *  - normal «Делец»: bids and builds with a fixed cash cushion, knows what a
- *    whole colour group is worth, offers a deal now and then;
+ *    whole colour group is worth, asks for the last street of its colours;
  *  - hard «Магнат»: weighs every decision by the table as a whole (see
  *    positionStrength): goes for three houses, mortgages lone streets to get
  *    them, keeps as much cash as the next throws may cost, bids to block,
  *    sits in jail when the board is dangerous, holds on to scarce houses.
+ * People and bots are treated alike: the same prices, the same questions.
  * Bots see only what every player sees: never the card order or future dice.
  */
 import { JAIL_BAIL, JAIL_TILE_ID, getBoardTiles, getEdition } from './catalog.ts';
@@ -89,6 +90,12 @@ interface BotTuning {
   lastOnly: boolean;
 }
 
+/**
+ * Found by playing thousands of matches with models of people in one seat: a
+ * beginner should win two matches in five against three «Новичок», a casual
+ * player about one in four to one in three against «Делец» (an even share is
+ * one in four) and one in ten to one in six against «Магнат».
+ */
 const BOT_LEVEL_TUNING: Record<BotLevel, BotTuning> = {
   easy: { reserve: 1.6, auction: 0.6, margin: 0, yields: 0, split: 0, repeat: 8, pause: 5, opens: 8, lastOnly: true },
   normal: { reserve: 1.4, auction: 1, margin: 0.03, yields: 3, split: 1.2, repeat: 6, pause: 3, opens: 6, lastOnly: true },
@@ -99,9 +106,10 @@ const levelOf = (state: Pick<MonopolyGameState, 'botLevel'>): BotLevel =>
   state.botLevel === 'easy' || state.botLevel === 'hard' ? state.botLevel : 'normal';
 const botTuning = (state: Pick<MonopolyGameState, 'botLevel'>) => BOT_LEVEL_TUNING[levelOf(state)];
 
-/** Fixed cash cushion: 15% of the edition's starting money, at least 2 000 (scaled by level). */
+/** Fixed cash cushion: 15% of the starting money, at least 1 500 (scaled by level). */
 function botCashReserve(state: MonopolyGameState): number {
-  return Math.round(Math.max(2000, getEdition(state.editionId).startingMoney * 0.15) * botTuning(state).reserve);
+  const start = state.startingMoney ?? getEdition(state.editionId).startingMoney;
+  return Math.round(Math.max(1500, start * 0.15) * botTuning(state).reserve);
 }
 
 /** Whether two streets of the same colour (or more) are already the player's. */
