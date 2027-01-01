@@ -1,100 +1,173 @@
 import * as THREE from 'three';
-import { DISTRICT_COLORS } from './catalog';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { BoardSkin, CornerShape, FrameShape } from './boardSkins';
+import { SERIF } from './printedTile';
+import { canvasTexture, tablePhoto } from './tablePhotos';
 import { GAME_NAME } from './themes';
-import type { BoardTile } from './types';
 
 /**
- * «Квартал» in 3D: a real board on a table. Walnut frame, brass lines, felt cloth,
- * printed paper cells, card decks and painted wooden houses. Nothing glows here,
- * all the light comes from the lamp (see bg_walnut in threeBackgroundBuilder).
+ * A board in 3D, built from its skin: frame, inlaid lines, the middle with the name of
+ * the game, two card decks, and the houses. The middle stays flat, so nothing hides the cells.
  */
 
-const INK = '#241B12';
-const PAPER = '#F3E8D0';
-const BRASS = '#C79A4B';
-const SERIF = '"Bitter", Georgia, serif';
-const NARROW = '"PT Sans Narrow", "Arial Narrow", sans-serif';
+/** Width of the frame round the cells. */
+const RIM = 0.46;
 
-/** Web fonts the board is printed with: load them before drawing. */
-export const TABLE_FONTS = [`800 40px "Bitter"`, `700 40px "PT Sans Narrow"`];
+/** Cross-sections of the frame: distance from the cells, height. */
+const PROFILES: Record<FrameShape, Array<[number, number]>> = {
+  round: [[0, 0.1], [0, 0.25], [0.03, 0.28], [0.4, 0.28], [0.44, 0.262], [RIM, 0.22], [RIM, -0.24]],
+  moulding: [[0, 0.1], [0, 0.27], [0.03, 0.3], [0.17, 0.3], [0.2, 0.275], [0.23, 0.25], [0.31, 0.25], [0.35, 0.235], [0.37, 0.19], [0.42, 0.17], [RIM, 0.13], [RIM, -0.24]],
+  steps: [[0, 0.1], [0, 0.35], [0.012, 0.362], [0.13, 0.362], [0.142, 0.35], [0.142, 0.27], [0.28, 0.27], [0.292, 0.258], [0.292, 0.17], [0.448, 0.17], [RIM, 0.158], [RIM, -0.24]],
+  slim: [[0, 0.1], [0, 0.262], [0.01, 0.272], [0.38, 0.272], [0.42, 0.25], [RIM, 0.19], [RIM, -0.24]],
+  chamfer: [[0, 0.1], [0, 0.26], [0.05, 0.31], [0.24, 0.31], [RIM, 0.12], [RIM, -0.24]],
+};
 
-const photos = new Map<string, THREE.Texture>();
-let photosReady: Promise<void> | null = null;
-
-/** Photos of wood and cloth. Until they arrive the board is drawn in plain colours. */
-export function loadTableTextures(): Promise<void> {
-  photosReady ??= Promise.all(
-    ['walnut', 'felt'].map(
-      (name) =>
-        new Promise<void>((done) => {
-          const img = new Image();
-          img.onload = () => {
-            const tex = new THREE.Texture(img);
-            tex.colorSpace = THREE.SRGBColorSpace;
-            // mirrored, so the planks have no visible seam
-            tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
-            photos.set(name, tex);
-            done();
-          };
-          img.onerror = () => done();
-          img.src = `/src/assets/images/kvartal_${name}.webp`;
-        })
-    )
-  ).then(() => undefined);
-  return photosReady;
+/** A square frame with mitred corners, one mesh: the profile runs round a square of the given half side. */
+function squareFrame(half: number, profile: Array<[number, number]>): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const out = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let side = 0; side < 4; side++) {
+    const turn = (side * Math.PI) / 2;
+    const at = (d: number, y: number, end: number) =>
+      out.set(end * (half + d), y, half + d).applyAxisAngle(up, turn).toArray();
+    let v = 0;
+    for (let i = 1; i < profile.length; i++) {
+      const [d0, y0] = profile[i - 1];
+      const [d1, y1] = profile[i];
+      const v1 = v + Math.hypot(d1 - d0, y1 - y0);
+      const quad = [[d0, y0, -1, v], [d1, y1, -1, v1], [d1, y1, 1, v1], [d0, y0, -1, v], [d1, y1, 1, v1], [d0, y0, 1, v]];
+      for (const [d, y, end, w] of quad) {
+        pos.push(...at(d, y, end));
+        // world units along the rail; each side starts at another place of the picture
+        uv.push(end * (half + d) + side * 3.7, w + side * 0.9);
+      }
+      v = v1;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  return geo;
 }
 
-/** A photo laid over a surface; the clones share one upload to the GPU. */
-export function tablePhoto(name: 'walnut' | 'felt', repeatX: number, repeatY: number, maxAnisotropy: number): THREE.Texture | null {
-  const base = photos.get(name);
-  if (!base) return null;
-  const tex = base.clone();
-  tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
-  tex.needsUpdate = true;
-  return tex;
+function framePhoto(skin: BoardSkin, maxAnisotropy: number): THREE.Texture | null {
+  const { photo } = skin.frame;
+  if (!photo) return null;
+  const map = tablePhoto(photo.file, 1 / photo.span, 1 / photo.span, maxAnisotropy);
+  if (map && photo.turned) map.rotation = Math.PI / 2;
+  return map;
 }
 
-function canvasTexture(canvas: HTMLCanvasElement, maxAnisotropy: number): THREE.CanvasTexture {
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
-  return tex;
+function frameMaterial(skin: BoardSkin, maxAnisotropy: number): THREE.MeshPhysicalMaterial {
+  const { frame } = skin;
+  const map = framePhoto(skin, maxAnisotropy);
+  return new THREE.MeshPhysicalMaterial({
+    color: map ? frame.tint ?? '#FFFFFF' : frame.hex,
+    map,
+    roughness: frame.roughness,
+    metalness: frame.metalness ?? 0,
+    clearcoat: frame.clearcoat ?? 0,
+    clearcoatRoughness: 0.2,
+  });
 }
 
-/** Name of the game and a thin frame, printed on the cloth. */
-function clothPrint(editionName: string, maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 1024;
+/** What stands on a corner of the frame; its foot is at y = 0. */
+function cornerGeometry(shape: CornerShape): THREE.BufferGeometry {
+  const box = (w: number, h: number, y: number) => new THREE.BoxGeometry(w, h, w).translate(0, y + h / 2, 0);
+  const plain = (...parts: THREE.BufferGeometry[]) => {
+    const flat = parts.map((p) => (p.index ? p.toNonIndexed() : p));
+    const merged = mergeGeometries(flat)!;
+    for (const p of [...parts, ...flat]) p.dispose();
+    return merged;
+  };
+  switch (shape) {
+    case 'dome':
+      return plain(box(0.38, 0.05, 0), new THREE.SphereGeometry(0.15, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.05, 0));
+    case 'gem':
+      return new THREE.SphereGeometry(0.17, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1);
+    case 'star':
+      return plain(box(0.3, 0.07, 0), box(0.3, 0.07, 0).rotateY(Math.PI / 4));
+    case 'steps':
+      return plain(box(0.5, 0.06, 0), box(0.36, 0.07, 0.06), box(0.2, 0.08, 0.13));
+    case 'shards':
+      return plain(
+        ...([[0, 0, 0.13, 0.42, 0.06], [0.14, 0.05, 0.085, 0.24, -0.32], [-0.1, 0.1, 0.08, 0.28, 0.3], [-0.03, -0.13, 0.07, 0.2, 0.1]] as const).map(
+          ([x, z, r, h, lean]) => new THREE.ConeGeometry(r, h, 5).translate(0, h / 2, 0).rotateZ(lean).translate(x, -0.02, z)
+        )
+      );
+    case 'puck':
+      return new THREE.CylinderGeometry(0.075, 0.075, 0.03, 20);
+  }
+}
+
+/** Height of the frame's top where its corner piece stands. */
+const CORNER_Y: Record<FrameShape, number> = { round: 0.28, moulding: 0.25, steps: 0.17, slim: 0.272, chamfer: 0.2 };
+
+/** Name of the game and the edition; on the house board also a thin frame round the cloth. */
+function centrePrint(skin: BoardSkin, editionName: string, span: number, maxAnisotropy: number): THREE.Mesh {
+  const { print } = skin;
+  const w = 1024;
+  const h = print.framed ? 1024 : 232;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext('2d')!;
-  ctx.strokeStyle = 'rgba(233, 197, 120, 0.55)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(30, 30, size - 60, size - 60);
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(42, 42, size - 84, size - 84);
+  if (print.framed) {
+    ctx.strokeStyle = 'rgba(233, 197, 120, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(30, 30, w - 60, h - 60);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(42, 42, w - 84, h - 84);
+  }
+  const base = print.framed ? 522 : 148;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = 'rgba(240, 212, 148, 0.86)';
-  ctx.font = `800 142px ${SERIF}`;
-  ctx.fillText(GAME_NAME, size / 2, 522);
-  ctx.fillStyle = 'rgba(240, 212, 148, 0.62)';
-  ctx.font = `700 34px ${SERIF}`;
-  ctx.fillText(editionName, size / 2, 578);
-  return canvasTexture(canvas, maxAnisotropy);
+  const line = (text: string, y: number, size: number, hex: string, alpha: number) => {
+    ctx.font = print.font === 'sans' ? `800 ${Math.round(size * 0.78)}px "Unbounded", sans-serif` : `800 ${size}px ${SERIF}`;
+    if (print.shade) {
+      // an edge of the ground's tone: the name stays readable over veins and bands
+      ctx.globalAlpha = 0.75;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = size * 0.1;
+      ctx.strokeStyle = print.shade;
+      ctx.strokeText(text, w / 2, y + 1);
+    }
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = hex;
+    ctx.fillText(text, w / 2, y);
+  };
+  line(GAME_NAME, base, 142, print.hex, print.framed ? 0.86 : 1);
+  line(editionName, base + 56, 36, print.sub, print.framed ? 0.66 : 1);
+  const map = canvasTexture(canvas, maxAnisotropy);
+  const glow = skin.centre.glow ?? 0;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(span, (span * h) / w),
+    new THREE.MeshStandardMaterial({
+      map,
+      transparent: true,
+      roughness: 0.95,
+      depthWrite: false,
+      ...(glow ? { emissive: '#FFFFFF', emissiveMap: map, emissiveIntensity: glow } : {}),
+    })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  return mesh;
 }
 
-function cardDeck(label: string, hex: string, maxAnisotropy: number): THREE.Mesh {
+function cardDeck(label: string, hex: string, ink: string, maxAnisotropy: number): THREE.Mesh {
   const canvas = document.createElement('canvas');
   canvas.width = 420;
   canvas.height = 280;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = hex;
   ctx.fillRect(0, 0, 420, 280);
-  ctx.strokeStyle = PAPER;
+  ctx.strokeStyle = ink;
   ctx.lineWidth = 8;
   ctx.strokeRect(18, 18, 384, 244);
-  ctx.fillStyle = PAPER;
+  ctx.fillStyle = ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `800 78px ${SERIF}`;
@@ -115,306 +188,146 @@ function cardDeck(label: string, hex: string, maxAnisotropy: number): THREE.Mesh
     clearcoat: 0.3,
     clearcoatRoughness: 0.35,
   });
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(3, 0.42, 2), [side, side, top, side, side, side]);
+  const deck = new THREE.Mesh(boxWithTop(3, 0.42, 2), [side, top]);
   deck.castShadow = true;
   deck.receiveShadow = true;
   return deck;
+}
+
+/** A box drawn in two calls instead of six: its sides (material 0) and its top (1). */
+function boxWithTop(w: number, h: number, d: number): THREE.BoxGeometry {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const index = Array.from(geo.index!.array);
+  const face = (i: number) => index.slice(i * 6, i * 6 + 6);
+  geo.setIndex([...face(0), ...face(1), ...face(4), ...face(5), ...face(2)]);
+  geo.clearGroups();
+  geo.addGroup(0, 24, 0);
+  geo.addGroup(24, 6, 1);
+  return geo;
 }
 
 /**
  * The board without its cells. `cellsSpan` is the side of the ring of cells,
  * `clothSpan` the side of the square inside it.
  */
-export function buildTableBoard(cellsSpan: number, clothSpan: number, editionName: string, maxAnisotropy: number): THREE.Group {
+export function buildTableBoard(
+  skin: BoardSkin,
+  cellsSpan: number,
+  clothSpan: number,
+  editionName: string,
+  maxAnisotropy: number
+): THREE.Group {
   const root = new THREE.Group();
-  const add = (mesh: THREE.Mesh, x: number, y: number, z: number, cast = false) => {
+  const add = <T extends THREE.Mesh>(mesh: T, x: number, y: number, z: number, cast = false): T => {
     mesh.position.set(x, y, z);
     mesh.castShadow = cast;
     mesh.receiveShadow = true;
     root.add(mesh);
     return mesh;
   };
+  const half = cellsSpan / 2;
 
-  const rimW = 0.46;
-  const outer = cellsSpan + rimW * 2;
-  const wood = (repeatX: number, repeatY: number) => {
-    const map = tablePhoto('walnut', repeatX, repeatY, maxAnisotropy);
-    return new THREE.MeshPhysicalMaterial({
-      color: map ? '#9C6B48' : '#4A2D1B',
-      map,
-      roughness: 0.36,
-      clearcoat: 0.6,
-      clearcoatRoughness: 0.2,
-    });
-  };
+  // the body under the cells is hidden; only its shadow and the frame are seen
+  add(new THREE.Mesh(new THREE.BoxGeometry(cellsSpan, 0.34, cellsSpan), new THREE.MeshStandardMaterial({ color: skin.cell.edge, roughness: 0.9 })), 0, -0.09, 0, true);
+  add(new THREE.Mesh(squareFrame(half + 0.005, PROFILES[skin.frame.shape]), frameMaterial(skin, maxAnisotropy)), 0, 0, 0, true);
 
-  add(new THREE.Mesh(new THREE.BoxGeometry(outer - 0.1, 0.4, outer - 0.1), wood(1, 1)), 0, -0.06, 0, true);
-  // four rails; the grain runs along each of them
-  const rail = new THREE.BoxGeometry(rimW, 0.5, outer);
-  const railShort = new THREE.BoxGeometry(rimW, 0.5, cellsSpan);
-  const railMat = wood(0.05, 1);
-  const half = cellsSpan / 2 + rimW / 2;
-  add(new THREE.Mesh(rail, railMat), -half, 0.03, 0, true);
-  add(new THREE.Mesh(rail, railMat), half, 0.03, 0, true);
-  add(new THREE.Mesh(railShort, railMat), 0, 0.03, -half, true).rotation.y = Math.PI / 2;
-  add(new THREE.Mesh(railShort, railMat), 0, 0.03, half, true).rotation.y = Math.PI / 2;
+  const inlay = new THREE.MeshStandardMaterial({
+    color: skin.line.hex,
+    metalness: skin.line.metalness,
+    roughness: 0.3,
+    ...(skin.line.glow ? { emissive: skin.line.hex, emissiveIntensity: skin.line.glow } : {}),
+  });
+  const line = (span: number, width: number, top: number) =>
+    add(new THREE.Mesh(squareFrame(span / 2 - width / 2, [[0, top - 0.06], [0, top], [width, top], [width, top - 0.06]]), inlay), 0, 0, 0);
+  const slim = skin.frame.shape === 'slim';
+  // on a slim metal frame the line is set into the middle of the rail, as a strip of light
+  line(cellsSpan + (slim ? RIM : 0.05), slim ? 0.045 : 0.07, slim ? 0.279 : 0.287);
+  line(clothSpan - 0.05, 0.06, 0.225);
 
-  const brass = new THREE.MeshStandardMaterial({ color: BRASS, metalness: 1, roughness: 0.3 });
-  const line = (span: number, width: number, y: number) => {
-    const long = new THREE.BoxGeometry(span + width, 0.05, width);
-    for (const s of [-1, 1]) {
-      add(new THREE.Mesh(long, brass), 0, y, (s * span) / 2);
-      add(new THREE.Mesh(long, brass), (s * span) / 2, y, 0).rotation.y = Math.PI / 2;
+  if (skin.corner) {
+    const { shape, hex, metalness, roughness, glow } = skin.corner;
+    const pieces = add(
+      new THREE.InstancedMesh(
+        cornerGeometry(shape),
+        new THREE.MeshPhysicalMaterial({
+          color: hex,
+          metalness,
+          roughness,
+          clearcoat: metalness > 0.5 ? 0 : 1,
+          flatShading: shape === 'shards',
+          ...(glow ? { emissive: hex, emissiveIntensity: glow } : {}),
+        }),
+        4
+      ),
+      0,
+      CORNER_Y[skin.frame.shape],
+      0,
+      true
+    );
+    const place = new THREE.Object3D();
+    for (let i = 0; i < 4; i++) {
+      place.position.set((i % 2 ? 1 : -1) * (half + RIM / 2), 0, (i < 2 ? -1 : 1) * (half + RIM / 2));
+      place.rotation.y = shape === 'shards' ? i * 1.7 : 0;
+      place.scale.setScalar(shape === 'shards' ? 1.7 : 1.2);
+      place.updateMatrix();
+      pieces.setMatrixAt(i, place.matrix);
     }
-  };
-  line(cellsSpan + 0.05, 0.07, 0.262);
-  line(clothSpan - 0.05, 0.06, 0.2);
+  }
 
-  const felt = tablePhoto('felt', 2.4, 2.4, maxAnisotropy);
-  add(
-    new THREE.Mesh(
-      new THREE.BoxGeometry(clothSpan - 0.06, 0.05, clothSpan - 0.06),
-      new THREE.MeshStandardMaterial({ color: felt ? '#FFFFFF' : '#1C4A37', map: felt, roughness: 0.96 })
-    ),
-    0,
-    0.165,
-    0
+  const { centre } = skin;
+  const repeat = centre.repeat ?? 1;
+  const photo = tablePhoto(centre.photo, repeat, repeat, maxAnisotropy);
+  const maps = photo && centre.maps ? tablePhoto(centre.maps, 1, 1, maxAnisotropy, 'data') : null;
+  const middle = new THREE.Mesh(
+    new THREE.PlaneGeometry(clothSpan - 0.06, clothSpan - 0.06),
+    new THREE.MeshPhysicalMaterial({
+      color: photo ? '#FFFFFF' : centre.hex,
+      map: photo,
+      roughness: centre.roughness,
+      roughnessMap: maps,
+      metalness: maps ? 1 : 0,
+      metalnessMap: maps,
+      bumpMap: centre.relief ? maps : null,
+      bumpScale: centre.relief ?? 1,
+      clearcoat: centre.clearcoat ?? 0,
+      // satin, not a mirror: the lamp must not burn a spot over the name
+      clearcoatRoughness: 0.42,
+      ...(centre.glow && photo ? { emissive: '#FFFFFF', emissiveMap: photo, emissiveIntensity: centre.glow } : {}),
+    })
   );
-  const print = new THREE.Mesh(
-    new THREE.PlaneGeometry(clothSpan - 0.1, clothSpan - 0.1),
-    new THREE.MeshStandardMaterial({ map: clothPrint(editionName, maxAnisotropy), transparent: true, roughness: 0.95, depthWrite: false })
-  );
-  print.rotation.x = -Math.PI / 2;
-  add(print, 0, 0.194, 0);
+  middle.rotation.x = -Math.PI / 2;
+  add(middle, 0, 0.19, 0);
+  add(centrePrint(skin, editionName, clothSpan - 0.1, maxAnisotropy), 0, 0.196, 0);
 
-  add(cardDeck('ШАНС', '#8E2F27', maxAnisotropy), -3.55, 0.4, -3.5, true).rotation.y = 0.16;
-  add(cardDeck('КАЗНА', '#27507F', maxAnisotropy), 3.55, 0.4, -3.5, true).rotation.y = -0.16;
+  const { chance, treasury, ink } = skin.decks;
+  add(cardDeck('ШАНС', chance, ink, maxAnisotropy), -3.55, 0.4, -3.5, true).rotation.y = 0.16;
+  add(cardDeck('КАЗНА', treasury, ink, maxAnisotropy), 3.55, 0.4, -3.5, true).rotation.y = -0.16;
   return root;
 }
 
-/** Icons of the cells without a street, drawn around (0, 0) in a box about 200 wide. */
-function drawIcon(ctx: CanvasRenderingContext2D, tile: BoardTile): void {
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  switch (tile.kind) {
-    case 'corner_go': {
-      ctx.fillStyle = '#B8372C';
-      ctx.beginPath();
-      for (const [x, y] of [[-150, 0], [-60, -86], [-60, -36], [150, -36], [150, 36], [-60, 36], [-60, 86]] as const) ctx.lineTo(x, y);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    }
-    case 'corner_jail': {
-      ctx.strokeStyle = '#3B2D1F';
-      ctx.lineWidth = 16;
-      ctx.strokeRect(-92, -92, 184, 184);
-      ctx.lineWidth = 12;
-      for (const x of [-46, 0, 46]) {
-        ctx.beginPath();
-        ctx.moveTo(x, -90);
-        ctx.lineTo(x, 90);
-        ctx.stroke();
-      }
-      break;
-    }
-    case 'corner_parking': {
-      ctx.fillStyle = '#2F5C9E';
-      ctx.beginPath();
-      ctx.roundRect(-92, -92, 184, 184, 30);
-      ctx.fill();
-      ctx.fillStyle = PAPER;
-      ctx.font = `800 160px ${SERIF}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('P', 4, 10);
-      break;
-    }
-    case 'corner_goto_jail': {
-      // a pair of handcuffs
-      ctx.strokeStyle = '#3B2D1F';
-      ctx.lineWidth = 20;
-      for (const x of [-72, 72]) {
-        ctx.beginPath();
-        ctx.arc(x, 20, 52, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.lineWidth = 12;
-      ctx.beginPath();
-      ctx.moveTo(-46, -30);
-      ctx.quadraticCurveTo(0, -84, 46, -30);
-      ctx.stroke();
-      break;
-    }
-    case 'chance': {
-      ctx.fillStyle = '#B8372C';
-      ctx.font = `800 250px ${SERIF}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('?', 0, 12);
-      break;
-    }
-    case 'treasury': {
-      // a chest
-      ctx.fillStyle = '#2F5C9E';
-      ctx.beginPath();
-      ctx.roundRect(-104, -14, 208, 104, 12);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-104, -28);
-      ctx.lineTo(-104, -48);
-      ctx.quadraticCurveTo(-104, -96, -56, -96);
-      ctx.lineTo(56, -96);
-      ctx.quadraticCurveTo(104, -96, 104, -48);
-      ctx.lineTo(104, -28);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#E0B030';
-      ctx.fillRect(-20, -40, 40, 54);
-      break;
-    }
-    case 'tax': {
-      ctx.fillStyle = '#A03122';
-      ctx.font = `800 210px ${SERIF}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('%', 0, 8);
-      break;
-    }
-    case 'station': {
-      // an airliner seen from above
-      ctx.fillStyle = '#465469';
-      ctx.save();
-      ctx.rotate(0.62);
-      ctx.beginPath();
-      for (const [x, y] of [
-        [0, -104], [15, -78], [17, -28], [104, 30], [104, 50], [17, 24], [13, 70], [42, 92], [42, 106],
-        [0, 94], [-42, 106], [-42, 92], [-13, 70], [-17, 24], [-104, 50], [-104, 30], [-17, -28], [-15, -78],
-      ] as const) ctx.lineTo(x, y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-      break;
-    }
-    case 'utility': {
-      ctx.fillStyle = '#C98A1B';
-      ctx.beginPath();
-      for (const [x, y] of [[26, -108], [-66, 16], [-8, 16], [-28, 108], [66, -18], [8, -18]] as const) ctx.lineTo(x, y);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    }
-    default:
-      break;
-  }
+/** Sides and top of a cell; every cell of a board shares them, only the printed face differs. */
+export function cellParts(skin: BoardSkin, pitch: number): { geometry: THREE.BufferGeometry; side: THREE.Material; face: (map: THREE.Texture) => THREE.Material } {
+  return {
+    geometry: boxWithTop(pitch - 0.012, 0.16, pitch - 0.012),
+    side: new THREE.MeshStandardMaterial({ color: skin.cell.edge, roughness: 0.7 }),
+    face: (map) =>
+      new THREE.MeshStandardMaterial({
+        map,
+        emissive: '#FFFFFF',
+        emissiveMap: map,
+        emissiveIntensity: skin.cell.glow,
+        roughness: 0.62,
+        envMapIntensity: 0.04,
+      }),
+  };
 }
 
-/** Splits a long name in two at a space or a dash; keeps short ones whole. */
-function nameLines(name: string): string[] {
-  const cut = name.search(/[\s-]/);
-  if (cut > 1 && name.length > 9) return [name.slice(0, name[cut] === '-' ? cut + 1 : cut), name.slice(cut + 1)];
-  return [name];
-}
-
-/** One cell, as printed on the board: colour band, name, price. */
-export function createPrintedTileTexture(
-  tile: BoardTile,
-  ownerColor: string | null,
-  mortgaged: boolean,
-  currencySymbol: string,
-  maxAnisotropy: number
-): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = PAPER;
-  ctx.fillRect(0, 0, size, size);
-  // paper grain; the same for the same cell, so a redraw does not flicker
-  let seed = tile.id * 7919 + 17;
-  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  for (let i = 0; i < 700; i++) {
-    ctx.fillStyle = `rgba(96, 64, 30, ${(rnd() * 0.06).toFixed(3)})`;
-    ctx.fillRect(rnd() * size, rnd() * size, 3, 3);
-  }
-  if (ownerColor) {
-    ctx.fillStyle = `${ownerColor}${mortgaged ? '1F' : '5C'}`;
-    ctx.fillRect(0, 0, size, size);
-  }
-
-  const corner = tile.side === 'corner';
-  let y = 0;
-  if (tile.group) {
-    ctx.fillStyle = DISTRICT_COLORS[tile.group].hex;
-    ctx.fillRect(0, 0, size, 118);
-    ctx.fillStyle = '#3A2A1C';
-    ctx.fillRect(0, 118, size, 7);
-    y = 118;
-  }
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const amount =
-    tile.price > 0
-      ? `${tile.price.toLocaleString('ru-RU')} ${currencySymbol}`
-      : tile.taxAmount
-      ? `−${tile.taxAmount.toLocaleString('ru-RU')} ${currencySymbol}`
-      : '';
-  const icon = !tile.group;
-  if (icon) {
-    ctx.save();
-    ctx.translate(size / 2, amount ? 122 : corner ? 190 : 180);
-    ctx.scale(amount ? 0.82 : corner ? 1.15 : 1.1, amount ? 0.82 : corner ? 1.15 : 1.1);
-    drawIcon(ctx, tile);
-    ctx.restore();
-  }
-
-  const lines = nameLines(tile.shortName);
-  let font = lines.length > 1 ? 108 : 128;
-  ctx.font = `700 ${font}px ${corner ? SERIF : NARROW}`;
-  const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-  if (widest > size - 40) font = Math.floor((font * (size - 40)) / widest);
-  ctx.font = `700 ${font}px ${corner ? SERIF : NARROW}`;
-  ctx.fillStyle = INK;
-  const nameY = icon ? (amount ? 292 : corner ? 412 : 404) : y + (lines.length > 1 ? 72 : 118);
-  lines.forEach((l, i) => ctx.fillText(l, size / 2, nameY + i * font * 0.94, size - 24));
-
-  if (amount && !mortgaged) {
-    ctx.fillStyle = tile.taxAmount ? '#A03122' : '#6B3410';
-    ctx.font = `700 112px ${NARROW}`;
-    ctx.fillText(amount, size / 2, 428, size - 40);
-  }
-
-  // printed outline, or the owner's frame
-  ctx.strokeStyle = ownerColor ?? 'rgba(58, 42, 28, 0.85)';
-  ctx.lineWidth = ownerColor ? 34 : 7;
-  ctx.strokeRect(0, 0, size, size);
-
-  if (mortgaged) {
-    ctx.save();
-    // stamped over the price; the name stays readable
-    ctx.translate(size / 2, 420);
-    ctx.rotate(-0.09);
-    ctx.strokeStyle = ctx.fillStyle = '#A03122';
-    ctx.globalAlpha = 0.9;
-    ctx.lineWidth = 11;
-    ctx.strokeRect(-170, -56, 340, 112);
-    ctx.font = `700 96px ${NARROW}`;
-    ctx.fillText('ЗАЛОГ', 0, 7);
-    ctx.restore();
-  }
-
-  const tex = canvasTexture(canvas, maxAnisotropy);
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  return tex;
-}
-
-function paintedWood(hex: string): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({ color: hex, roughness: 0.45, clearcoat: 0.4, clearcoatRoughness: 0.35 });
+function painted(hex: string, finish: BoardSkin['houses']): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({ color: hex, ...finish, clearcoatRoughness: 0.3 });
 }
 
 /** A turned block with a pitched roof; the ridge runs front to back. */
-function gable(width: number, wall: number, roof: number, depth: number, material: THREE.Material): THREE.Mesh {
+function gable(width: number, wall: number, roof: number, depth: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
   s.moveTo(-width / 2, 0);
   s.lineTo(width / 2, 0);
@@ -423,37 +336,36 @@ function gable(width: number, wall: number, roof: number, depth: number, materia
   s.lineTo(-width / 2, wall);
   s.closePath();
   const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 2 });
-  geo.translate(0, 0, -depth / 2);
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  geo.clearGroups();
+  return geo.translate(0, 0, -depth / 2);
 }
 
-export function buildWoodenHouse(hex: string): THREE.Group {
+/** A house or a hotel in the owner's colour, in the finish of the board. */
+export function buildHouse(hotel: boolean, hex: string, skin: BoardSkin): THREE.Group {
   const g = new THREE.Group();
-  g.add(gable(0.2, 0.13, 0.1, 0.22, paintedWood(hex)));
-  return g;
-}
-
-export function buildWoodenHotel(hex: string): THREE.Group {
-  const g = new THREE.Group();
-  const wood = paintedWood(hex);
+  const add = (geo: THREE.BufferGeometry, material: THREE.Material) => {
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+    return mesh;
+  };
+  const wood = painted(hex, skin.houses);
+  if (!hotel) {
+    add(gable(0.2, 0.13, 0.1, 0.22), wood);
+    return g;
+  }
   // a long low block along the street with a taller gable in the middle
-  const wing = gable(0.24, 0.15, 0.09, 0.78, wood);
-  wing.rotation.y = Math.PI / 2;
-  g.add(wing);
-  g.add(gable(0.28, 0.24, 0.11, 0.28, wood));
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), new THREE.MeshStandardMaterial({ color: BRASS, metalness: 1, roughness: 0.28 }));
-  ball.position.y = 0.37;
-  ball.castShadow = true;
-  g.add(ball);
+  const parts = [gable(0.24, 0.15, 0.09, 0.78).rotateY(Math.PI / 2), gable(0.28, 0.24, 0.11, 0.28)];
+  add(mergeGeometries(parts)!, wood);
+  for (const p of parts) p.dispose();
+  add(new THREE.SphereGeometry(0.035, 16, 12), new THREE.MeshStandardMaterial({ color: '#C79A4B', metalness: 1, roughness: 0.28 })).position.y = 0.37;
   return g;
 }
 
 /** Painted strip on the cloth next to a bought street. */
-export function ownerStrip(hex: string, length: number): THREE.Mesh {
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(length, 0.09, 0.16), paintedWood(hex));
+export function ownerStrip(hex: string, length: number, skin: BoardSkin): THREE.Mesh {
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(length, 0.09, 0.16), painted(hex, skin.houses));
   strip.castShadow = true;
   strip.receiveShadow = true;
   return strip;

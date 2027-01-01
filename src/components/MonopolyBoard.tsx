@@ -11,7 +11,6 @@ export function MonopolyBoard({
   gameState,
   boardSkinId,
   backgroundSkinId,
-  uiThemeId,
   rollingAnim,
   landscapeRotated = false,
   viewMode,
@@ -25,7 +24,6 @@ export function MonopolyBoard({
   gameState: MonopolyGameState;
   boardSkinId: string;
   backgroundSkinId?: string;
-  uiThemeId?: string;
   rollingAnim?: boolean;
   landscapeRotated?: boolean;
   viewMode: BoardViewMode;
@@ -45,7 +43,6 @@ export function MonopolyBoard({
         gameState={gameState}
         boardSkinId={boardSkinId}
         backgroundSkinId={backgroundSkinId}
-        uiThemeId={uiThemeId}
         rollingAnim={rollingAnim}
         landscapeRotated={landscapeRotated}
         selectedTileId={selectedTileId}

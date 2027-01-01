@@ -1,5 +1,8 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BOARD_SKINS } from './boardSkins';
+import { TABLE_SCENES } from './tableScenes';
 import {
   applySharedBotMatchReward,
   claimAchievement,
@@ -130,7 +133,13 @@ test('shop offers expanded 3D boards, smooth tokens, 3D dice, ornate frames, 3D 
   assert.equal(emojis.length, 12);
 
   for (const b of boards) {
-    assert.ok(b.board3D?.sculpture, `Board ${b.id} must have 3D sculpture metadata`);
+    assert.ok(BOARD_SKINS[b.id], `Board ${b.id} must have its look`);
+    assert.ok(fs.existsSync(`.${b.previewImage}`), `Board ${b.id} must have its picture`);
+  }
+
+  for (const b of backgrounds) {
+    assert.ok(TABLE_SCENES[b.id], `Background ${b.id} must have its place`);
+    assert.ok(fs.existsSync(`.${b.previewImage}`), `Background ${b.id} must have its picture`);
   }
 
   let profile = createDefaultProfile('u6', 'Тест3D', 'test3d');
@@ -246,7 +255,6 @@ test('an old profile gets the house style once and keeps everything it had', () 
 });
 
 test('every figurine has a photo for each seat colour and a neutral one', async () => {
-  const fs = await import('node:fs');
   const { SHOP_ITEMS } = await import('./catalog');
   const { PLAYER_COLORS } = await import('./monopolyEngine');
   for (const item of SHOP_ITEMS.filter((i) => i.category === 'token')) {

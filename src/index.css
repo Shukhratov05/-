@@ -619,7 +619,6 @@
   --pb-chip: rgba(8, 12, 23, 0.85);
   --pb-chip-line: rgba(255, 255, 255, 0.12);
   --pb-cell-radius: 5px;
-  --pb-centre-img: 0.2;
   --pb-card: #0A1120;
   --pb-card-ink: #FFFFFF;
   --pb-card-muted: #A8B4C6;
@@ -636,18 +635,11 @@
   background-color: var(--pb-chip);
   border-radius: 8px;
 }
-.pb-board {
-  background-color: #050912;
-  border-radius: 12px;
-  box-shadow: 0 0 0 1px var(--t-border), 0 0 28px rgba(0, 0, 0, 0.5);
-}
 /* cells are set in a narrow face, so names stay large; the fallbacks are narrow too */
 .pb-cell { font-family: "PT Sans Narrow", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", "Avenir Next Condensed", sans-serif; }
 .pb-cell .font-mono-num { font-family: inherit; }
 .pb-house { background-color: #2F8F57; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85); }
 .pb-hotel { background-color: #C23B2E; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85); }
-/* the name printed on the cloth */
-.pb-brand { line-height: 1; font-weight: 800; opacity: 0.35; }
 /* controls of the match: quiet, so that the main button is the only loud thing on the screen */
 .pb-tool, .pb-tabs {
   color: var(--t-text);
@@ -666,9 +658,6 @@
 /* the 3D table runs from edge to edge of an upright phone */
 .pb-view-wide [data-testid="board-3d-stage"] { border-radius: 0; border-inline: 0; }
 .match-panel { background: color-mix(in srgb, var(--t-surface-deep) 72%, transparent); border: 1px solid var(--t-border); border-radius: var(--t-radius); }
-/* the dice stand in a tray sunk into the cloth */
-.dice-tray { border-radius: 18px; }
-.felt-frame, .felt-deck { display: none; }
 /* rents: one ruled row, a column per number of houses */
 .rent-table { border: 1px solid var(--pb-card-line); border-radius: 4px; overflow: hidden; }
 .rent-table > div { padding: 3px 0 2px; text-align: center; }
@@ -859,23 +848,65 @@
 }
 .token-badge-ground { background: radial-gradient(circle at 50% 35%, #F8F0DD, #DDCBA6); }
 
-/* The house board: walnut frame with a brass line, felt cloth, printed paper cells */
-.pb-board[data-board="board_kvartal"] {
-  background: #2c1a10 url("./assets/images/kvartal_walnut.webp") 30% 20% / 160%;
+/* The boards: every one brings its own palette (the --bd- variables, set by Board2D from
+   boardSkins.ts), so a board looks the same in every style. */
+.pb-board {
+  background: var(--bd-frame) var(--bd-frame-photo) 30% 20% / 160%;
   border-radius: 7px;
-  box-shadow: 0 0 0 1px #C9A056, 0 0 0 4px #3a2316, 0 0 0 5px #7a5a30, 0 16px 34px 6px rgba(0, 0, 0, 0.62);
+  box-shadow:
+    0 0 0 1px var(--bd-line),
+    0 0 0 4px color-mix(in srgb, var(--bd-frame) 82%, black),
+    0 0 0 5px color-mix(in srgb, var(--bd-line) 55%, black),
+    0 0 14px 2px color-mix(in srgb, var(--bd-glow) 45%, transparent),
+    0 16px 34px 6px rgba(0, 0, 0, 0.62);
 }
-[data-board="board_kvartal"] .pb-cell { border-radius: 3px; }
-[data-board="board_kvartal"] .pb-centre {
-  background:
-    radial-gradient(70% 60% at 42% 34%, rgba(255, 226, 160, 0.20), transparent 70%),
-    radial-gradient(90% 90% at 50% 50%, transparent 50%, rgba(0, 0, 0, 0.42)),
-    url("./assets/images/kvartal_felt.webp") center / 320px;
+.pb-board .pb-cell { border-radius: 3px; }
+.pb-centre {
+  background: var(--bd-centre) var(--bd-centre-photo) center / var(--bd-centre-size);
   border-radius: 3px;
+  color: var(--bd-name);
   box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.55);
 }
-[data-board="board_kvartal"] .pb-brand { color: #E9C578; opacity: 0.72; font-family: "Bitter", Georgia, serif; padding-top: 0.75em; }
-/* printed on the cloth in gold: a thin frame with cut corners */
+/* light from the lamp over the board */
+.pb-centre::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(70% 60% at 42% 34%, rgba(255, 236, 200, 0.16), transparent 70%),
+    radial-gradient(90% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.3));
+}
+.pb-brand, .pb-note { color: var(--bd-name); text-shadow: 0 0 3px var(--bd-shade), 0 0 6px var(--bd-shade), 0 1px 2px var(--bd-shade); }
+.pb-brand { line-height: 1; font-weight: 800; font-family: var(--bd-font); margin-top: 0.75em; }
+.pb-note > span { display: inline-block; }
+[data-plate] :is(.pb-brand, .pb-note > span) { border-radius: 6px; background: var(--bd-plate); box-shadow: 0 0 7px 5px var(--bd-plate); }
+/* the players' inks are picked for a dark ground, this one is light */
+[data-plate] .pb-note b { color: inherit !important; }
+/* the dice stand in a tray sunk into the board */
+.dice-tray {
+  border-radius: 18px;
+  background: radial-gradient(90% 80% at 50% 30%, rgba(0, 0, 0, 0.10), rgba(0, 0, 0, 0.30));
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.10), 0 0 0 1.5px color-mix(in srgb, var(--bd-line) 70%, transparent);
+}
+.phone-dice-ready {
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), 0 0 0 2px var(--bd-line), 0 0 18px color-mix(in srgb, var(--bd-line) 45%, transparent);
+}
+.felt-deck {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bd-deck-ink);
+  border-radius: 4px;
+  color: var(--bd-deck-ink);
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px rgba(255, 247, 230, 0.28), 0 1px 0 #cfc0a0, 0 2px 0 #f3e8d0, 0 3px 0 #cfc0a0, 0 4px 0 #f3e8d0, 0 5px 0 #b9a680, 0 8px 9px rgba(0, 0, 0, 0.5);
+}
+.felt-deck-chance { background: var(--bd-chance); transform: rotate(-7deg); }
+.felt-deck-treasury { background: var(--bd-treasury); transform: rotate(6deg); }
+/* the cloth of the house board: a thin gold frame with cut corners */
+.felt-frame { display: none; }
 [data-board="board_kvartal"] .felt-frame {
   display: block;
   position: absolute;
@@ -893,24 +924,6 @@
   background-repeat: no-repeat;
   opacity: 0.42;
 }
-[data-board="board_kvartal"] .dice-tray {
-  background: radial-gradient(90% 80% at 50% 30%, rgba(0, 0, 0, 0.10), rgba(0, 0, 0, 0.30));
-  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(180, 230, 200, 0.10), 0 0 0 1.5px rgba(160, 120, 60, 0.55);
-}
-[data-board="board_kvartal"] .felt-deck {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #F6ECD7;
-  border-radius: 4px;
-  color: #FFF7E6;
-  font-weight: 800;
-  line-height: 1;
-  box-shadow: inset 0 0 0 1px rgba(255, 247, 230, 0.28), 0 1px 0 #cfc0a0, 0 2px 0 #f3e8d0, 0 3px 0 #cfc0a0, 0 4px 0 #f3e8d0, 0 5px 0 #b9a680, 0 8px 9px rgba(0, 0, 0, 0.5);
-}
-[data-board="board_kvartal"] .felt-deck-chance { background: #A8301F; transform: rotate(-7deg); }
-[data-board="board_kvartal"] .felt-deck-treasury { background: #2F5C9E; transform: rotate(6deg); }
 .pb-card {
   background-color: var(--pb-card);
   color: var(--pb-card-ink);
@@ -958,10 +971,6 @@
 @keyframes phone-pending {
   0%, 100% { filter: brightness(1); }
   50% { filter: brightness(1.7); }
-}
-.phone-dice-ready {
-  background: color-mix(in srgb, var(--t-accent) 14%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--t-accent);
 }
 @media (prefers-reduced-motion: reduce) {
   .phone-cell-pending { animation: none; }
@@ -1074,14 +1083,6 @@ body[data-state] { font-family: var(--font-sans); }
 
 [data-ui-theme="theme_kvartal"] .font-display { letter-spacing: 0; }
 
-/* --- the table: walnut under one warm lamp --- */
-[data-ui-theme="theme_kvartal"] .pb-screen {
-  background:
-    radial-gradient(110% 60% at 50% 32%, rgba(255, 200, 130, 0.24), transparent 66%),
-    radial-gradient(130% 90% at 50% 40%, transparent 42%, rgba(8, 4, 2, 0.6)),
-    url("./assets/images/kvartal_slab.webp") center / 576px #2a1a10;
-}
-
 /* --- buttons: brass plates and dark wood --- */
 [data-ui-theme="theme_kvartal"] .btn-theme-primary {
   background: linear-gradient(180deg, #F0D28E 0%, #D9AC54 46%, #BE8C3C 100%);
@@ -1167,9 +1168,6 @@ body[data-state] { font-family: var(--font-sans); }
   box-shadow: inset 0 1px 0 rgba(220, 255, 230, 0.35), 0 4px 9px rgba(0, 0, 0, 0.5);
 }
 [data-ui-theme="theme_kvartal"] .pb-feed { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
-[data-board="board_kvartal"] .phone-dice-ready {
-  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), 0 0 0 2px #E9C578, 0 0 18px rgba(233, 197, 120, 0.4);
-}
 /* the paper card has a thin printed line inside its edge */
 [data-ui-theme="theme_kvartal"] .street-card { box-shadow: inset 0 0 0 1px #fff8e6, 0 14px 26px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.4); }
 

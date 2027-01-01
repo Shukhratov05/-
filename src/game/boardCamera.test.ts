@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   clamp2DPan,
   compute2DBoardBounds,
+  compute3DCameraPreset,
   computeFocusTilePan,
   computeRaycasterNDC,
   fitTileName,
@@ -72,5 +73,20 @@ describe('Tile names on the phone 2D board', () => {
     assert.equal(fitTileName('Барселона', 26).lines.length, 2);
     assert.deepEqual(fitTileName('Нью-Йорк', 26).lines, ['Нью-', 'Йорк']);
     assert.ok(fitTileName('Иерусалим', 26).font >= 7);
+  });
+
+  it('keeps the near row of cells inside the picture of an upright phone', () => {
+    for (const aspect of [0.55, 0.75, 0.94]) {
+      for (const preset of ['overview', 'top'] as const) {
+        const { fov, position: p, target: t } = compute3DCameraPreset(aspect, preset);
+        const view = [t[0] - p[0], t[1] - p[1], t[2] - p[2]];
+        const length = Math.hypot(...view);
+        // the corner of the Start cell
+        const corner = [8.03 - p[0], 0.24 - p[1], 8.03 - p[2]];
+        const depth = corner.reduce((sum, v, i) => sum + (v * view[i]) / length, 0);
+        const halfWidth = depth * Math.tan((fov * Math.PI) / 360) * aspect;
+        assert.ok(8.03 <= halfWidth * 1.005, `${preset} at ${aspect}: ${halfWidth.toFixed(2)}`);
+      }
+    }
   });
 });

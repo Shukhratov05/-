@@ -35,16 +35,17 @@ import type {
   ShellState,
   TradeOffer,
 } from '../game/types';
+import { getBoardSkin } from '../game/boardSkins';
+import { flatTableStyle } from '../game/tableScenes';
 import { getUiTheme } from '../game/themes';
 import {
   AvatarWithFrame,
   ChatEmojiSticker,
-  getArenaBackgroundClass,
 } from './IconsAndSprites';
 import { CityPhotoTile } from './CityPhotoTile';
 import type { HubTab } from './HubOverlay';
 import { BoardViewMode, MonopolyBoard } from './MonopolyBoard';
-import { boardSkin2D, tileAccent } from './Board2D';
+import { tileAccent } from './Board2D';
 import { FeedLine } from './FeedLine';
 import { BankIcon, BuildIcon, DeedsIcon, HotelMark, HouseMark, KeyIcon, TradeIcon } from './TableIcons';
 import { PhoneBoard2D } from './PhoneBoard2D';
@@ -488,9 +489,7 @@ export function GameArena({
   };
 
   const uiTheme = getUiTheme(profile.equipped.theme);
-  const arenaBgStyle: React.CSSProperties = getArenaBackgroundClass(
-    profile.equipped.background
-  );
+  const arenaBgStyle: React.CSSProperties = flatTableStyle(profile.equipped.background);
 
   const containerClassName = landscapeRotated
     ? 'fixed top-1/2 left-1/2 z-20 flex flex-col overflow-hidden'
@@ -1012,7 +1011,7 @@ export function GameArena({
       <PhoneBoard2D
         gameState={gameState}
         localPlayerId={localPlayerId}
-        skin={boardSkin2D(profile.equipped.board)}
+        skin={getBoardSkin(profile.equipped.board)}
         diceSkinId={activePlayer.equipped.dice}
         coins={profile.coins}
         muted={muted}
@@ -1028,7 +1027,6 @@ export function GameArena({
             gameState={gameState}
             boardSkinId={profile.equipped.board}
             backgroundSkinId={profile.equipped.background}
-            uiThemeId={profile.equipped.theme}
             rollingAnim={rollingAnim}
             landscapeRotated={landscapeRotated}
             viewMode={viewMode}

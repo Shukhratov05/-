@@ -5,8 +5,9 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Landmark, Plane, TrainFront, X, Zap } from 'lucide-react';
+import { imageUrl, type BoardSkin } from '../game/boardSkins';
 import { fitFont, fitTileName } from '../game/boardCamera';
-import { DISTRICT_COLORS, getBoardTiles, getShopItemById } from '../game/catalog';
+import { DISTRICT_COLORS, getBoardTiles } from '../game/catalog';
 import { calculateNetWorth, calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
 import { GAME_NAME } from '../game/themes';
 import type { BoardTile, DrawnCardRecord, GamePlayer, MonopolyGameState } from '../game/types';
@@ -26,36 +27,30 @@ const CELL_FONT_WIDTH = 0.8;
 /** What the player tapped on the board. */
 export type Peek = { kind: 'tile'; id: number } | { kind: 'player'; id: string } | null;
 
-export interface BoardSkin2D {
-  id: string;
-  tileBg: string;
-  innerBg: string;
-  centerImage?: string;
-}
-
-/** Colours of a shop board for the flat view. */
-export function boardSkin2D(boardId: string): BoardSkin2D {
-  const item = getShopItemById(boardId);
+/** The board's own look for the flat view; the style of the screens does not touch it (see .pb-board in index.css). */
+function boardVars(skin: BoardSkin): React.CSSProperties {
+  const { frame, line, centre, print, decks } = skin;
   return {
-    id: boardId,
-    tileBg: item?.board3D?.tileBgHex || '#0D1322',
-    innerBg: item?.board3D?.innerHex || '#080C17',
-    // the house board has a bare cloth in the middle, the others their picture
-    centerImage: item?.board3D?.sculpture === 'table' ? undefined : item?.previewImage,
-  };
+    '--bd-frame': frame.hex,
+    '--bd-frame-photo': frame.photo ? `url(${imageUrl(frame.photo.file)})` : 'none',
+    '--bd-line': line.hex,
+    '--bd-glow': line.glow ? line.hex : 'transparent',
+    '--bd-centre': centre.hex,
+    '--bd-centre-photo': `url(${imageUrl(centre.photo)})`,
+    '--bd-centre-size': centre.repeat ? '320px' : '100%',
+    '--bd-name': print.hex,
+    '--bd-shade': print.shade ?? 'rgba(0, 0, 0, 0.45)',
+    '--bd-plate': print.plate,
+    '--bd-font': print.font === 'sans' ? '"Unbounded", sans-serif' : '"Bitter", Georgia, serif',
+    '--bd-chance': decks.chance,
+    '--bd-treasury': decks.treasury,
+    '--bd-deck-ink': decks.ink,
+  } as React.CSSProperties;
 }
 
 export const fmt = (n: number) => n.toLocaleString('ru-RU');
 /** Keeps «1 500» on one line. */
 const glue = (text: string) => text.replace(/(\d) (?=\d{3})/g, '$1\u00A0');
-
-/** Is this ground light, so that dark ink reads on it? (board skins come in both kinds) */
-export function isLightHex(hex: string): boolean {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
-  if (!m) return false;
-  const [r, g, b] = m.slice(1).map((v) => parseInt(v, 16) / 255);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5;
-}
 
 /** A colour band with words on it: the band and the ink that reads on it. */
 export function bandInk(hex: string): { bg: string; ink: string } {
@@ -63,13 +58,6 @@ export function bandInk(hex: string): { bg: string; ink: string } {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.47
     ? { bg: hex, ink: '#241B12' }
     : { bg: `color-mix(in srgb, ${hex} 84%, black)`, ink: '#FFF7E6' };
-}
-
-/** Inks for a cell: name, price, tax, salary, outline. */
-function cellInk(light: boolean) {
-  return light
-    ? { name: '#241B12', price: '#7C4310', tax: '#B3261E', salary: '#1B6E45', line: 'rgba(36, 27, 18, 0.26)', tint: '66' }
-    : { name: '#FFFFFF', price: '#FDE68A', tax: '#FDA4AF', salary: '#6EE7B7', line: 'rgba(148, 163, 184, 0.28)', tint: '5C' };
 }
 
 export function tileAccent(tile: BoardTile, onLight = false): string {
@@ -165,11 +153,14 @@ function SpecialIcon({ tile, size, onLight = false }: { tile: BoardTile; size: n
   }
 }
 
+/** The stock's colour with the picture showing through at the given strength. */
+const veil = (hex: string, strength: number) => `${hex}${Math.round((1 - strength) * 255).toString(16).padStart(2, '0')}`;
+
 /** One cell: a flat plate with the group band on the inner edge, a name and one number. */
 const Cell = React.memo(function Cell({
   tile,
   unit,
-  bg,
+  skin,
   ownerColor,
   houses,
   mortgaged,
@@ -183,7 +174,7 @@ const Cell = React.memo(function Cell({
 }: {
   tile: BoardTile;
   unit: number;
-  bg: string;
+  skin: BoardSkin;
   ownerColor?: string;
   houses: number;
   mortgaged: boolean;
@@ -226,8 +217,8 @@ const Cell = React.memo(function Cell({
       ? String(pool)
       : '';
   const icon = !corner && !tile.group && tile.price === 0;
-  const light = isLightHex(bg);
-  const ink = cellInk(light);
+  const { cell } = skin;
+  const light = cell.light;
   const accent = tileAccent(tile, light);
   const bandSide = { top: 'bottom', bottom: 'top', left: 'right', right: 'left', corner: 'top' }[tile.side];
   const pad = { [`padding${bandSide[0].toUpperCase()}${bandSide.slice(1)}`]: band } as React.CSSProperties;
@@ -244,14 +235,20 @@ const Cell = React.memo(function Cell({
       style={{
         gridRow: tile.gridRow + 1,
         gridColumn: tile.gridCol + 1,
-        backgroundColor: bg,
-        backgroundImage: ownerColor
-          ? mortgaged
-            ? `repeating-linear-gradient(135deg, ${ownerColor}40 0 4px, transparent 4px 9px)`
-            : `linear-gradient(${ownerColor}${ink.tint}, ${ownerColor}${ink.tint})`
-          : undefined,
+        backgroundColor: cell.stock,
+        backgroundImage: [
+          ownerColor &&
+            (mortgaged
+              ? `repeating-linear-gradient(135deg, ${ownerColor}40 0 4px, transparent 4px 9px)`
+              : `linear-gradient(${ownerColor}${light ? '66' : '78'}, ${ownerColor}${light ? '66' : '78'})`),
+          // stone shows through the print
+          cell.photo && `linear-gradient(${veil(cell.stock, cell.photo.strength)}, ${veil(cell.stock, cell.photo.strength)}), url(${imageUrl(cell.photo.file)})`,
+        ]
+          .filter(Boolean)
+          .join(', '),
+        backgroundPosition: `${tile.id * 37}px ${tile.id * 53}px`,
         boxShadow: `inset 0 0 0 ${state || ownerColor ? 1.5 : 1}px ${
-          state === 'peek' ? ink.name : state ? 'var(--t-accent)' : ownerColor ?? ink.line
+          state === 'peek' ? cell.ink : state ? 'var(--t-accent)' : ownerColor ?? `${cell.rule}${light ? '59' : '80'}`
         }`,
         ...pad,
       }}
@@ -278,13 +275,13 @@ const Cell = React.memo(function Cell({
         </span>
       )}
       <span className={`absolute inset-0 flex flex-col items-center text-center ${corner ? 'justify-end pb-[3px]' : 'justify-center'}`} style={corner ? undefined : pad}>
-        {corner && !busy && <CornerMark kind={tile.kind} size={cellH - name.font - (number ? numberFont : 0) - 12} ink={ink.name} />}
+        {corner && !busy && <CornerMark kind={tile.kind} size={cellH - name.font - (number ? numberFont : 0) - 12} ink={cell.ink} />}
         {icon && tile.kind !== 'tax' && <SpecialIcon tile={tile} size={Math.min(26, unit * 0.42)} onLight={light} />}
         {name.lines.map((line, i) => (
           <span
             key={i}
             className="font-bold leading-[1.08] whitespace-nowrap"
-            style={{ fontSize: name.font, color: ink.name }}
+            style={{ fontSize: name.font, color: cell.ink }}
           >
             {line}
           </span>
@@ -294,7 +291,7 @@ const Cell = React.memo(function Cell({
             className="font-mono-num font-bold leading-[1.15] whitespace-nowrap"
             style={{
               fontSize: Math.min(numberFont, textW / (number.length * 0.61 * fontWidth)),
-              color: tile.taxAmount ? ink.tax : tile.kind === 'corner_go' ? ink.salary : ownerColor ? ink.name : ink.price,
+              color: tile.taxAmount ? cell.tax : tile.kind === 'corner_go' ? cell.salary : ownerColor ? cell.ink : cell.price,
             }}
           >
             {number}
@@ -670,7 +667,7 @@ export function boardNotice({
 }
 
 /** The middle of the board: a card that needs attention, else the cloth with the dice. */
-export function BoardCentre({ innerBg, diceSkinId, onRoll, ...props }: CentreProps & { innerBg: string; diceSkinId: string; onRoll: () => void }) {
+export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { diceSkinId: string; onRoll: () => void }) {
   const { gameState, localPlayerId, side, rollingAnim } = props;
   const notice = boardNotice(props);
   if (notice) {
@@ -691,7 +688,6 @@ export function BoardCentre({ innerBg, diceSkinId, onRoll, ...props }: CentrePro
   return (
     <div
       className="w-full h-full flex flex-col items-center text-center"
-      style={{ color: isLightHex(innerBg) ? '#241B12' : '#FFFFFF' }}
     >
       <div className="felt-frame" aria-hidden="true" />
       {side >= 330 && (
@@ -727,7 +723,7 @@ export function BoardCentre({ innerBg, diceSkinId, onRoll, ...props }: CentrePro
       <div className="shrink-0 w-full flex items-center justify-between gap-1">
         <Deck kind="chance" side={side} />
         <div className={`pb-note flex-1 min-w-0 leading-snug line-clamp-4 font-bold ${roomy ? 'text-[18px]' : side < 372 ? 'text-[13px]' : 'text-[14px]'}`}>
-          {!myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}
+          <span>{!myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}</span>
         </div>
         <Deck kind="treasury" side={side} />
       </div>
@@ -735,7 +731,7 @@ export function BoardCentre({ innerBg, diceSkinId, onRoll, ...props }: CentrePro
   );
 }
 
-/** A deck lying on the cloth of the house board (the other boards hide it). */
+/** A deck lying on the board. */
 function Deck({ kind, side }: { kind: 'chance' | 'treasury'; side: number }) {
   const w = Math.min(104, side * 0.165);
   return (
@@ -755,7 +751,7 @@ export function Board2D({
   children,
 }: {
   gameState: MonopolyGameState;
-  skin: BoardSkin2D;
+  skin: BoardSkin;
   /** Board side in px. */
   side: number;
   peek: Peek;
@@ -785,7 +781,9 @@ export function Board2D({
     <div
       className="pb-board relative shrink-0 p-[3px] grid gap-[2px]"
       data-board={skin.id}
+      data-plate={skin.print.plate ? '' : undefined}
       style={{
+        ...boardVars(skin),
         width: side,
         height: side,
         gridTemplateColumns: `minmax(0,${CORNER_FR}fr) repeat(9, minmax(0,1fr)) minmax(0,${CORNER_FR}fr)`,
@@ -795,17 +793,8 @@ export function Board2D({
     >
       <div
         className="pb-centre relative rounded-lg overflow-hidden flex items-center justify-center"
-        style={{ gridColumn: '2 / 11', gridRow: '2 / 11', backgroundColor: skin.innerBg, padding: side < 372 ? 12 : 16 }}
+        style={{ gridColumn: '2 / 11', gridRow: '2 / 11', padding: side < 372 ? 12 : 16 }}
       >
-        {skin.centerImage && (
-          <img
-            src={skin.centerImage}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover opacity-[var(--pb-centre-img)]"
-            onError={(e) => (e.currentTarget.style.display = 'none')}
-          />
-        )}
         <div className="relative w-full h-full flex items-center justify-center" data-testid="phone-centre">
           {children}
         </div>
@@ -818,7 +807,7 @@ export function Board2D({
             key={tile.id}
             tile={tile}
             unit={unit}
-            bg={skin.tileBg}
+            skin={skin}
             ownerColor={owner?.color}
             houses={own?.houses ?? 0}
             mortgaged={Boolean(own?.mortgaged)}

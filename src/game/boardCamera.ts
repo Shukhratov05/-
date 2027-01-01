@@ -194,9 +194,9 @@ export function compute3DCameraPreset(
   const halfBoard = 7.35;
 
   if (preset === 'top') {
-    const reqByWidth = halfBoard / (tanHalfFov * safeAspect * 0.92);
+    const reqByWidth = (isPortrait ? 8.7 : halfBoard / 0.92) / (tanHalfFov * safeAspect);
     const reqByHeight = halfBoard / (tanHalfFov * 0.92);
-    const dist = Math.max(19.5, Math.min(40, Math.max(reqByWidth, reqByHeight)));
+    const dist = Math.max(19.5, Math.min(46, Math.max(reqByWidth, reqByHeight)));
     return {
       fov,
       position: [0, Number(dist.toFixed(2)), 0.9],
@@ -209,19 +209,23 @@ export function compute3DCameraPreset(
   const dirY = isPortrait ? 0.93 : 0.862;
   const dirZ = isPortrait ? 0.367 : 0.507;
   const frontCornerOffset = halfBoard * dirZ;
-  const fill = isPortrait ? 0.97 : 0.86;
-  const reqByWidth = halfBoard / (tanHalfFov * safeAspect * fill) + frontCornerOffset;
+  // upright: the near row of cells just fits the width, so its corners keep their names
+  const reqByWidth = isPortrait
+    ? 8.15 / (tanHalfFov * safeAspect) + 8.15 * dirZ
+    : halfBoard / (tanHalfFov * safeAspect * 0.86) + frontCornerOffset;
   const reqByHeight = (halfBoard * 1.04) / (tanHalfFov * 0.92) + frontCornerOffset * 0.5;
-  const dist = Math.max(22.5, Math.min(41, Math.max(reqByWidth, reqByHeight)));
+  const dist = Math.max(22.5, Math.min(isPortrait ? 46 : 41, Math.max(reqByWidth, reqByHeight)));
+  // upright the board sits low in the picture and the room opens behind it
+  const targetZ = isPortrait ? -0.5 : 0.22;
 
   return {
     fov,
     position: [
       0,
       Number((dist * dirY).toFixed(2)),
-      Number((dist * dirZ).toFixed(2)),
+      Number((dist * dirZ + (isPortrait ? targetZ : 0)).toFixed(2)),
     ],
-    target: [0, 0.0, isPortrait ? 0.12 : 0.22],
+    target: [0, 0.0, targetZ],
   };
 }
 

@@ -275,7 +275,7 @@ export class ActiveTurnMarker {
     this.gemMat = new THREE.MeshStandardMaterial({
       color: '#FFFFFF',
       emissive: '#FFFFFF',
-      emissiveIntensity: 1.1,
+      emissiveIntensity: 0.35,
       roughness: 0.15,
       metalness: 0.3,
       transparent: true,
@@ -291,7 +291,6 @@ export class ActiveTurnMarker {
       opacity: 0.6,
       side: THREE.DoubleSide,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
       toneMapped: false,
     });
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48), this.ringMat);
@@ -301,17 +300,10 @@ export class ActiveTurnMarker {
     this.group.visible = false;
   }
 
-  /** On the plain wooden board the marker is painted; on the others it is a light. */
-  setColor(hex: string, plain = false): void {
+  setColor(hex: string): void {
     this.gemMat.color.set(hex);
     this.gemMat.emissive.set(hex);
-    this.gemMat.emissiveIntensity = plain ? 0.35 : 1.1;
     this.ringMat.color.set(hex);
-    const blending = plain ? THREE.NormalBlending : THREE.AdditiveBlending;
-    if (this.ringMat.blending !== blending) {
-      this.ringMat.blending = blending;
-      this.ringMat.needsUpdate = true;
-    }
   }
 
   /** Follows the token; tokenTop is the height of the token's head above its base. */

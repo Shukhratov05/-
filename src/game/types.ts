@@ -77,25 +77,6 @@ export type ShopCategory =
 
 export type ItemRarity = 'standard' | 'rare' | 'epic' | 'seasonal';
 
-export type BoardSculptureStyle =
-  | 'table'
-  | 'tower'
-  | 'pagoda'
-  | 'pyramid'
-  | 'crystal'
-  | 'bank_dome'
-  | 'compass'
-  | 'spire'
-  | 'volcano';
-
-export interface Board3DTheme {
-  slabHex: string;
-  innerHex: string;
-  tileBgHex: string;
-  trimHex: string;
-  sculpture: BoardSculptureStyle;
-}
-
 export interface ShopItem {
   id: string;
   category: ShopCategory;
@@ -109,7 +90,6 @@ export interface ShopItem {
   isSeasonal?: boolean;
   previewImage?: string;
   effectLabel?: string;
-  board3D?: Board3DTheme;
 }
 
 export interface EquippedLoadout {
