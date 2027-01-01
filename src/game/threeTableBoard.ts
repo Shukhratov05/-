@@ -184,9 +184,9 @@ function cardDeck(label: string, hex: string, ink: string, maxAnisotropy: number
   const side = new THREE.MeshStandardMaterial({ map: canvasTexture(edge, maxAnisotropy), roughness: 0.85 });
   const top = new THREE.MeshPhysicalMaterial({
     map: canvasTexture(canvas, maxAnisotropy),
-    roughness: 0.45,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.35,
+    // matt card: a gloss would bleach the red to pink under the lamp
+    roughness: 0.8,
+    specularIntensity: 0.35,
   });
   const deck = new THREE.Mesh(boxWithTop(3, 0.42, 2), [side, top]);
   deck.castShadow = true;

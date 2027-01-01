@@ -371,14 +371,6 @@
 }
 
 /* Smooth compositor-only animations */
-@keyframes dice-tumble {
-  0% { transform: rotate(0deg) scale(1); }
-  25% { transform: rotate(-16deg) scale(1.12); }
-  50% { transform: rotate(18deg) scale(0.96); }
-  75% { transform: rotate(-10deg) scale(1.08); }
-  100% { transform: rotate(0deg) scale(1); }
-}
-
 @keyframes shockwave-ring {
   0% { transform: scale(0.4); opacity: 0.95; }
   100% { transform: scale(2.4); opacity: 0; }
@@ -398,10 +390,6 @@
   100% { transform: translateY(-22px) scale(0.88); opacity: 0; }
 }
 
-.animate-dice-tumble {
-  animation: dice-tumble 380ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-
 .animate-shockwave {
   animation: shockwave-ring 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -409,6 +397,14 @@
 .animate-coin-rise {
   animation: coin-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* a large sticker drops in and keeps swaying */
+.sticker-lively { animation: sticker-sway 900ms ease-in-out infinite alternate; transform-origin: 50% 88%; }
+@keyframes sticker-sway {
+  from { transform: rotate(-6deg) scale(0.97, 1.02); }
+  to { transform: rotate(6deg) scale(1.03, 0.98); }
+}
+.avatar-frame { filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55)); }
 
 .animate-reaction-pop {
   animation: reaction-pop 3100ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -431,10 +427,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-dice-tumble,
   .animate-shockwave,
   .animate-coin-rise,
-  .animate-reaction-pop {
+  .animate-reaction-pop,
+  .sticker-lively {
     animation: none !important;
   }
 }

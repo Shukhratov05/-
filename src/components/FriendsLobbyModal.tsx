@@ -29,8 +29,8 @@ import {
 import {
   AvatarWithFrame,
   ChatEmojiSticker,
-  NeonDiceFace,
 } from './IconsAndSprites';
+import { TelegramDiceCube } from './TelegramDiceCube';
 
 export function FriendsLobbyModal({
   open,
@@ -588,7 +588,7 @@ export function FriendsLobbyModal({
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <NeonDiceFace
+                          <TelegramDiceCube
                             value={6}
                             diceSkinId={member.equipped.dice}
                             size={34}

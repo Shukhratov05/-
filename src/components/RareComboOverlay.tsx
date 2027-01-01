@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { getShopItemById } from '../game/catalog';
 import type { RareComboInfo } from '../game/types';
-import { NeonDiceFace } from './IconsAndSprites';
+import { TelegramDiceCube } from './TelegramDiceCube';
 
 export function RareComboOverlay({
   combo,
@@ -77,8 +77,8 @@ export function RareComboOverlay({
         className="pointer-events-auto relative flex items-center gap-3 pl-3 pr-4 py-2 rounded-2xl paper theme-surface text-left shadow-2xl transition-transform duration-150 active:scale-95 max-w-sm w-full animate-pop-in"
       >
         <div className="flex items-center gap-1 shrink-0">
-          <NeonDiceFace value={combo.dice[0]} diceSkinId={combo.diceSkinId} size={30} />
-          <NeonDiceFace value={combo.dice[1]} diceSkinId={combo.diceSkinId} size={30} />
+          <TelegramDiceCube value={combo.dice[0]} diceSkinId={combo.diceSkinId} size={30} />
+          <TelegramDiceCube value={combo.dice[1]} diceSkinId={combo.diceSkinId} size={30} />
         </div>
         <div className="min-w-0">
           <div className="font-display text-base font-bold tracking-tight leading-tight truncate theme-accent-text">

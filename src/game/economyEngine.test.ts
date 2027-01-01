@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOARD_SKINS } from './boardSkins';
+import { BOARD_SKINS, imageUrl } from './boardSkins';
+import { diceSheet, getDiceSkin } from './diceSkins';
 import { TABLE_SCENES } from './tableScenes';
 import {
   applySharedBotMatchReward,
@@ -137,6 +138,12 @@ test('shop offers expanded 3D boards, smooth tokens, 3D dice, ornate frames, 3D 
     assert.ok(fs.existsSync(`.${b.previewImage}`), `Board ${b.id} must have its picture`);
   }
 
+  for (const d of dice) {
+    assert.equal(getDiceSkin(d.id).id, d.id, `Dice ${d.id} must have their look`);
+    for (const sheet of ['f', 'c', 'n', 'm'] as const) assert.ok(fs.existsSync(`.${imageUrl(diceSheet(getDiceSkin(d.id), sheet))}`), `${d.id}, ${sheet}`);
+  }
+  for (const f of frames) assert.ok(fs.existsSync(`src/assets/frames/${f.id.replace('frame_', '')}.webp`), f.id);
+  for (const e of emojis) assert.ok(fs.existsSync(`src/assets/stickers/${e.id.replace('emoji_', '')}.webp`), e.id);
   for (const b of backgrounds) {
     assert.ok(TABLE_SCENES[b.id], `Background ${b.id} must have its place`);
     assert.ok(fs.existsSync(`.${b.previewImage}`), `Background ${b.id} must have its picture`);

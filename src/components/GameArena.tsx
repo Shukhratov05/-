@@ -1249,15 +1249,10 @@ export function GameArena({
           {floatingReactions.map((rx) => (
             <div
               key={rx.id}
-              className="animate-reaction-pop flex flex-col items-center gap-1 px-3 py-2 rounded-2xl theme-surface border border-[var(--t-accent)]/60 shadow-2xl"
-              style={{
-                backgroundColor: `${uiTheme.surfaceHex}F0`,
-              }}
+              className="animate-reaction-pop flex flex-col items-center gap-1"
             >
-              <ChatEmojiSticker emojiId={rx.emojiId} size={54} />
-              <span className="text-[10px] font-bold text-white max-w-[90px] truncate">
-                {rx.senderName}
-              </span>
+              <ChatEmojiSticker emojiId={rx.emojiId} size={112} lively />
+              <span className="pb-chip px-2 py-0.5 text-[12px] font-bold max-w-[112px] truncate">{rx.senderName}</span>
             </div>
           ))}
         </div>

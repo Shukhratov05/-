@@ -1,7 +1,8 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { clampDieValue, DIE_YAW, handPose, planThrow, throwPose, type DiePose } from '../game/diceThrow';
-import { getDiceStyleSpec, getDieFaceDataUrl } from '../game/threeDiceBuilder';
+import { imageUrl } from '../game/boardSkins';
+import { diceSheet, getDiceSkin } from '../game/diceSkins';
 
 /** Where each face sits: its normal (y up) and the CSS turn that puts it there. */
 const FACES: Array<{ face: number; normal: [number, number, number]; css: string }> = [
@@ -37,16 +38,13 @@ export const TelegramDiceCube: React.FC<{
   rollSeq?: number;
   size?: number;
   dieIndex?: 0 | 1;
-  canRoll?: boolean;
-}> = ({ value, diceSkinId = 'dice_ivory', rolling = false, rollSeq = 0, size = 44, dieIndex = 0, canRoll = false }) => {
+}> = ({ value, diceSkinId = 'dice_ivory', rolling = false, rollSeq = 0, size = 44, dieIndex = 0 }) => {
   const safeVal = clampDieValue(value);
-  const spec = getDiceStyleSpec(diceSkinId);
+  const skin = getDiceSkin(diceSkinId);
   const edge = Math.max(22, Math.round(size * 0.76));
-  const cornerRadius = Math.max(4, Math.round(edge * 0.16));
-  /** Dice that give no light of their own just lie on the table. */
-  const plain = spec.emissiveIntensity === 0;
-
-  const faceUrls = useMemo(() => new Map(FACES.map((f) => [f.face, getDieFaceDataUrl(spec.id, f.face)])), [spec.id]);
+  // half of the real bevel: flat faces cannot bend, a wide one would leave notches at the corners
+  const cornerRadius = Math.max(2, edge * skin.radius * 0.5);
+  const sheet = `url(${imageUrl(diceSheet(skin, 'f'))})`;
 
   const cubeRef = useRef<HTMLDivElement>(null);
   const shadowRef = useRef<HTMLDivElement>(null);
@@ -120,7 +118,7 @@ export const TelegramDiceCube: React.FC<{
     draw(restPose(safeVal, dieIndex));
     // `draw` only reads the size of the die
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rolling, rollSeq, safeVal, dieIndex, edge, spec.id]);
+  }, [rolling, rollSeq, safeVal, dieIndex, edge, skin.id]);
 
   return (
     <div
@@ -142,36 +140,31 @@ export const TelegramDiceCube: React.FC<{
       <div ref={cubeRef} style={{ position: 'relative', width: edge, height: edge, transformStyle: 'preserve-3d' }}>
         {/* solid planes inside hide the gaps at the rounded corners */}
         {['', 'rotateX(90deg)', 'rotateY(90deg)'].map((turn) => (
-          <div key={turn} style={{ position: 'absolute', inset: 1, borderRadius: Math.max(3, cornerRadius - 1), backgroundColor: spec.edgeHex, transform: turn || undefined }} />
+          <div key={turn} style={{ position: 'absolute', inset: 1, borderRadius: Math.max(3, cornerRadius - 1), backgroundColor: skin.body, transform: turn || undefined }} />
         ))}
-        {FACES.map(({ face, css }, i) => {
-          const url = faceUrls.get(face);
-          return (
-            <div
-              key={face}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                borderRadius: cornerRadius,
-                transform: `${css} translateZ(${edge / 2}px)`,
-                backfaceVisibility: 'hidden',
-                overflow: 'hidden',
-                backgroundColor: spec.baseHex,
-                border: `${plain ? 1 : 1.5}px solid ${spec.frameHex}`,
-                boxShadow: !plain && canRoll ? `0 0 11px ${spec.pipGlowHex}66` : 'none',
+        {FACES.map(({ face, css }, i) => (
+          <div
+            key={face}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              borderRadius: cornerRadius,
+              transform: `${css} translateZ(${edge / 2}px)`,
+              backfaceVisibility: 'hidden',
+              overflow: 'hidden',
+              // all six faces are on one sheet, three in a row
+              background: `${sheet} ${((face - 1) % 3) * 50}% ${face > 3 ? 100 : 0}% / 300% 200% ${skin.body}`,
+            }}
+          >
+            <span
+              ref={(el) => {
+                shadeRefs.current[i] = el;
               }}
-            >
-              {url && <img src={url} alt="" width={edge} height={edge} className="w-full h-full object-cover block" draggable={false} />}
-              <span
-                ref={(el) => {
-                  shadeRefs.current[i] = el;
-                }}
-                className="absolute inset-0"
-                style={{ backgroundColor: '#1A0D05' }}
-              />
-            </div>
-          );
-        })}
+              className="absolute inset-0"
+              style={{ backgroundColor: '#1A0D05' }}
+            />
+          </div>
+        ))}
       </div>
     </div>
   );
