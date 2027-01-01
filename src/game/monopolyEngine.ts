@@ -6,6 +6,7 @@ import {
   getEdition,
 } from './catalog.ts';
 import { cheapestWayToRaiseCash } from './boardMath.ts';
+import { chooseBotAction } from './bots.ts';
 import type {
   AuctionState,
   TurnPhase,
@@ -518,7 +519,7 @@ const FEMININE_VERB_MAP: Record<string, string> = {
 for (const v of [
   'заплатил', 'оплатил', 'получил', 'прибыл', 'выбросил', 'построил', 'продал', 'заложил', 'выкупил',
   'выставил', 'предложил', 'забрал', 'открыл', 'поднял', 'стал', 'собрал', 'погасил', 'заглянул',
-  'выиграл', 'встал', 'принял', 'отклонил', 'сделал', 'пропустил', 'бросил', 'отдал', 'остановился', 'победил',
+  'выиграл', 'встал', 'принял', 'отклонил', 'сделал', 'пропустил', 'бросил', 'использовал', 'покинул', 'выбыл', 'отдал', 'остановился', 'победил',
 ]) {
   FEMININE_VERB_MAP[v] = v.endsWith('ся') ? `${v.slice(0, -2)}ась` : `${v}а`;
 }
@@ -531,8 +532,8 @@ function pushLog(
   tone: 'info' | 'cash' | 'combo' | 'alert' = 'info'
 ) {
   // "Виктория заплатила", not "заплатил": fix verb endings for the subject that opens the line
-  // (a line may open with a pictogram)
-  const words = text.replace(/^[^\p{L}\p{N}]+/u, '');
+  // (a line may open with a pictogram or with «Продано!»)
+  const words = text.replace(/^(Продано!)?[^\p{L}\p{N}]+/u, '');
   const subject = state.players.find((p) => words.startsWith(p.name));
   let line = text;
   if (subject?.isBot && FEMININE_BOT_NAMES.has(subject.name)) {
@@ -2030,6 +2031,8 @@ export function applyAfkTimeoutAction(prevState: MonopolyGameState): MonopolyGam
   let state = prevState;
   if (state.pendingTrade) {
     state = declineTrade(state, state.pendingTrade.toPlayerId);
+    // It was a bot's turn, waiting for this answer: it plays on by itself
+    if (chooseBotAction(state)) return state;
   }
 
   if (state.phase === 'awaiting_auction' && state.auction) {

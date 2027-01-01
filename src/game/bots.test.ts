@@ -6,10 +6,14 @@ import { evaluateBotTradeDecision, tradeOutlook } from './bots';
 import {
   BANK_HOTELS,
   BANK_HOUSES,
+  applyAfkTimeoutAction,
   applyBotAction,
   chooseBotAction,
   countBuildingsInUse,
   createInitialGameState,
+  declineCurrentProperty,
+  declineTrade,
+  proposeTrade,
   type CreateGameOptions,
 } from './monopolyEngine';
 import type { BotLevel, MonopolyGameState, TradeOffer } from './types';
@@ -38,9 +42,10 @@ test('hard: does not hand over the last street of a strong group for a bit over 
   own(s, [19], 'b0');
   own(s, [39], 'b2');
   assert.equal(evaluateBotTradeDecision(s, offer({ requestTileIds: [19], offerMoney: 3000 })), false);
-  // a beginner looks at the price on the card only
+  // a beginner counts by the card: two prices for the last street of a colour
   s.botLevel = 'easy';
-  assert.equal(evaluateBotTradeDecision(s, offer({ requestTileIds: [19], offerMoney: 3000 })), true);
+  assert.equal(evaluateBotTradeDecision(s, offer({ requestTileIds: [19], offerMoney: 3000 })), false);
+  assert.equal(evaluateBotTradeDecision(s, offer({ requestTileIds: [19], offerMoney: 4000 })), true);
 });
 
 test('hard: takes a fair swap that gives both sides a whole group', () => {
@@ -51,7 +56,9 @@ test('hard: takes a fair swap that gives both sides a whole group', () => {
   const outlook = tradeOutlook(s, swap);
   assert.ok(outlook.from > 0 && outlook.to > 0, 'both gain at the expense of the other two');
   assert.deepEqual([outlook.completesFrom, outlook.completesTo], [[16], [21]]);
-  assert.equal(evaluateBotTradeDecision(s, swap), true);
+  // the partner's oranges are worth more than the bot's reds: even is not fair, a little cash makes it so
+  assert.equal(evaluateBotTradeDecision(s, swap), false);
+  assert.equal(evaluateBotTradeDecision(s, { ...swap, offerMoney: 1500 }), true);
   // the same swap when it closes the group for the other side only
   s.ownership[24].ownerId = 'b2';
   assert.equal(evaluateBotTradeDecision(s, swap), false);
@@ -124,6 +131,99 @@ test('hard: bids over a rival to keep the last street of their group away from t
   s.ownership = {};
   s.auction.currentBid = 3400;
   assert.equal(chooseBotAction(s)!.type, 'auction_pass', 'but not at any price for a plain street');
+});
+
+/** The table as a person sees it: seat 1 is theirs. */
+const withPerson = (s: MonopolyGameState) => {
+  s.players[1].isBot = false;
+  return s;
+};
+
+test('nobody earns by selling a street to a bot and buying it back', () => {
+  for (const level of ['easy', 'normal', 'hard'] as const) {
+    let s = withPerson(table(level));
+    own(s, [16, 18], 'b0');
+    own(s, [19], 'b1');
+    own(s, [39], 'b2');
+    const takes = (o: Partial<TradeOffer>) => evaluateBotTradeDecision(s, offer(o));
+    let dearest = 0;
+    for (let m = 100; m < 15000; m += 100) if (takes({ offerTileIds: [19], requestMoney: m })) dearest = m;
+    assert.ok(dearest > 2000, `${level} pays over the price for its last street`);
+    s = structuredClone(s);
+    s.ownership[19].ownerId = 'b0';
+    s.players[0].money -= dearest;
+    s.players[1].money += dearest;
+    assert.equal(takes({ requestTileIds: [19], offerMoney: dearest }), false, `${level} does not give it back for the same money`);
+  }
+});
+
+test('a person who asks too cheap hears the price of the bot, once a round', () => {
+  let s = withPerson(table('normal'));
+  own(s, [16, 18, 21], 'b1');
+  own(s, [19, 23, 24], 'b0');
+  s.turnNumber = 8;
+  s.phase = 'awaiting_end_turn';
+  s.currentPlayerIndex = 1;
+  const ask = { fromPlayerId: 'b1', toPlayerId: 'b0', offerTileIds: [21], requestTileIds: [19], offerMoney: 0, requestMoney: 0 };
+  s = proposeTrade(s, ask);
+  const answer = chooseBotAction(s)!;
+  assert.equal(answer.type, 'trade_counter');
+  s = applyBotAction(s, answer);
+  const counter = s.pendingTrade!;
+  assert.deepEqual([counter.fromPlayerId, counter.toPlayerId, counter.offerTileIds, counter.requestTileIds], ['b0', 'b1', [19], [21]]);
+  assert.ok(counter.requestMoney > 0 && counter.requestMoney < 3000, `asks ${counter.requestMoney} on top`);
+  // the price is an honest one: offered by the person, the bot takes it
+  assert.equal(evaluateBotTradeDecision(s, offer({ ...ask, offerMoney: counter.requestMoney })), true);
+  assert.equal(chooseBotAction(s), null, 'and it waits for the answer');
+  s = declineTrade(s, 'b1');
+  s = proposeTrade(s, ask);
+  assert.equal(chooseBotAction(s)!.type, 'trade_decline', 'no haggling without end');
+});
+
+test('a bot waits for the answer of a person; if none comes in time it plays on', () => {
+  let s = withPerson(table('normal', 4, { turnTimerSec: 30 }));
+  own(s, [16, 18, 21], 'b0');
+  own(s, [19, 23, 24], 'b1');
+  s.turnNumber = 8;
+  s.phase = 'awaiting_end_turn';
+  s = applyBotAction(s, chooseBotAction(s)!);
+  assert.equal(s.pendingTrade?.toPlayerId, 'b1');
+  assert.equal(chooseBotAction(s), null);
+  s = applyAfkTimeoutAction(s);
+  assert.equal(s.pendingTrade, null);
+  assert.equal(s.currentPlayerIndex, 0);
+  assert.notEqual(chooseBotAction(s)?.type, 'trade_propose', 'the same offer does not come again at once');
+});
+
+test('the leader does not get the last street of a colour from a player who has nothing to lose', () => {
+  for (const level of ['normal', 'hard'] as const) {
+    const s = withPerson(table(level));
+    own(s, [11, 13, 14], 'b1', 3);
+    own(s, [16, 18], 'b1');
+    own(s, [19], 'b0');
+    own(s, [21, 24], 'b2');
+    s.players[0].money = 300;
+    assert.equal(evaluateBotTradeDecision(s, offer({ requestTileIds: [19], offerMoney: 4000 })), false, level);
+  }
+});
+
+test('an auction does not creep up from a tenth of the price', () => {
+  for (const level of ['easy', 'normal', 'hard'] as const) {
+    let s = table(level);
+    s.phase = 'awaiting_buy';
+    s.pendingTileId = 29;
+    s = declineCurrentProperty(s);
+    let bids = 0;
+    for (; s.phase === 'awaiting_auction'; bids++) s = applyBotAction(s, chooseBotAction(s)!);
+    assert.ok(bids <= 14, `${level}: ${bids} bids and passes`);
+    assert.ok(s.ownership[29], level);
+  }
+  // and nobody pays more than it takes to outbid the others
+  const s = table('hard');
+  s.players.slice(1).forEach((p) => (p.money = 400));
+  s.phase = 'awaiting_auction';
+  s.auction = { tileId: 29, currentBid: 300, highestBidderId: null, activeBidderIds: ['b0', 'b1', 'b2', 'b3'], turnBidderIndex: 0, minIncrement: 150, bidsCount: 0 };
+  assert.deepEqual(chooseBotAction(s), { type: 'auction_bid', playerId: 'b0', amount: 450 });
 });
 
 test('danger ahead: chance and cost of the next throw', () => {

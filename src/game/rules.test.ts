@@ -13,6 +13,7 @@ import {
   countBuildingsInUse,
   calculateRent,
   botProposeTrade,
+  placeAuctionBid,
   evaluateBotTradeDecision,
   findBotTradeProposal,
   endTurn,
@@ -184,6 +185,8 @@ test('a bot offers to buy the last street of a colour group, once per few rounds
   s.ownership[1] = { ownerId: 'p1', houses: 0, mortgaged: false };
   s.ownership[3] = { ownerId: 'p2', houses: 0, mortgaged: false };
   s.players[0].money = 20000;
+  assert.equal(findBotTradeProposal(s, 'p1'), null, 'the first rounds are for buying from the bank');
+  s.turnNumber = 6;
   const proposal = findBotTradeProposal(s, 'p1');
   assert.ok(proposal);
   assert.deepEqual(proposal!.requestTileIds, [3]);
@@ -282,6 +285,11 @@ test('the chronicle speaks of the bot Виктория in the feminine', () => {
   assert.match(s.logs[0].text, /Виктория приобрела/);
   s = proposeTrade(s, { fromPlayerId: 'p2', toPlayerId: 'p1', offerTileIds: [], requestTileIds: [], offerMoney: 100, requestMoney: 0 });
   assert.match(s.logs[0].text, /Виктория предложила/, 'also after a pictogram');
+  s.pendingTrade = null;
+  s.phase = 'awaiting_auction';
+  s.auction = { tileId: 5, currentBid: 200, highestBidderId: null, activeBidderIds: ['p2'], turnBidderIndex: 0, minIncrement: 100, bidsCount: 0 };
+  s = placeAuctionBid(s, 'p2', 200);
+  assert.ok(s.logs.some((l) => /Продано! Виктория выиграла/.test(l.text)), 'and after «Продано!»');
 });
 
 test('house rules: no auctions, mortgage fee, starting money, bot level', () => {

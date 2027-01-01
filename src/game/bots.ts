@@ -28,6 +28,7 @@ import {
   BANK_HOUSES,
   acceptTrade,
   buildHouse,
+  buildHouseRound,
   buyCurrentProperty,
   countBuildingsInUse,
   declineCurrentProperty,
@@ -45,7 +46,7 @@ import {
   useJailFreeCard,
   type ProposeTradeInput,
 } from './monopolyEngine.ts';
-import type { BotLevel, GamePlayer, MonopolyGameState, TradeOffer } from './types.ts';
+import type { BoardTile, BotLevel, GamePlayer, MonopolyGameState, TradeOffer } from './types.ts';
 
 export type BotActionType =
   | { type: 'jail_card' }
@@ -58,7 +59,11 @@ export type BotActionType =
   | { type: 'trade_accept'; playerId: string }
   | { type: 'trade_propose'; playerId: string }
   | { type: 'trade_decline'; playerId: string }
+  /** Turns an offer down and names the bot's own price for the same streets. */
+  | { type: 'trade_counter'; playerId: string }
   | { type: 'build'; tileId: number }
+  /** One house on every street of the colour at once. */
+  | { type: 'build_round'; tileId: number }
   /** Mortgage a street, or redeem it if it is mortgaged. */
   | { type: 'mortgage'; tileId: number }
   | { type: 'end_turn' };
@@ -70,16 +75,24 @@ interface BotTuning {
   auction: number;
   /** How much better off a deal must leave the bot (share of its chances). */
   margin: number;
-  /** The same for deals it offers itself. */
-  ask: number;
-  /** Rounds between two offers for the same street; 0 = never offers. */
-  proposeEvery: number;
+  /** How many times more than the bot the partner may gain from a deal the bot agrees to. */
+  yields: number;
+  /** What its own offers leave the partner against the bot's own gain: 1 = an equal split. */
+  split: number;
+  /** Rounds between two offers for the same street. */
+  repeat: number;
+  /** Rounds a bot waits after its own offer before it makes another one. */
+  pause: number;
+  /** First round with offers: before it everybody is busy buying from the bank (halved after a fast start). */
+  opens: number;
+  /** Asks only for what completes a colour, not for its second street. */
+  lastOnly: boolean;
 }
 
 const BOT_LEVEL_TUNING: Record<BotLevel, BotTuning> = {
-  easy: { reserve: 1, auction: 0.75, margin: 0, ask: 0, proposeEvery: 0 },
-  normal: { reserve: 0.8, auction: 1, margin: 0.03, ask: 0.015, proposeEvery: 5 },
-  hard: { reserve: 0.5, auction: 1.1, margin: 0.015, ask: 0.01, proposeEvery: 2 },
+  easy: { reserve: 1.6, auction: 0.6, margin: 0, yields: 0, split: 0, repeat: 8, pause: 5, opens: 8, lastOnly: true },
+  normal: { reserve: 1.4, auction: 1, margin: 0.03, yields: 3, split: 1.2, repeat: 6, pause: 3, opens: 6, lastOnly: true },
+  hard: { reserve: 0.5, auction: 1.1, margin: 0.015, yields: 1.3, split: 0.8, repeat: 4, pause: 1, opens: 4, lastOnly: false },
 };
 
 const levelOf = (state: Pick<MonopolyGameState, 'botLevel'>): BotLevel =>
@@ -183,51 +196,70 @@ export function tradeOutlook(state: MonopolyGameState, deal: Deal): TradeOutlook
   };
 }
 
-/** What a beginner sees: prices on the cards, a little extra for the last street of a colour. */
-function faceValue(state: MonopolyGameState, tileIds: number[], receiverId: string): number {
+/**
+ * What a beginner sees: prices on the cards, and that the last street of a
+ * colour is worth more, above all when it goes to somebody else. Giving a
+ * street always counts for at least as much as getting it did, so nobody can
+ * earn by selling a street to the bot and buying it back.
+ */
+function faceValue(state: MonopolyGameState, tileIds: number[], giverId: string, receiverId: string, giving: boolean): number {
   const tiles = getBoardTiles(state.editionId);
   return tileIds.reduce((sum, id) => {
     const tile = tiles[id];
     const price = state.ownership[id]?.mortgaged ? tile.price * 0.5 : tile.price;
-    const last =
-      tile.kind === 'property' &&
-      tilesOfSet(tiles, tile).every((t) => tileIds.includes(t.id) || state.ownership[t.id]?.ownerId === receiverId);
-    return sum + price * (last ? 1.4 : 1);
+    const set = tile.kind === 'property' ? tilesOfSet(tiles, tile) : [];
+    const closes = set.length > 0 && set.every((t) => tileIds.includes(t.id) || state.ownership[t.id]?.ownerId === receiverId);
+    const breaks = set.length > 0 && set.every((t) => state.ownership[t.id]?.ownerId === giverId);
+    return sum + price * (giving && (closes || breaks) ? 2 : closes ? 1.5 : 1);
   }, 0);
 }
 
 /**
  * Does the bot take the deal? It must come out of it with better chances than
- * before, so a rival's winning group never goes cheap.
+ * before, and not make the partner far stronger in return: the last street of
+ * a winning group does not go for a small gain, whoever asks.
  */
 export function evaluateBotTradeDecision(state: MonopolyGameState, offer: TradeOffer): boolean {
   const gets = offer.offerMoney + offer.offerJailCards * 500;
   const gives = offer.requestMoney + offer.requestJailCards * 500;
-  const getsAll = gets + faceValue(state, offer.offerTileIds, offer.toPlayerId);
-  const givesAll = gives + faceValue(state, offer.requestTileIds, offer.fromPlayerId);
+  const getsAll = gets + faceValue(state, offer.offerTileIds, offer.fromPlayerId, offer.toPlayerId, false);
+  const givesAll = gives + faceValue(state, offer.requestTileIds, offer.toPlayerId, offer.fromPlayerId, true);
   if (givesAll <= 0) return getsAll > 0;
   if (getsAll <= 0) return false;
   if (levelOf(state) === 'easy') return getsAll >= givesAll;
-  return tradeOutlook(state, offer).to >= botTuning(state).margin;
+  const { margin, yields } = botTuning(state);
+  return agrees(tradeOutlook(state, offer), margin, yields);
+}
+
+/** The receiver's side of a deal: a real gain, and a fair part of what the two win from the others. */
+function agrees(outlook: TradeOutlook, margin: number, yields: number): boolean {
+  const mine = outlook.toChances[1] - outlook.toChances[0];
+  const his = outlook.fromChances[1] - outlook.fromChances[0];
+  return outlook.to >= margin && his <= mine * yields;
 }
 
 /** Last search result per state: the server asks for the same decision several times per step. */
 const proposalMemo = new WeakMap<MonopolyGameState, { key: string; deal: ProposeTradeInput | null }>();
 
+/** Round of an earlier offer, kept in `botTradeAttempts` under this key. */
+const lastOffer = (state: MonopolyGameState, key: string) => state.botTradeAttempts?.[key] ?? -99;
+
 /**
  * A deal the bot wants to make: streets that complete or build up its colour
  * group against a street the partner needs and cash either way, priced so
- * that both come out ahead. Offers for the same street are not repeated for
- * a few rounds, and a person is asked rarely.
+ * that both come out ahead. People and bots are asked on the same terms. A
+ * bot does not come back for the same street for a few rounds.
  */
 export function findBotTradeProposal(state: MonopolyGameState, botId: string): ProposeTradeInput | null {
-  const every = botTuning(state).proposeEvery;
   const bot = state.players.find((p) => p.id === botId && !p.bankrupt);
-  if (!bot || state.pendingTrade || every === 0) return null;
+  const { pause, opens } = botTuning(state);
+  if (!bot || state.pendingTrade || state.turnNumber < (state.fastStart ? opens / 2 : opens)) return null;
+  // One offer a round at the whole table, so that a person can follow who trades what
+  if (lastOffer(state, 'table') === state.turnNumber || state.turnNumber - lastOffer(state, `turn:${botId}`) < pause) return null;
   const key = `${botId}|${state.turnNumber}|${state.botLevel}|${state.players.map((p) => p.money).join()}|${JSON.stringify(state.ownership)}|${JSON.stringify(state.botTradeAttempts ?? null)}`;
   const memo = proposalMemo.get(state);
   if (memo?.key === key) return memo.deal;
-  const deal = searchDeal(state, bot, every);
+  const deal = levelOf(state) === 'easy' ? simpleDeal(state, bot) : searchDeal(state, bot);
   proposalMemo.set(state, { key, deal });
   return deal;
 }
@@ -235,29 +267,39 @@ export function findBotTradeProposal(state: MonopolyGameState, botId: string): P
 /** Rounds a person is left alone after a bot's offer, whoever made it. */
 const PERSON_OFFER_GAP = 3;
 
-function searchDeal(state: MonopolyGameState, bot: GamePlayer, every: number): ProposeTradeInput | null {
-  const attempts = state.botTradeAttempts ?? {};
+/** May this bot ask that rival for the street now? A person is asked rarely, and for one street by one bot at a time. */
+function mayAsk(state: MonopolyGameState, bot: GamePlayer, rival: GamePlayer, tileId: number): boolean {
+  const since = (key: string) => state.turnNumber - lastOffer(state, key);
+  const { repeat } = botTuning(state);
+  if (since(`${bot.id}:${tileId}`) < repeat) return false;
+  return rival.isBot || (since(`person:${rival.id}`) >= PERSON_OFFER_GAP && since(`asked:${rival.id}:${tileId}`) >= repeat);
+}
+
+/**
+ * The most a bot names for streets, whatever its sums say: a person stops
+ * believing a price far over the card. The fixed part is for the cheap
+ * colours, whose last street is worth several times its card.
+ */
+const priceCap = (tiles: BoardTile[], ids: number[]) => (ids.length ? 2500 + ids.reduce((sum, id) => sum + tiles[id].price * 2, 0) : 0);
+
+function searchDeal(state: MonopolyGameState, bot: GamePlayer): ProposeTradeInput | null {
   const view = viewTable(state);
   const me = view.ids.indexOf(bot.id);
   const { groups, tiles } = view.sets;
   const tradable = (id: number) => !groupHasBuildings(state, id);
   const now = winShares(view);
   const reserve = Math.max(300, levelOf(state) === 'hard' ? dangerReserve(state, bot.id) * 0.6 : botCashReserve(state) * 0.6);
-  const ask = botTuning(state).ask;
+  const { margin, split, lastOnly } = botTuning(state);
 
   const ideas: Array<{ deal: ProposeTradeInput; surplus: number }> = [];
   for (const rival of state.players) {
     if (rival.id === bot.id || rival.bankrupt) continue;
-    if (!rival.isBot && state.turnNumber - (attempts[`person:${rival.id}`] ?? -99) < PERSON_OFFER_GAP) continue;
     const him = view.ids.indexOf(rival.id);
-    const gap = rival.isBot ? every : Math.max(every, 8);
     // Wanted: the rival's streets in the colours the bot has started
     const wants = groups
-      .filter((g) => g.some((id) => view.owner[id] === me))
+      .filter((g) => g.some((id) => view.owner[id] === me) && (!lastOnly || g.every((id) => view.owner[id] === me || view.owner[id] === him)))
       .map((g) => g.filter((id) => view.owner[id] === him))
-      .filter(
-        (ids) => ids.length > 0 && ids.every(tradable) && state.turnNumber - (attempts[`${bot.id}:${ids[0]}`] ?? -99) >= gap
-      );
+      .filter((ids) => ids.length > 0 && ids.every(tradable) && mayAsk(state, bot, rival, ids[0]));
     if (!wants.length) continue;
     // To give: nothing but cash, or the bot's streets in a colour the rival has started
     const gives: number[][] = [[]];
@@ -292,33 +334,31 @@ function searchDeal(state: MonopolyGameState, bot: GamePlayer, every: number): P
   ideas.sort((a, b) => b.surplus - a.surplus);
 
   let best: ProposeTradeInput | null = null;
-  let bestGain = ask;
+  let bestGain = margin * now[me];
   for (const { deal } of ideas.slice(0, 5)) {
     const rival = state.players.find((p) => p.id === deal.toPlayerId)!;
     const him = view.ids.indexOf(rival.id);
-    // The least cash that still makes the partner say yes (negative: the partner pays)
-    let low = -Math.max(0, Math.floor(rival.money * 0.8));
-    let high = Math.max(0, Math.floor(bot.money - reserve));
     const withCash = (cash: number): ProposeTradeInput => ({
       ...deal,
       offerMoney: Math.max(0, cash),
       requestMoney: Math.max(0, -cash),
     });
-    const partnerGains = (cash: number) => {
+    const gains = (cash: number) => {
       const s = winShares(tableAfter(state, view, withCash(cash)));
-      return { him: s[him] / now[him] - 1, me: s[me] / now[me] - 1 };
+      return { him: s[him] - now[him], me: s[me] - now[me] };
     };
-    // The partner should win from it too; a person is offered a visibly better share, or why bother asking
-    const target = rival.isBot ? 0.04 : 0.1;
-    if (partnerGains(high).him < target) continue;
-    for (let i = 0; i < 7; i++) {
-      const mid = (low + high) / 2;
-      if (partnerGains(mid).him >= target) high = mid;
-      else low = mid;
-    }
-    const cash = Math.ceil(high / 50) * 50;
-    if (cash > bot.money - reserve) continue;
-    const gain = partnerGains(cash).me;
+    // The least cash that splits the gain as the bot likes it (negative: the partner pays)
+    const pleases = (cash: number) => {
+      const g = gains(cash);
+      return g.him >= now[him] * 0.04 && g.him >= g.me * split;
+    };
+    const cash = leastCash(
+      -Math.min(rival.money * 0.6, priceCap(tiles, deal.offerTileIds)),
+      Math.min(bot.money - reserve, priceCap(tiles, deal.requestTileIds)),
+      pleases
+    );
+    if (cash === null) continue;
+    const gain = gains(cash).me;
     if (gain > bestGain) {
       best = withCash(cash);
       bestGain = gain;
@@ -327,20 +367,110 @@ function searchDeal(state: MonopolyGameState, bot: GamePlayer, every: number): P
   return best;
 }
 
+/** The least sum between the two (in 50s) that is enough, or null when even the most is not. */
+function leastCash(from: number, to: number, enough: (cash: number) => boolean): number | null {
+  let low = Math.ceil(from / 50);
+  let high = Math.floor(to / 50);
+  if (high < low || !enough(high * 50)) return null;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (enough(mid * 50)) high = mid;
+    else low = mid + 1;
+  }
+  return high * 50;
+}
+
+/**
+ * A beginner's offer for the last street of a colour, by the prices on the
+ * cards alone: a street to match, topped up with cash, or one and a half
+ * prices. It likes to offer what the partner collects and does not notice
+ * when that closes the partner's colour: the mistake a beginner makes.
+ */
+function simpleDeal(state: MonopolyGameState, bot: GamePlayer): ProposeTradeInput | null {
+  const { groups, tiles } = getBoardSets(state.editionId);
+  const ownerOf = (id: number) => state.ownership[id]?.ownerId;
+  for (const g of groups) {
+    const missing = g.filter((id) => ownerOf(id) !== bot.id);
+    const owner = state.players.find((p) => p.id === ownerOf(missing[0]));
+    if (missing.length !== 1 || !owner || groupHasBuildings(state, missing[0]) || !mayAsk(state, bot, owner, missing[0])) continue;
+    const price = tiles[missing[0]].price;
+    const purse = bot.money - botCashReserve(state) * 0.5;
+    const his = (set: number[]) => set.filter((id) => ownerOf(id) === owner.id).length / set.length;
+    // A street of its own it has no plans for, no dearer than what it asks and not too far below
+    const [spare] = groups
+      .filter((set) => his(set) > 0 && set.filter((id) => ownerOf(id) === bot.id).length === 1)
+      .sort((a, b) => his(b) - his(a))
+      .map((set) => set.find((id) => ownerOf(id) === bot.id)!)
+      .filter((id) => tiles[id].price <= price * 1.2 && price * 1.2 - tiles[id].price <= purse);
+    if (spare === undefined && purse < price * 1.5) continue;
+    return {
+      fromPlayerId: bot.id,
+      toPlayerId: owner.id,
+      offerTileIds: spare === undefined ? [] : [spare],
+      requestTileIds: missing,
+      offerMoney: Math.round((spare === undefined ? price * 1.5 : price * 1.2 - tiles[spare].price) / 50) * 50,
+      requestMoney: 0,
+    };
+  }
+  return null;
+}
+
 /** The bot makes its trade offer (see findBotTradeProposal) and remembers it. */
 export function botProposeTrade(prevState: MonopolyGameState, botId: string): MonopolyGameState {
   const input = findBotTradeProposal(prevState, botId);
   if (!input) return prevState;
   const next = proposeTrade(prevState, input);
   const marked = next === prevState ? { ...prevState } : next;
+  const round = marked.turnNumber;
+  const person = !marked.players.find((p) => p.id === input.toPlayerId)?.isBot;
   marked.botTradeAttempts = {
     ...(marked.botTradeAttempts ?? {}),
-    [`${botId}:${input.requestTileIds[0]}`]: marked.turnNumber,
-    ...(marked.players.find((p) => p.id === input.toPlayerId)?.isBot
-      ? {}
-      : { [`person:${input.toPlayerId}`]: marked.turnNumber }),
+    table: round,
+    [`turn:${botId}`]: round,
+    [`${botId}:${input.requestTileIds[0]}`]: round,
+    ...(person ? { [`person:${input.toPlayerId}`]: round, [`asked:${input.toPlayerId}:${input.requestTileIds[0]}`]: round } : {}),
   };
   return marked;
+}
+
+/**
+ * Instead of a bare no to a person: the same streets for the cash at which the
+ * bot would agree. Once a round for each person, and only when they still gain.
+ */
+export function findCounterOffer(state: MonopolyGameState, offer: TradeOffer): ProposeTradeInput | null {
+  const person = state.players.find((p) => p.id === offer.fromPlayerId);
+  const bot = state.players.find((p) => p.id === offer.toPlayerId);
+  if (!person || !bot || person.isBot || levelOf(state) === 'easy') return null;
+  if (!offer.requestTileIds.length || lastOffer(state, `counter:${bot.id}:${person.id}`) === state.turnNumber) return null;
+  const { margin, yields } = botTuning(state);
+  const tiles = getBoardTiles(state.editionId);
+  const paying = (cash: number): TradeOffer => ({ ...offer, offerMoney: Math.max(0, cash), requestMoney: Math.max(0, -cash) });
+  const cash = leastCash(
+    offer.offerMoney - offer.requestMoney,
+    Math.min(person.money, priceCap(getBoardTiles(state.editionId), offer.requestTileIds)),
+    (sum) => agrees(tradeOutlook(state, paying(sum)), margin, yields)
+  );
+  if (cash === null || tradeOutlook(state, paying(cash)).from < 0.03) return null;
+  return {
+    fromPlayerId: bot.id,
+    toPlayerId: person.id,
+    offerTileIds: offer.requestTileIds,
+    requestTileIds: offer.offerTileIds,
+    offerMoney: Math.max(0, -cash),
+    requestMoney: Math.max(0, cash),
+    offerJailCards: offer.requestJailCards,
+    requestJailCards: offer.offerJailCards,
+  };
+}
+
+/** The bot turns the offer down and names its own price (see findCounterOffer). */
+function botCounterOffer(state: MonopolyGameState, botId: string): MonopolyGameState {
+  const counter = state.pendingTrade && findCounterOffer(state, state.pendingTrade);
+  const declined = declineTrade(state, botId);
+  if (!counter) return declined;
+  const next = proposeTrade(declined, counter);
+  next.botTradeAttempts = { ...(next.botTradeAttempts ?? {}), [`counter:${botId}:${counter.toPlayerId}`]: next.turnNumber };
+  return next;
 }
 
 /* ---------- one's own turn ---------- */
@@ -351,6 +481,14 @@ function houseWorth(state: MonopolyGameState, tileId: number, rivals: number): n
   const now = state.ownership[tileId].houses;
   const goal = Math.max(3, now + 1);
   return (rivals * hitChance(tileId) * (rentAtLevel(state, tile, goal) - rentAtLevel(state, tile, now))) / (goal - now);
+}
+
+/** A house on this street, or on the whole colour at once while the cushion allows it: nobody likes to watch nine single houses. */
+function buildStep(state: MonopolyGameState, player: GamePlayer, tileId: number, reserve: number): BotActionType {
+  const tiles = getBoardTiles(state.editionId);
+  const group = tilesOfSet(tiles, tiles[tileId]);
+  const even = group.every((t) => state.ownership[t.id].houses === state.ownership[tileId].houses);
+  return { type: even && player.money - group.length * (tiles[tileId].houseCost ?? 0) >= reserve ? 'build_round' : 'build', tileId };
 }
 
 /** The strong player's investment: houses, or the mortgage that pays for them, or a redeemed street. */
@@ -388,7 +526,7 @@ function investHard(state: MonopolyGameState, player: GamePlayer): BotActionType
   }
   if (best) {
     const cost = tiles[best.tileId].houseCost ?? 0;
-    if (player.money - cost >= reserve) return { type: 'build', tileId: best.tileId };
+    if (player.money - cost >= reserve) return buildStep(state, player, best.tileId, reserve);
     // Up to the third house it pays to mortgage lone streets for it
     if (wantsHouses && state.ownership[best.tileId].houses < 3) {
       const need = cost + reserve - player.money;
@@ -408,10 +546,19 @@ function investHard(state: MonopolyGameState, player: GamePlayer): BotActionType
     const price = Math.floor(tiles[id].price * 0.55);
     const inGroup = mine.some((g) => g.includes(id));
     if (player.money - price < (inGroup ? reserve : reserve * 1.5 + 800)) continue;
-    const ratio = (inGroup ? 10 : 0) + (hitChance(id) * (tiles[id].rents?.[0] ?? 280)) / price;
+    const rent = hitChance(id) * (tiles[id].rents?.[0] ?? 280);
+    // The bank keeps a tenth of the mortgage: with the last round near it does not come back
+    if (state.maxRounds && rent * rivals.length * rounds < tiles[id].price * 0.05) continue;
+    const ratio = (inGroup ? 10 : 0) + rent / price;
     if (!redeem || ratio > redeem.ratio) redeem = { tileId: id, ratio };
   }
   return redeem ? { type: 'mortgage', tileId: redeem.tileId } : null;
+}
+
+/** The dealer's rule of thumb: out while the bank still sells streets, in when three quarters of them are gone. */
+function streetsLeftToBuy(state: MonopolyGameState): boolean {
+  const all = getBoardTiles(state.editionId).filter((t) => t.price > 0).length;
+  return Object.keys(state.ownership).length < all * 0.75;
 }
 
 /** Is it better to leave jail now? Early on there are streets to buy; later jail is the safest cell. */
@@ -426,14 +573,24 @@ function wantsOutOfJail(state: MonopolyGameState, player: GamePlayer): boolean {
   return gain > danger;
 }
 
-/** Would the strong player rather own this street than leave it to the table? */
-function worthBuying(state: MonopolyGameState, player: GamePlayer, tileId: number, price: number): boolean {
+/**
+ * Would the strong player rather own this street at this price than see it go
+ * to the keenest rival? Keeping it from them counts for a part only: they may
+ * not get it, and another rival may stop them too.
+ */
+function worthOwning(state: MonopolyGameState, playerId: string, tileId: number, price: number, rivals: string[], rivalPrice: number): boolean {
   const view = viewTable(state);
-  const me = view.ids.indexOf(player.id);
-  const after = copyTable(view);
-  after.owner[tileId] = me;
-  after.money[me] -= price;
-  return winShares(after)[me] > winShares(view)[me];
+  const me = view.ids.indexOf(playerId);
+  const taken = (id: string, paid: number) => {
+    const v = copyTable(view);
+    const seat = view.ids.indexOf(id);
+    v.owner[tileId] = seat;
+    v.money[seat] -= paid;
+    return winShares(v)[me];
+  };
+  const alone = winShares(view)[me];
+  const lost = rivals.length ? Math.min(...rivals.map((id) => taken(id, rivalPrice))) : alone;
+  return taken(playerId, price) > lost + (alone - lost) * 0.35;
 }
 
 function buyDecision(state: MonopolyGameState, player: GamePlayer, tileId: number): BotActionType {
@@ -447,7 +604,8 @@ function buyDecision(state: MonopolyGameState, player: GamePlayer, tileId: numbe
   // Nobody else can pay a fair price: take it cheaper at the auction
   const richest = Math.max(...state.players.filter((p) => !p.bankrupt && p.id !== player.id).map((p) => p.money));
   if (state.houseRules?.auctions !== false && richest < tile.price * 0.6 && player.money > richest + 200) return { type: 'decline' };
-  if (!worthBuying(state, player, tileId, tile.price)) return { type: 'decline' };
+  const keen = state.players.filter((p) => !p.bankrupt && p.id !== player.id && p.money >= tile.price).map((p) => p.id);
+  if (!worthOwning(state, player.id, tileId, tile.price, keen, tile.price)) return { type: 'decline' };
   const cushion = Math.min(400, dangerReserve(state, player.id) * 0.5);
   if (player.money - tile.price >= cushion) return { type: 'buy' };
   // Buy on credit: mortgage streets that are not going to become a group soon
@@ -474,6 +632,17 @@ function raisable(state: MonopolyGameState, playerId: string, keep: (id: number)
   }, 0);
 }
 
+/**
+ * A bid that saves everybody the creep from a tenth of the price in 5% steps:
+ * open at about 60% of what the street is worth, but never more than it takes
+ * to outbid the richest of the others.
+ */
+function openingBid(state: MonopolyGameState, bidder: GamePlayer, min: number, worth: number): number {
+  const others = state.players.filter((p) => p.id !== bidder.id && state.auction!.activeBidderIds.includes(p.id));
+  const enough = Math.max(0, ...others.map((p) => p.money)) + 50;
+  return Math.max(min, Math.floor(Math.min(worth * 0.6, enough) / 50) * 50);
+}
+
 function auctionDecision(state: MonopolyGameState, bidder: GamePlayer): BotActionType {
   const auction = state.auction!;
   const pass: BotActionType = { type: 'auction_pass', playerId: bidder.id };
@@ -486,27 +655,21 @@ function auctionDecision(state: MonopolyGameState, bidder: GamePlayer): BotActio
     // Up to the price; more for a street that builds toward its own colour group
     const group = levelOf(state) === 'normal' && ownsInGroup(state, tile.id, bidder.id);
     const ceiling = Math.round(tile.price * (group ? 1.3 : 0.95) * botTuning(state).auction);
-    return bidder.money - min >= botCashReserve(state) * (group ? 0.5 : 1) && min <= ceiling ? bid(min) : pass;
+    const spare = bidder.money - botCashReserve(state) * (group ? 0.5 : 1);
+    if (min > Math.min(ceiling, spare)) return pass;
+    return bid(openingBid(state, bidder, min, Math.min(tile.price, ceiling, spare)));
   }
 
-  // Compare "I take it for this bid" with "the leader (or the keenest rival) takes it"
-  if (bidder.money - min < Math.min(600, dangerReserve(state, bidder.id) * 0.5)) return pass;
-  const view = viewTable(state);
-  const me = view.ids.indexOf(bidder.id);
-  const taken = (seat: number, price: number) => {
-    const v = copyTable(view);
-    v.owner[tile.id] = seat;
-    v.money[seat] -= price;
-    return winShares(v)[me];
-  };
+  // Either the bot takes it for this bid, or the leader (or the keenest rival) does
+  const keep = Math.min(600, dangerReserve(state, bidder.id) * 0.5);
   const others = auction.highestBidderId
-    ? [view.ids.indexOf(auction.highestBidderId)]
-    : auction.activeBidderIds.map((id) => view.ids.indexOf(id)).filter((i) => i !== me && view.money[i] >= min);
-  const mine = taken(me, min);
-  const lost = others.length ? Math.min(...others.map((i) => taken(i, Math.max(auction.currentBid, min - auction.minIncrement)))) : winShares(view)[me];
-  // Blocking is worth a part of the harm only: another rival may stop them too
-  const alone = winShares(view)[me];
-  return mine > lost + (alone - lost) * 0.35 ? bid(min) : pass;
+    ? [auction.highestBidderId]
+    : state.players.filter((p) => p.id !== bidder.id && p.money >= min && auction.activeBidderIds.includes(p.id)).map((p) => p.id);
+  const pays = (amount: number) =>
+    bidder.money - amount >= keep &&
+    worthOwning(state, bidder.id, tile.id, amount, others, Math.max(auction.currentBid, min - auction.minIncrement));
+  const open = openingBid(state, bidder, min, tile.price);
+  return pays(open) ? bid(open) : pays(min) ? bid(min) : pass;
 }
 
 /** Pause before a bot acts; "fast" is the speed-up toggle in bot matches. */
@@ -528,10 +691,12 @@ export function chooseBotAction(state: MonopolyGameState): BotActionType | null 
   if (state.pendingTrade) {
     const recipient = state.players.find((p) => p.id === state.pendingTrade!.toPlayerId);
     if (recipient && recipient.isBot && !recipient.bankrupt) {
-      return evaluateBotTradeDecision(state, state.pendingTrade)
-        ? { type: 'trade_accept', playerId: recipient.id }
-        : { type: 'trade_decline', playerId: recipient.id };
+      if (evaluateBotTradeDecision(state, state.pendingTrade)) return { type: 'trade_accept', playerId: recipient.id };
+      return { type: findCounterOffer(state, state.pendingTrade) ? 'trade_counter' : 'trade_decline', playerId: recipient.id };
     }
+    // A bot that asked a person something waits for the answer and does not play on over their head
+    const asker = state.players.find((p) => p.id === state.pendingTrade!.fromPlayerId);
+    if (recipient && !recipient.bankrupt && asker?.isBot) return null;
   }
 
   // During an auction, whichever bot is currently up to bid acts immediately
@@ -551,7 +716,10 @@ export function chooseBotAction(state: MonopolyGameState): BotActionType | null 
   if (state.phase === 'awaiting_roll') {
     if (player.inJail) {
       // The third try ends in paying anyway: a pass is better spent before it
-      const wantsOut = level !== 'hard' || wantsOutOfJail(state, player) || (player.jailTurns >= 2 && player.jailFreeCards > 0);
+      const wantsOut =
+        level === 'easy' ||
+        (level === 'hard' ? wantsOutOfJail(state, player) : streetsLeftToBuy(state)) ||
+        (player.jailTurns >= 2 && player.jailFreeCards > 0);
       if (wantsOut && player.jailFreeCards > 0) return { type: 'jail_card' };
       if (wantsOut && player.money >= JAIL_BAIL + (level === 'hard' ? 300 : 1500)) return { type: 'jail_bail' };
     }
@@ -571,21 +739,27 @@ export function chooseBotAction(state: MonopolyGameState): BotActionType | null 
   return null;
 }
 
-/** Beginners and dealers build the first street that can take a house while the cushion holds. */
+/**
+ * Beginners and dealers build while the cushion holds: a beginner on the first
+ * street that can take a house, a dealer finishes one colour before the next.
+ */
 function investSimple(state: MonopolyGameState, player: GamePlayer): BotActionType | null {
   const tiles = getBoardTiles(state.editionId);
-  const reserve = botCashReserve(state) * (levelOf(state) === 'easy' ? 2 : 1.1);
+  const easy = levelOf(state) === 'easy';
+  const reserve = botCashReserve(state) * (easy ? 1.25 : 1.1);
+  const standing = (tileId: number) => tilesOfSet(tiles, tiles[tileId]).reduce((sum, t) => sum + (state.ownership[t.id]?.houses ?? 0), 0);
+  let build: number | null = null;
   let redeem: BotActionType | null = null;
   for (const [key, own] of Object.entries(state.ownership)) {
     const tileId = Number(key);
     const tile = tiles[tileId];
     if (!tile || own.ownerId !== player.id) continue;
     if (tile.houseCost && player.money - tile.houseCost >= reserve && !getBuildBlockReason(state, tileId, player.id)) {
-      return { type: 'build', tileId };
+      if (build === null || (!easy && standing(tileId) > standing(build))) build = tileId;
     }
     if (own.mortgaged && !redeem && player.money - tile.price * 0.55 >= reserve * 1.5) redeem = { type: 'mortgage', tileId };
   }
-  return redeem;
+  return build === null ? redeem : buildStep(state, player, build, reserve);
 }
 
 /** Plays a bot's decision; the same in the browser and on the server. */
@@ -611,8 +785,12 @@ export function applyBotAction(state: MonopolyGameState, action: BotActionType):
       return botProposeTrade(state, action.playerId);
     case 'trade_decline':
       return declineTrade(state, action.playerId);
+    case 'trade_counter':
+      return botCounterOffer(state, action.playerId);
     case 'build':
       return buildHouse(state, action.tileId);
+    case 'build_round':
+      return buildHouseRound(state, action.tileId);
     case 'mortgage':
       return toggleMortgage(state, action.tileId);
     case 'end_turn':
