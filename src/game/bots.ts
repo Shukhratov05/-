@@ -264,15 +264,24 @@ export function findBotTradeProposal(state: MonopolyGameState, botId: string): P
   return deal;
 }
 
-/** Rounds a person is left alone after a bot's offer, whoever made it. */
+/** Rounds a person is left alone after the first offer of a bot, whoever made it; each next one adds a round. */
 const PERSON_OFFER_GAP = 3;
 
-/** May this bot ask that rival for the street now? A person is asked rarely, and for one street by one bot at a time. */
+/**
+ * May this bot ask that rival for the street now? A person is asked rarely,
+ * for one street by one bot at a time, and after every no the pause before
+ * the next question about that street gets longer.
+ */
 function mayAsk(state: MonopolyGameState, bot: GamePlayer, rival: GamePlayer, tileId: number): boolean {
   const since = (key: string) => state.turnNumber - lastOffer(state, key);
   const { repeat } = botTuning(state);
   if (since(`${bot.id}:${tileId}`) < repeat) return false;
-  return rival.isBot || (since(`person:${rival.id}`) >= PERSON_OFFER_GAP && since(`asked:${rival.id}:${tileId}`) >= repeat);
+  if (rival.isBot) return true;
+  const times = (key: string) => state.botTradeAttempts?.[`times:${key}`] ?? 0;
+  return (
+    since(`person:${rival.id}`) >= PERSON_OFFER_GAP - 1 + times(rival.id) &&
+    since(`asked:${rival.id}:${tileId}`) >= repeat * times(`${rival.id}:${tileId}`)
+  );
 }
 
 /**
@@ -422,14 +431,23 @@ export function botProposeTrade(prevState: MonopolyGameState, botId: string): Mo
   const next = proposeTrade(prevState, input);
   const marked = next === prevState ? { ...prevState } : next;
   const round = marked.turnNumber;
-  const person = !marked.players.find((p) => p.id === input.toPlayerId)?.isBot;
+  const before = marked.botTradeAttempts ?? {};
+  const { toPlayerId, requestTileIds } = input;
+  const person = !marked.players.find((p) => p.id === toPlayerId)?.isBot;
   marked.botTradeAttempts = {
-    ...(marked.botTradeAttempts ?? {}),
+    ...before,
     table: round,
     [`turn:${botId}`]: round,
-    [`${botId}:${input.requestTileIds[0]}`]: round,
-    ...(person ? { [`person:${input.toPlayerId}`]: round, [`asked:${input.toPlayerId}:${input.requestTileIds[0]}`]: round } : {}),
+    [`${botId}:${requestTileIds[0]}`]: round,
   };
+  if (person) {
+    marked.botTradeAttempts[`person:${toPlayerId}`] = round;
+    marked.botTradeAttempts[`times:${toPlayerId}`] = (before[`times:${toPlayerId}`] ?? 0) + 1;
+    for (const id of requestTileIds) {
+      marked.botTradeAttempts[`asked:${toPlayerId}:${id}`] = round;
+      marked.botTradeAttempts[`times:${toPlayerId}:${id}`] = (before[`times:${toPlayerId}:${id}`] ?? 0) + 1;
+    }
+  }
   return marked;
 }
 

@@ -195,6 +195,28 @@ test('a bot waits for the answer of a person; if none comes in time it plays on'
   assert.notEqual(chooseBotAction(s)?.type, 'trade_propose', 'the same offer does not come again at once');
 });
 
+test('a person who keeps saying no is asked for the same street less and less often', () => {
+  let s = withPerson(table('normal'));
+  own(s, [16, 18, 21], 'b0');
+  own(s, [19, 23, 24], 'b1');
+  const asked: Array<{ round: number; street: number }> = [];
+  for (s.turnNumber = 6; s.turnNumber <= 35; s.turnNumber++) {
+    s.phase = 'awaiting_end_turn';
+    const a = chooseBotAction(s)!;
+    if (a.type !== 'trade_propose') continue;
+    s = applyBotAction(s, a);
+    asked.push({ round: s.turnNumber, street: s.pendingTrade!.requestTileIds[0] });
+    s = declineTrade(s, 'b1');
+  }
+  assert.ok(asked.length >= 2 && asked.length <= 6, JSON.stringify(asked));
+  const gaps = asked.slice(1).map((x, i) => x.round - asked[i].round);
+  assert.ok(gaps.every((gap, i) => gap >= 3 + i), gaps.join());
+  for (const { street } of asked) {
+    const rounds = asked.filter((x) => x.street === street).map((x) => x.round);
+    assert.ok(rounds.every((r, i) => i === 0 || r - rounds[i - 1] >= 6 * i), `${street}: ${rounds}`);
+  }
+});
+
 test('the leader does not get the last street of a colour from a player who has nothing to lose', () => {
   for (const level of ['normal', 'hard'] as const) {
     const s = withPerson(table(level));
