@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { getBoardTiles } from './catalog';
 import assert from 'node:assert/strict';
+import { cardPauseMs } from './drawnCards';
 import {
   BANK_HOUSES,
   canManageAssetsNow,
@@ -340,4 +341,30 @@ test('a match saved with the old seat colours is repainted, a new one is left al
   refreshPlayerColors(s);
   assert.deepEqual(s.players.map((p) => p.color), fresh);
   refreshPlayerColors(null); // a lobby has no match yet
+});
+
+test('a card that moved the figure on stays on the table with what it brought', () => {
+  let s = makeGame();
+  s.players[0].position = 4;
+  s.players[0].money = 50000;
+  s = rollDiceAndMove(s, [1, 2], 10);
+  assert.equal(s.lastCard, null, 'the landing that follows clears the last card');
+  assert.deepEqual(s.draws?.map((d) => [d.card.id, d.playerId, d.cash]), [['c11', 'p1', 0]]);
+  s.phase = 'awaiting_roll';
+  s = rollDiceAndMove(s, [1, 1]);
+  assert.ok(!s.draws?.some((d) => d.card.id === 'c11'), 'the next throw clears the table');
+});
+
+test('bots wait while people read their card, but never longer than the card lies open', () => {
+  const s = makeGame();
+  const card = { id: 'x', deck: 'chance' as const, title: 'x', description: 'x' };
+  s.players[0].isBot = true;
+  s.draws = [{ card, playerId: 'p1', cash: 0 }];
+  s.drawnAt = 1_000_000;
+  const full = cardPauseMs(s, false, 1_000_000);
+  assert.ok(full > 2000 && full < 5000);
+  assert.equal(cardPauseMs(s, false, 1_000_000 + full), 0);
+  assert.equal(cardPauseMs(s, false, 0), full, 'a clock set back does not stall the match');
+  s.players[0].isBot = false;
+  assert.equal(cardPauseMs(s, false, 1_000_000), 0, 'people end their own turn themselves');
 });

@@ -51,7 +51,7 @@ function makeTwoPlayerGame(mode: 'bots' | 'friends' = 'bots') {
 
 test('rolling dice moves token, buys property, and detects rare combos', () => {
   let state = makeTwoPlayerGame('bots');
-  // Roll 1+2=3 -> lands on tile 3 (Тверская Сити, cyan property)
+  // Roll 1+2=3 -> lands on tile 3 (a brown street)
   state = rollDiceAndMove(state, [1, 2]);
   assert.equal(state.players[0].position, 3);
   assert.equal(state.phase, 'awaiting_buy');
@@ -162,7 +162,7 @@ test('rare combo detection identifies double 1-1 and lucky 7', () => {
   assert.equal(detectRareDiceCombo(2, 3, 0, p), null);
 });
 
-test('all 4 official Monopoly editions have 40 tiles, official counts, zero overlapping cities, and unique rules', async () => {
+test('all 4 editions have 40 tiles, official counts, zero overlapping cities, and unique rules', async () => {
   const { EDITION_LIST, getBoardTiles } = await import('./catalog');
   assert.equal(EDITION_LIST.length, 4);
 
@@ -247,8 +247,8 @@ test('all 4 official Monopoly editions have 40 tiles, official counts, zero over
 
   // Classic Russia uses ₽ and authentic Moscow streets
   const ruTiles = getBoardTiles('classic_ru');
-  assert.equal(ruTiles[37].name, 'Малая Бронная');
-  assert.equal(ruTiles[39].name, 'ул. Арбат');
+  assert.equal(ruTiles[37].name, 'Санкт-Петербург');
+  assert.equal(ruTiles[39].name, 'Москва');
 });
 
 test('Chance moveSteps resolves destination tile and early finish picks richest player', async () => {
