@@ -719,6 +719,8 @@ function settleDebt(state: MonopolyGameState): void {
   state.jailExitRoll = null;
   const current = state.players[state.currentPlayerIndex];
   if (roll && current && !current.bankrupt) {
+    // the debt phase ends here: left on, the new cell would wait for a debtor who no longer exists
+    state.phase = 'awaiting_roll';
     walkToken(state, current, roll);
     return;
   }
