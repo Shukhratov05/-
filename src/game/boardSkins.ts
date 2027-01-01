@@ -165,3 +165,33 @@ export function getBoardSkin(boardId: string): BoardSkin {
 export function boardPhotos(skin: BoardSkin): string[] {
   return [skin.frame.photo?.file, skin.centre.photo, skin.centre.maps, skin.cell.photo?.file].filter((f): f is string => Boolean(f));
 }
+
+/**
+ * Cells that are not streets are printed on coloured plates, so the eye finds them
+ * at once: the decks in the colour of their cards, airports in steel, power in gold.
+ */
+export interface SpecialPlate {
+  ground: string;
+  ink: string;
+  icon: string;
+  /** Light round the cell: a card waits there. */
+  glow?: string;
+}
+
+export function specialPlate(kind: string, skin: BoardSkin): SpecialPlate | null {
+  const { light } = skin.cell;
+  switch (kind) {
+    case 'chance':
+    case 'treasury': {
+      const ground = skin.decks[kind];
+      return { ground, ink: '#FFFFFF', icon: '#FFD77A', glow: kind === 'chance' ? '#FF8A5C' : '#6FB6FF' };
+    }
+    case 'station':
+      // against the cells around it: dark steel on paper, light steel on a dark board
+      return light ? { ground: '#33425B', ink: '#FFFFFF', icon: '#FFFFFF' } : { ground: '#8DA3C2', ink: '#060C16', icon: '#0E2347' };
+    case 'utility':
+      return { ground: light ? '#EDBE45' : '#CF9A2C', ink: '#1E1302', icon: light ? '#7A3D00' : '#4A2200' };
+    default:
+      return null;
+  }
+}

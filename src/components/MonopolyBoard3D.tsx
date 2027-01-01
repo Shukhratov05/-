@@ -893,7 +893,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         face = { key: faceKey, tex };
         cellFacesRef.current.set(tile.id, face);
       }
-      const mesh = new THREE.Mesh(parts.geometry, [parts.side, parts.face(face.tex)]);
+      const mesh = new THREE.Mesh(parts.geometry, [parts.side, parts.face(face.tex, tile.kind === 'chance' || tile.kind === 'treasury')]);
       const center = getTileWorldCenter(tile);
       mesh.position.set(center.x, BOARD_TOP_Y - 0.08, center.z);
       mesh.receiveShadow = true;

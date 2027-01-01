@@ -306,16 +306,16 @@ export function buildTableBoard(
 }
 
 /** Sides and top of a cell; every cell of a board shares them, only the printed face differs. */
-export function cellParts(skin: BoardSkin, pitch: number): { geometry: THREE.BufferGeometry; side: THREE.Material; face: (map: THREE.Texture) => THREE.Material } {
+export function cellParts(skin: BoardSkin, pitch: number): { geometry: THREE.BufferGeometry; side: THREE.Material; face: (map: THREE.Texture, lit?: boolean) => THREE.Material } {
   return {
     geometry: boxWithTop(pitch - 0.012, 0.16, pitch - 0.012),
     side: new THREE.MeshStandardMaterial({ color: skin.cell.edge, roughness: 0.7 }),
-    face: (map) =>
+    face: (map, lit = false) =>
       new THREE.MeshStandardMaterial({
         map,
         emissive: '#FFFFFF',
         emissiveMap: map,
-        emissiveIntensity: skin.cell.glow,
+        emissiveIntensity: lit ? Math.max(0.5, skin.cell.glow) : skin.cell.glow,
         roughness: 0.62,
         envMapIntensity: 0.04,
       }),

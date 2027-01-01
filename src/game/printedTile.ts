@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DISTRICT_COLORS } from './catalog';
-import type { BoardSkin } from './boardSkins';
+import { specialPlate, type BoardSkin } from './boardSkins';
 import { canvasTexture, photoImage } from './tablePhotos';
 import type { BoardTile } from './types';
 
@@ -159,12 +159,15 @@ export function createPrintedTileTexture(
   canvas.width = canvas.height = CELL_PX;
   const ctx = canvas.getContext('2d')!;
   ctx.scale(CELL_PX / size, CELL_PX / size);
-  ctx.fillStyle = cell.stock;
+  const special = specialPlate(tile.kind, skin);
+  // an owned airport takes the owner's colour like any street and keeps a header in its own
+  const plate = ownerColor ? null : special;
+  ctx.fillStyle = plate?.ground ?? cell.stock;
   ctx.fillRect(0, 0, size, size);
   // paper grain; the same for the same cell, so a redraw does not flicker
   let seed = tile.id * 7919 + 17;
   const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  const photo = cell.photo && photoImage(cell.photo.file);
+  const photo = !plate && cell.photo && photoImage(cell.photo.file);
   if (photo) {
     // stone shows through the print, another piece of it in every cell
     const cut = photo.naturalWidth * 0.5;
@@ -184,6 +187,10 @@ export function createPrintedTileTexture(
   }
 
   const corner = tile.side === 'corner';
+  if (ownerColor && special) {
+    ctx.fillStyle = special.ground;
+    ctx.fillRect(0, 0, size, 216);
+  }
   let y = 0;
   if (tile.group) {
     ctx.fillStyle = DISTRICT_COLORS[tile.group].hex;
@@ -206,7 +213,8 @@ export function createPrintedTileTexture(
     ctx.save();
     ctx.translate(size / 2, amount ? 122 : corner ? 190 : 180);
     ctx.scale(amount ? 0.82 : corner ? 1.15 : 1.1, amount ? 0.82 : corner ? 1.15 : 1.1);
-    drawIcon(ctx, tile, cell.light ? ICONS.light : ICONS.dark);
+    const inks = cell.light ? ICONS.light : ICONS.dark;
+    drawIcon(ctx, tile, special ? { ...inks, red: special.icon, blue: special.icon, steel: special.icon, amber: special.icon, lock: special.ground } : inks);
     ctx.restore();
   }
 
@@ -216,14 +224,25 @@ export function createPrintedTileTexture(
   const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
   if (widest > size - 40) font = Math.floor((font * (size - 40)) / widest);
   ctx.font = `700 ${font}px ${corner ? SERIF : NARROW}`;
-  ctx.fillStyle = cell.ink;
+  ctx.fillStyle = plate?.ink ?? cell.ink;
   const nameY = icon ? (amount ? 292 : corner ? 412 : 404) : y + (lines.length > 1 ? 72 : 118);
   lines.forEach((l, i) => ctx.fillText(l, size / 2, nameY + i * font * 0.94, size - 24));
 
   if (amount && !mortgaged) {
-    ctx.fillStyle = tile.taxAmount ? cell.tax : cell.price;
+    ctx.fillStyle = tile.taxAmount ? cell.tax : plate?.ink ?? cell.price;
     ctx.font = `700 112px ${NARROW}`;
     ctx.fillText(amount, size / 2, 428, size - 40);
+  }
+
+  if (plate?.glow) {
+    // light from under the edge
+    for (const [width, alpha] of [[84, 0.25], [54, 0.4], [28, 1]] as const) {
+      ctx.strokeStyle = plate.glow;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = width;
+      ctx.strokeRect(0, 0, size, size);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // printed outline, or the owner's frame
