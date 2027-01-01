@@ -5,16 +5,18 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Landmark, Plane, TrainFront, X, Zap } from 'lucide-react';
-import { imageUrl, type BoardSkin } from '../game/boardSkins';
+import { imageUrl, specialPlate, type BoardSkin } from '../game/boardSkins';
 import { fitFont, fitTileName } from '../game/boardCamera';
 import { DISTRICT_COLORS, getBoardTiles } from '../game/catalog';
 import { calculateNetWorth, calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
+import { stepMs } from '../game/pacing';
 import { GAME_NAME } from '../game/themes';
 import type { BoardTile, DrawnCardRecord, GamePlayer, MonopolyGameState } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
 import { FeedText } from './FeedLine';
 import { FortuneCard } from './FortuneCard';
-import { NeonDiceFace, TokenFigure } from './IconsAndSprites';
+import { TokenFigure } from './IconsAndSprites';
+import { TelegramDiceCube } from './TelegramDiceCube';
 import { ChestMark, CornerMark, HotelMark, HouseMark } from './TableIcons';
 
 const TILE_COUNT = 40;
@@ -108,7 +110,7 @@ function tokenSpot(tile: BoardTile): { x: number; y: number; along: 'x' | 'y' } 
 }
 
 /** Positions that follow the game step by step, so tokens walk over the board. */
-export function useSteppedPositions(players: GamePlayer[], waitingId?: string | null): Record<string, number> {
+export function useSteppedPositions(players: GamePlayer[], waitingId?: string | null, fast = false): Record<string, number> {
   const [shown, setShown] = useState<Record<string, number>>(() =>
     Object.fromEntries(players.map((p) => [p.id, p.position]))
   );
@@ -121,23 +123,22 @@ export function useSteppedPositions(players: GamePlayer[], waitingId?: string | 
         const jump = shown[p.id] === undefined || (p.inJail && p.position === 10) || steps > 14;
         return setTimeout(
           () => setShown((prev) => ({ ...prev, [p.id]: jump ? p.position : (from + 1) % TILE_COUNT })),
-          jump ? 30 : 110
+          jump ? 30 : stepMs(fast)
         );
       });
     return () => timers.forEach(clearTimeout);
-  }, [players, shown, waitingId]);
+  }, [players, shown, waitingId, fast]);
   return shown;
 }
 
-function SpecialIcon({ tile, size, onLight = false }: { tile: BoardTile; size: number; onLight?: boolean }) {
-  const color = tileAccent(tile, onLight);
+function SpecialIcon({ tile, size, onLight = false, color = tileAccent(tile, onLight), solid = false }: { tile: BoardTile; size: number; onLight?: boolean; color?: string; /** Filled: thin lines get lost in a small cell. */ solid?: boolean }) {
   const cls = 'shrink-0';
   switch (tile.kind) {
     case 'station':
-      if (tile.country === 'Вокзал') return <TrainFront className={cls} style={{ color, width: size, height: size }} />;
-      return <Plane className={cls} style={{ color, width: size, height: size }} />;
+      if (tile.country === 'Вокзал') return <TrainFront className={cls} style={{ color, width: size, height: size }} strokeWidth={solid ? 2.6 : 2} />;
+      return <Plane className={cls} style={{ color, width: size, height: size }} fill={solid ? 'currentColor' : 'none'} />;
     case 'utility':
-      return <Zap className={cls} style={{ color, width: size, height: size }} />;
+      return <Zap className={cls} style={{ color, width: size, height: size }} fill={solid ? 'currentColor' : 'none'} />;
     case 'treasury':
       return <ChestMark className={cls} style={{ color, width: size, height: size }} />;
     case 'tax':
@@ -191,7 +192,9 @@ const Cell = React.memo(function Cell({
   const corner = tile.side === 'corner';
   const vertical = tile.side === 'left' || tile.side === 'right';
   const k = Math.max(1, unit / 36); // desktop cells are larger: bands and houses grow with them
-  const band = corner ? 0 : (houses > 0 ? 9 : 5) * k;
+  // airports and power stations carry their sign in the band, where streets have the colour
+  const sign = tile.kind === 'station' || tile.kind === 'utility';
+  const band = corner ? 0 : (sign ? 13 : houses > 0 ? 9 : 5) * k;
   const fontWidth = CELL_FONT_WIDTH;
   const fontMax = Math.max(11.5, Math.min(17, unit * 0.27));
   const long = unit * CORNER_FR;
@@ -219,7 +222,10 @@ const Cell = React.memo(function Cell({
   const icon = !corner && !tile.group && tile.price === 0;
   const { cell } = skin;
   const light = cell.light;
-  const accent = tileAccent(tile, light);
+  const plate = specialPlate(tile.kind, skin);
+  const printed = plate && !ownerColor ? plate : null; // an owned one takes the owner's colour like any street
+  const ink = printed?.ink ?? cell.ink;
+  const accent = plate?.ground ?? tileAccent(tile, light);
   const bandSide = { top: 'bottom', bottom: 'top', left: 'right', right: 'left', corner: 'top' }[tile.side];
   const pad = { [`padding${bandSide[0].toUpperCase()}${bandSide.slice(1)}`]: band } as React.CSSProperties;
 
@@ -229,27 +235,29 @@ const Cell = React.memo(function Cell({
       onClick={() => onTap(tile.id)}
       aria-label={`${tile.name}${tile.price ? `, цена ${tile.price}` : ''}${ownerColor ? `, рента ${rent}` : ''}`}
       data-tile={tile.id}
-      className={`pb-cell relative overflow-hidden rounded-[var(--pb-cell-radius)] transition-opacity duration-200 ${dimmed ? 'opacity-25' : ''} ${
+      className={`pb-cell relative overflow-hidden rounded-[var(--pb-cell-radius)] ${plate?.glow ? 'pb-cell-glow' : ''} transition-opacity duration-200 ${dimmed ? 'opacity-25' : ''} ${
         state === 'pending' ? 'phone-cell-pending' : ''
       }`}
       style={{
         gridRow: tile.gridRow + 1,
         gridColumn: tile.gridCol + 1,
-        backgroundColor: cell.stock,
+        backgroundColor: printed?.ground ?? cell.stock,
         backgroundImage: [
+          // a lit enamel plate rather than a flat patch
+          printed && 'radial-gradient(120% 90% at 50% 20%, rgba(255,255,255,0.24), transparent 60%)',
           ownerColor &&
             (mortgaged
               ? `repeating-linear-gradient(135deg, ${ownerColor}40 0 4px, transparent 4px 9px)`
               : `linear-gradient(${ownerColor}${light ? '66' : '78'}, ${ownerColor}${light ? '66' : '78'})`),
           // stone shows through the print
-          cell.photo && `linear-gradient(${veil(cell.stock, cell.photo.strength)}, ${veil(cell.stock, cell.photo.strength)}), url(${imageUrl(cell.photo.file)})`,
+          !printed && cell.photo && `linear-gradient(${veil(cell.stock, cell.photo.strength)}, ${veil(cell.stock, cell.photo.strength)}), url(${imageUrl(cell.photo.file)})`,
         ]
           .filter(Boolean)
           .join(', '),
         backgroundPosition: `${tile.id * 37}px ${tile.id * 53}px`,
         boxShadow: `inset 0 0 0 ${state || ownerColor ? 1.5 : 1}px ${
-          state === 'peek' ? cell.ink : state ? 'var(--t-accent)' : ownerColor ?? `${cell.rule}${light ? '59' : '80'}`
-        }`,
+          state === 'peek' ? cell.ink : state ? 'var(--t-accent)' : ownerColor ?? (printed ? 'rgba(255,255,255,0.35)' : `${cell.rule}${light ? '59' : '80'}`)
+        }${plate?.glow ? `, 0 0 8px 2px ${plate.glow}` : ''}`,
         ...pad,
       }}
     >
@@ -257,11 +265,12 @@ const Cell = React.memo(function Cell({
         <span
           className={`absolute flex items-center justify-center gap-[2px] ${vertical ? 'flex-col' : ''}`}
           style={{
-            backgroundColor: accent,
+            backgroundColor: printed ? 'transparent' : accent,
             [bandSide]: 0,
             ...(vertical ? { top: 0, bottom: 0, width: band } : { left: 0, right: 0, height: band }),
           }}
         >
+          {sign && plate && <SpecialIcon tile={tile} size={band * 0.92} color={plate.icon} solid />}
           {houses > 0 && houses < 5
             ? Array.from({ length: houses }, (_, i) => (
                 <span key={i} className="pb-house rounded-[1px]" style={{ width: 5 * k, height: 5 * k }} />
@@ -276,12 +285,12 @@ const Cell = React.memo(function Cell({
       )}
       <span className={`absolute inset-0 flex flex-col items-center text-center ${corner ? 'justify-end pb-[3px]' : 'justify-center'}`} style={corner ? undefined : pad}>
         {corner && !busy && <CornerMark kind={tile.kind} size={cellH - name.font - (number ? numberFont : 0) - 12} ink={cell.ink} />}
-        {icon && tile.kind !== 'tax' && <SpecialIcon tile={tile} size={Math.min(26, unit * 0.42)} onLight={light} />}
+        {icon && tile.kind !== 'tax' && <SpecialIcon tile={tile} size={Math.min(30, unit * 0.46)} color={plate?.icon} solid />}
         {name.lines.map((line, i) => (
           <span
             key={i}
             className="font-bold leading-[1.08] whitespace-nowrap"
-            style={{ fontSize: name.font, color: cell.ink }}
+            style={{ fontSize: name.font, color: ink }}
           >
             {line}
           </span>
@@ -291,7 +300,7 @@ const Cell = React.memo(function Cell({
             className="font-mono-num font-bold leading-[1.15] whitespace-nowrap"
             style={{
               fontSize: Math.min(numberFont, textW / (number.length * 0.61 * fontWidth)),
-              color: tile.taxAmount ? cell.tax : tile.kind === 'corner_go' ? cell.salary : ownerColor ? cell.ink : cell.price,
+              color: tile.taxAmount ? cell.tax : tile.kind === 'corner_go' ? cell.salary : ownerColor ? cell.ink : printed ? printed.ink : cell.price,
             }}
           >
             {number}
@@ -498,6 +507,8 @@ type CentreProps = {
   side: number;
   /** The dice are in the hand or still rolling: nothing covers them. */
   rollingAnim: boolean;
+  /** The same, and until the figure stands on its cell: no card covers the walk. */
+  moving: boolean;
   /** In the hand: the result is not known yet. */
   shaking: boolean;
   peek: Peek;
@@ -515,7 +526,7 @@ export function boardNotice({
   gameState,
   localPlayerId,
   side,
-  rollingAnim,
+  moving,
   peek,
   onClosePeek,
   onOpenTileDetails,
@@ -641,7 +652,7 @@ export function boardNotice({
     );
   }
 
-  if (gameState.phase === 'awaiting_buy' && pending && !rollingAnim) {
+  if (gameState.phase === 'awaiting_buy' && pending && !moving) {
     return card(
       `b${pending.id}`,
       <StreetCard
@@ -671,7 +682,7 @@ export function boardNotice({
 
 /** The middle of the board: a card that needs attention, else the cloth with the dice. */
 export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { diceSkinId: string; onRoll: () => void }) {
-  const { gameState, localPlayerId, side, rollingAnim, shaking } = props;
+  const { gameState, localPlayerId, side, rollingAnim, moving, shaking } = props;
   const notice = boardNotice(props);
   if (notice) {
     // the figures on the top side stand a little over the cloth: the card's head stays clear of them
@@ -701,23 +712,21 @@ export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { di
       <div className="flex-1 min-h-0 w-full flex items-center justify-center">
         <button
           type="button"
-          disabled={!myRoll || rollingAnim}
+          disabled={!myRoll || moving}
           onClick={onRoll}
           aria-label={myRoll ? 'Бросить кубики' : 'Последний бросок'}
           data-testid="board-2d-dice-btn"
-          className={`dice-tray flex items-center justify-center ${myRoll && !rollingAnim ? 'phone-dice-ready' : ''}`}
+          className={`dice-tray flex items-center justify-center ${myRoll && !moving ? 'phone-dice-ready' : ''}`}
           style={{ gap: die * 0.28, padding: `${die * 0.24}px ${die * 0.36}px` }}
         >
           {[0, 1].map((i) => (
-            <NeonDiceFace
+            <TelegramDiceCube
               key={i}
               value={gameState.lastDice?.[i] ?? 5 + i}
               diceSkinId={diceSkinId}
               rolling={shaking}
               rollSeq={gameState.lastDiceRollSeq ?? 0}
               dieIndex={i as 0 | 1}
-              canRoll={myRoll}
-              telegram3D
               size={die}
             />
           ))}
@@ -726,7 +735,7 @@ export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { di
       <div className="shrink-0 w-full flex items-center justify-between gap-1">
         <Deck kind="chance" side={side} />
         <div className={`pb-note flex-1 min-w-0 leading-snug line-clamp-4 font-bold ${roomy ? 'text-[18px]' : side < 372 ? 'text-[13px]' : 'text-[14px]'}`}>
-          <span>{rollingAnim ? null : !myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}</span>
+          <span>{rollingAnim ? null : moving && gameState.lastDice ? <b className="animate-bump text-[21px]">Выпало {gameState.lastDice[0] + gameState.lastDice[1]}</b> : !myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}</span>
         </div>
         <Deck kind="treasury" side={side} />
       </div>
@@ -752,6 +761,7 @@ export function Board2D({
   peek,
   onTapTile,
   diceBusy = false,
+  fast = false,
   children,
 }: {
   gameState: MonopolyGameState;
@@ -762,11 +772,12 @@ export function Board2D({
   onTapTile: (tileId: number) => void;
   /** The dice still roll: the figure stays until they lie. */
   diceBusy?: boolean;
+  fast?: boolean;
   /** The middle of the board (BoardCentre). */
   children: React.ReactNode;
 }) {
   const tiles = getBoardTiles(gameState.editionId);
-  const positions = useSteppedPositions(gameState.players, diceBusy ? gameState.players[gameState.currentPlayerIndex]?.id : null);
+  const positions = useSteppedPositions(gameState.players, diceBusy ? gameState.players[gameState.currentPlayerIndex]?.id : null, fast);
   const active = gameState.players[gameState.currentPlayerIndex];
   const unit = (side - 6) / TOTAL_FR;
   const auctionTile = gameState.phase === 'awaiting_auction' ? gameState.auction?.tileId : undefined;

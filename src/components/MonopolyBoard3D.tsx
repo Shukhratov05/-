@@ -14,7 +14,8 @@ import { buildTableScene, createLightRig, type LightRig } from '../game/threeBac
 import { BOARD_TOP_Y, TILE_PITCH, build3DToken, disposeObject3D, getTileWorldCenter } from '../game/threeBoardBuilder';
 import { buildHouse, buildTableBoard, cellParts, ownerStrip } from '../game/threeTableBoard';
 import { DIE_YAW, handPose, planThrow, throwPose, type DiePose, type ThrowPlan } from '../game/diceThrow';
-import { DICE_MS } from '../game/pacing';
+import { DICE_MS, DICE_SHOWN_MS, stepMs } from '../game/pacing';
+import { dicePhotos } from '../game/diceSkins';
 import { build3DDie, getDieQuaternionForValue } from '../game/threeDiceBuilder';
 import {
   ActiveTurnMarker,
@@ -33,6 +34,8 @@ interface MonopolyBoard3DProps {
   boardSkinId: string;
   backgroundSkinId?: string;
   rollingAnim?: boolean;
+  /** Bots are sped up: figures walk faster. */
+  fast?: boolean;
   landscapeRotated?: boolean;
   selectedTileId: number | null;
   onSelectTile: (tileId: number) => void;
@@ -91,6 +94,8 @@ interface TokenEntry {
   hopProgress: number;
   /** The dice land first (time of performance.now()). */
   waitUntil: number;
+  /** Seconds per cell. */
+  stepSec: number;
   /** Scale for the token, smaller when several tokens share a tile */
   baseScale: number;
   /** performance.now() when the token last landed (squash animation), 0 = none */
@@ -123,14 +128,14 @@ function poseOfDie(die: THREE.Object3D, i: 0 | 1): DiePose {
   };
 }
 
-/** Short hops between neighbouring tiles run at this many steps per second */
-const HOP_STEPS_PER_SEC = 7.2;
+/** Close-up on the dice while they are thrown, for the camera that follows a person. */
+const DICE_EYE = { position: new THREE.Vector3(0, 9.5, 10.4), target: new THREE.Vector3(0, 0.3, 3) };
 
 /** Seconds until a token finishes its current hop sequence */
 function remainingHopSec(entry: TokenEntry | undefined): number {
   if (!entry || entry.hopProgress >= 1) return 0;
   const wait = Math.max(0, entry.waitUntil - performance.now()) / 1000;
-  return wait + (entry.hopQueue.length + (1 - entry.hopProgress)) / HOP_STEPS_PER_SEC;
+  return wait + (entry.hopQueue.length + (1 - entry.hopProgress)) * entry.stepSec;
 }
 
 /** Rotation so a token (modelled facing +Z) looks along the direction of travel */
@@ -165,6 +170,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   boardSkinId,
   backgroundSkinId = 'bg_walnut',
   rollingAnim = false,
+  fast = false,
   landscapeRotated = false,
   selectedTileId,
   onSelectTile,
@@ -200,6 +206,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
   const [, setPhotosVersion] = useState(0);
   const boardReady = hasPhotos(boardPhotos(skin));
   const sceneReady = hasPhotos(scenePhotos(tableScene));
+  // the dice of everyone at the table: they change hands with every turn
+  const diceKey = [...new Set(gameState.players.map((p) => p.equipped.dice))].join();
   useEffect(() => {
     let mounted = true;
     const done = () => {
@@ -207,10 +215,12 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     };
     if (!boardReady) void loadPhotos(boardPhotos(skin)).then(done);
     if (!sceneReady) void loadPhotos(scenePhotos(tableScene)).then(done);
+    const dice = diceKey.split(',').flatMap(dicePhotos);
+    if (!hasPhotos(dice)) void loadPhotos(dice).then(done);
     return () => {
       mounted = false;
     };
-  }, [skin, tableScene, boardReady, sceneReady]);
+  }, [skin, tableScene, boardReady, sceneReady, diceKey]);
   const [contextLost, setContextLost] = useState(false);
 
   const onSelectTileRef = useRef(onSelectTile);
@@ -255,6 +265,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
 
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
   const activeDiceSkin = activePlayer?.equipped.dice || 'dice_ivory';
+  const diceReady = hasPhotos(dicePhotos(activeDiceSkin));
   const lastDie1 = gameState.lastDice?.[0] ?? 5;
   const lastDie2 = gameState.lastDice?.[1] ?? 6;
   const rollSeq = gameState.lastDiceRollSeq ?? 0;
@@ -287,7 +298,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     boardDice: {
       d1: THREE.Mesh;
       d2: THREE.Mesh;
-      skinId: string;
+      look: string;
       motion: DiceMotion | null;
     } | null;
     highlightMesh: THREE.Mesh;
@@ -496,7 +507,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
       boardDice: null as {
         d1: THREE.Mesh;
         d2: THREE.Mesh;
-        skinId: string;
+        look: string;
         motion: DiceMotion | null;
       } | null,
       highlightMesh,
@@ -524,7 +535,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           needsMoreFrames = true;
         } else if (entry.hopProgress < 1) {
           const isShortStep = entry.hopQueue.length > 0 || entry.fromPos.distanceTo(entry.toPos) < 2.2;
-          const speed = isShortStep ? HOP_STEPS_PER_SEC : 2.6;
+          const speed = isShortStep ? 1 / entry.stepSec : 2.6;
           entry.hopProgress = Math.min(1, entry.hopProgress + (isSoftwareGl ? 0.65 : dt * speed));
           const t = entry.hopProgress;
           const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -597,7 +608,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
             placeDie(die, i as 0 | 1, plan ? throwPose(plan, ms) : handPose(m.from[i], i as 0 | 1, ms));
           });
           // the result may be late over the network, but not lost for good
-          if (ms > (m.plans ? DICE_MS : 4000)) bd.motion = null;
+          if (ms > (m.plans ? DICE_SHOWN_MS : 4000)) bd.motion = null;
           needsMoreFrames = true;
         }
       }
@@ -614,8 +625,23 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         }
       }
 
-      // 3. Smooth camera preset transitions; the eye stays on the dice until they lie still
-      if (!ctxObj.boardDice?.motion && ctxObj.cameraGoalPos && ctxObj.cameraGoalTarget) {
+      // 3. Smooth camera preset transitions; first the dice, close enough
+      // to read, then the figure on its way
+      const person = !gameStateRef.current.players[gameStateRef.current.currentPlayerIndex]?.isBot;
+      if (ctxObj.boardDice?.motion) {
+        if (person && cameraPresetRef.current === 'follow') {
+          camera.position.set(
+            THREE.MathUtils.damp(camera.position.x, DICE_EYE.position.x, 7, dt),
+            THREE.MathUtils.damp(camera.position.y, DICE_EYE.position.y, 7, dt),
+            THREE.MathUtils.damp(camera.position.z, DICE_EYE.position.z, 7, dt)
+          );
+          controls.target.set(
+            THREE.MathUtils.damp(controls.target.x, DICE_EYE.target.x, 7, dt),
+            THREE.MathUtils.damp(controls.target.y, DICE_EYE.target.y, 7, dt),
+            THREE.MathUtils.damp(controls.target.z, DICE_EYE.target.z, 7, dt)
+          );
+        }
+      } else if (ctxObj.cameraGoalPos && ctxObj.cameraGoalTarget) {
         if (isSoftwareGl) {
           camera.position.copy(ctxObj.cameraGoalPos);
           controls.target.copy(ctxObj.cameraGoalTarget);
@@ -867,7 +893,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         face = { key: faceKey, tex };
         cellFacesRef.current.set(tile.id, face);
       }
-      const mesh = new THREE.Mesh(parts.geometry, [parts.side, parts.face(face.tex)]);
+      const mesh = new THREE.Mesh(parts.geometry, [parts.side, parts.face(face.tex, tile.kind === 'chance' || tile.kind === 'treasury')]);
       const center = getTileWorldCenter(tile);
       mesh.position.set(center.x, BOARD_TOP_Y - 0.08, center.z);
       mesh.receiveShadow = true;
@@ -929,7 +955,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skin, gameState.editionId, ownershipSignature, gameState.currencySymbol, fontsVersion, boardReady]);
 
-  // Sync live 3D engraved dice sitting on the board's inner court
+  // The two dice on the cloth
   useEffect(() => {
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
@@ -942,15 +968,18 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     const thrown = rollSeq !== diceSeqRef.current;
     diceSeqRef.current = rollSeq;
 
-    const fresh = !ctx.boardDice || ctx.boardDice.skinId !== activeDiceSkin;
+    const look = `${activeDiceSkin}|${diceReady}`;
+    const fresh = !ctx.boardDice || ctx.boardDice.look !== look;
     if (fresh) {
+      const old = ctx.boardDice;
       disposeObject3D(ctx.diceGroup);
       ctx.diceGroup.clear();
       const [d1, d2] = [0, 1].map(() => build3DDie(activeDiceSkin, DIE_EDGE, ctx.maxAnisotropy));
       ctx.diceGroup.add(d1, d2);
       placeDie(d1, 0, rest(0));
       placeDie(d2, 1, rest(1));
-      ctx.boardDice = { d1, d2, skinId: activeDiceSkin, motion: null };
+      // the pictures may arrive while the dice roll: the new pair goes on from there
+      ctx.boardDice = { d1, d2, look, motion: old?.motion ?? null };
     }
     const dice = ctx.boardDice!;
     const meshes = [dice.d1, dice.d2];
@@ -965,7 +994,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
     }
 
     ctx.requestRender();
-  }, [activeDiceSkin, lastDie1, lastDie2, rollSeq, rollingAnim]);
+  }, [activeDiceSkin, diceReady, lastDie1, lastDie2, rollSeq, rollingAnim]);
 
   useEffect(() => {
     sceneCtxRef.current?.requestRender();
@@ -1027,6 +1056,7 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
           hopStepIdx: 0,
           hopProgress: 1,
           waitUntil: 0,
+          stepSec: stepMs(fast) / 1000,
         };
         ctx.tokenObjects.set(p.id, entry);
       } else if (entry.currentTile !== p.position) {
@@ -1036,7 +1066,8 @@ export const MonopolyBoard3D: React.FC<MonopolyBoard3DProps> = ({
         const forwardSteps = (p.position - prevTile + tiles.length) % tiles.length;
         const isDirectTeleport = (p.inJail && p.position === 10) || forwardSteps === 0 || forwardSteps > 15;
         entry.currentTile = p.position;
-        entry.waitUntil = ctx.isSoftwareGl ? 0 : (ctx.boardDice?.motion?.plans ? ctx.boardDice.motion.since + DICE_MS : 0);
+        entry.waitUntil = ctx.isSoftwareGl ? 0 : (ctx.boardDice?.motion?.plans ? ctx.boardDice.motion.since + DICE_SHOWN_MS : 0);
+        entry.stepSec = stepMs(fast) / 1000;
         entry.hopStepIdx = 0;
         if (isDirectTeleport || ctx.isSoftwareGl) {
           entry.fromPos.copy(entry.group.position);

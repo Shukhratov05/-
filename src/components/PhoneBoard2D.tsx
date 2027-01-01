@@ -61,6 +61,8 @@ export interface PhoneBoard2DProps {
   online: boolean;
   /** The dice are in the hand or still rolling. */
   rollingAnim: boolean;
+  /** The same, and until the figure stands on its cell. */
+  moving: boolean;
   /** The local player shakes the dice, the result is not known yet. */
   shaking: boolean;
   jailBail: number;
@@ -109,7 +111,7 @@ export interface PhoneBoard2DProps {
 }
 
 export function PhoneBoard2D(props: PhoneBoard2DProps) {
-  const { gameState, localPlayerId, rollingAnim } = props;
+  const { gameState, localPlayerId, rollingAnim, moving } = props;
   const tiles = getBoardTiles(gameState.editionId);
   const cur = gameState.currencySymbol || 'M';
   const me = gameState.players.find((p) => p.id === localPlayerId);
@@ -190,11 +192,11 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   const primary = `${bid} ${props.sideways ? 'basis-full' : ''}`;
   const secondary = `btn-theme-surface min-h-[54px] px-3 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 ${props.sideways ? 'grow' : ''}`;
   let actions: React.ReactNode;
-  if (rollingAnim && isMyTurn) {
-    // the result is still rolling: nothing to decide yet
+  if (moving && isMyTurn) {
+    // the dice roll, then the figure walks: nothing to decide yet
     actions = (
       <button type="button" className={primary} disabled>
-        <DicePairIcon className="w-6 h-6" /> Бросаем…
+        <DicePairIcon className="w-6 h-6" /> {rollingAnim ? 'Бросаем…' : 'Идём…'}
       </button>
     );
   } else if (myDebt) {
@@ -446,12 +448,13 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     </div>
   );
 
-  const openCard = useDrawnCard(gameState, localPlayerId, rollingAnim, Boolean(props.botsFast));
+  const openCard = useDrawnCard(gameState, localPlayerId, moving, Boolean(props.botsFast));
   const centre = {
     gameState,
     localPlayerId,
     side,
     rollingAnim,
+    moving,
     shaking: props.shaking,
     peek,
     onClosePeek: () => setPeek(null),
@@ -465,13 +468,24 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   const notice = flat ? null : boardNotice(centre);
   const board = flat ? (
     stage.w > 0 && (
-      <Board2D gameState={gameState} skin={props.skin} side={side} peek={peek} onTapTile={tapTile} diceBusy={rollingAnim}>
+      <Board2D gameState={gameState} skin={props.skin} side={side} peek={peek} onTapTile={tapTile} diceBusy={rollingAnim} fast={Boolean(props.botsFast)}>
         <BoardCentre {...centre} diceSkinId={props.diceSkinId} onRoll={props.onRoll} />
       </Board2D>
     )
   ) : (
     <div className={`pb-view relative flex-1 min-h-0 ${sideways || viewMode === 'track' ? 'w-full' : 'pb-view-wide w-[calc(100%+12px)]'}`}>
       {props.renderBoard(peek?.kind === 'tile' ? peek.id : null, tapTile)}
+      {moving && !rollingAnim && gameState.lastDice && viewMode === '3d' && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center" role="status">
+          <div className="paper animate-deal rounded-xl px-5 py-2 text-center" data-testid="roll-result">
+            <div className="text-[13px] leading-tight">{isMyTurn ? 'Вам выпало' : `${active?.name}: выпало`}</div>
+            <div className="font-display font-extrabold text-[30px] leading-none mt-0.5">{gameState.lastDice[0] + gameState.lastDice[1]}</div>
+            <div className="font-mono-num text-[12.5px] leading-tight mt-0.5">
+              {gameState.lastDice[0]} + {gameState.lastDice[1]}
+            </div>
+          </div>
+        </div>
+      )}
       {notice && (
         <div className="pointer-events-none absolute inset-x-0 bottom-2 z-30 flex justify-center px-3">
           <div className="pointer-events-auto w-full max-w-[300px]" style={openCard.draw || gameState.phase !== 'awaiting_debt' ? { height: Math.min(290, stage.h * 0.56) } : undefined}>
@@ -512,7 +526,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     </span>
   );
   const hint = (otherwise: React.ReactNode) => (
-    <DecisionHint gameState={gameState} localPlayerId={localPlayerId} quiet={rollingAnim} otherwise={otherwise} />
+    <DecisionHint gameState={gameState} localPlayerId={localPlayerId} quiet={moving} otherwise={otherwise} />
   );
 
   // Actions: always here, under the thumb

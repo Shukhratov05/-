@@ -370,7 +370,7 @@ test('bots wait while people read their card, but never longer than the card lie
   s.draws = [{ card, playerId: 'p1', cash: 0 }];
   s.drawnAt = 1_000_000;
   const full = tablePauseMs(s, false, 1_000_000);
-  assert.ok(full > 2000 && full < 5000);
+  assert.ok(full > 4000 && full < 7000);
   assert.equal(tablePauseMs(s, false, 1_000_000 + full), 0);
   assert.equal(tablePauseMs(s, false, 0), full, 'a clock set back does not stall the match');
   s.players[0].isBot = false;

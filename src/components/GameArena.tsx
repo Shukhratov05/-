@@ -54,7 +54,7 @@ import {
   PropertyQuickActionModal,
   QuickPropertyActionKind,
 } from './PropertyQuickActionModal';
-import { DICE_SHOWN_MS } from '../game/pacing';
+import { arrivalMs, DICE_SHOWN_MS } from '../game/pacing';
 import { RareComboOverlay } from './RareComboOverlay';
 import { GameOverModal, PauseModal } from './StatusModals';
 import { TableMoments } from './TableMoments';
@@ -65,14 +65,16 @@ import { TradeOutlookHint } from './ProHints';
 /** Pause before an idle turn ends by itself. */
 const AUTO_END_TURN_MS = 2600;
 
-/** True from the throw until the numbers can be read. */
-function useDiceRolling(seq: number): boolean {
-  const [landed, setLanded] = useState(seq);
+/** True for `ms` after a throw. */
+function useSinceThrow(seq: number, ms: number): boolean {
+  const [passed, setPassed] = useState(seq);
   useEffect(() => {
-    const t = setTimeout(() => setLanded(seq), DICE_SHOWN_MS);
+    const t = setTimeout(() => setPassed(seq), ms);
     return () => clearTimeout(t);
+    // the time is set by the throw itself
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seq]);
-  return landed !== seq;
+  return passed !== seq;
 }
 
 /** With a «Шанс» or «Казна» card on the table there is something to read first. */
@@ -357,7 +359,10 @@ export function GameArena({
   const cur = gameState.currencySymbol || edition.currencySymbol;
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
   const isMyTurn = activePlayer?.id === localPlayerId && !activePlayer.isBot;
-  const diceBusy = useDiceRolling(gameState.lastDiceRollSeq ?? 0) || rollingAnim;
+  const rollSeq = gameState.lastDiceRollSeq ?? 0;
+  const diceBusy = useSinceThrow(rollSeq, DICE_SHOWN_MS) || rollingAnim;
+  // the figure walks after the dice: the street, the card and the buttons wait for it
+  const moving = useSinceThrow(rollSeq, arrivalMs(gameState, Boolean(botsFast))) || rollingAnim;
 
   const handleToggleOrientation = () => {
     setOrientationMode((prev) => {
@@ -896,7 +901,7 @@ export function GameArena({
   const autoEndTurn =
     isMyTurn &&
     gameState.phase === 'awaiting_end_turn' &&
-    !diceBusy &&
+    !moving &&
     !gameState.pendingTrade &&
     !tradeModalOpen &&
     !quickActionModal &&
@@ -1030,6 +1035,7 @@ export function GameArena({
         muted={muted}
         online={Boolean(roomCode)}
         rollingAnim={diceBusy}
+        moving={moving}
         shaking={rollingAnim}
         jailBail={JAIL_BAIL}
         viewMode={viewMode}
@@ -1042,6 +1048,7 @@ export function GameArena({
             boardSkinId={profile.equipped.board}
             backgroundSkinId={profile.equipped.background}
             rollingAnim={rollingAnim}
+            fast={Boolean(botsFast)}
             landscapeRotated={landscapeRotated}
             viewMode={viewMode}
             onSelectTile={onTapTile}
@@ -1242,15 +1249,10 @@ export function GameArena({
           {floatingReactions.map((rx) => (
             <div
               key={rx.id}
-              className="animate-reaction-pop flex flex-col items-center gap-1 px-3 py-2 rounded-2xl theme-surface border border-[var(--t-accent)]/60 shadow-2xl"
-              style={{
-                backgroundColor: `${uiTheme.surfaceHex}F0`,
-              }}
+              className="animate-reaction-pop flex flex-col items-center gap-1"
             >
-              <ChatEmojiSticker emojiId={rx.emojiId} size={54} />
-              <span className="text-[10px] font-bold text-white max-w-[90px] truncate">
-                {rx.senderName}
-              </span>
+              <ChatEmojiSticker emojiId={rx.emojiId} size={112} lively />
+              <span className="pb-chip px-2 py-0.5 text-[12px] font-bold max-w-[112px] truncate">{rx.senderName}</span>
             </div>
           ))}
         </div>

@@ -13,9 +13,9 @@ import { CityPhotoTile } from './CityPhotoTile';
 
 type Moment =
   | { key: string; kind: 'bought'; tile: BoardTile }
-  | { key: string; kind: 'quarter'; tiles: BoardTile[]; player: GamePlayer };
+  | { key: string; kind: 'quarter'; tiles: BoardTile[]; player: GamePlayer; from?: GamePlayer };
 
-const LASTS = { bought: 1250, quarter: 2300 };
+const LASTS = { bought: 1250, quarter: 2900 };
 
 function MiniDeed({ tile, price, style }: { tile: BoardTile; price?: string; style?: React.CSSProperties }) {
   const band = bandInk(tileAccent(tile, true));
@@ -45,7 +45,7 @@ export function TableMoments({ gameState, localPlayerId }: { gameState: Monopoly
     const owner = last && gameState.players.find((p) => p.id === gameState.ownership[last.id]!.ownerId);
     if (last && owner) {
       const quarter = tiles.filter((t) => t.kind === 'property' && t.group === last.group);
-      setMoment({ key: `q${last.id}_${gameState.turnNumber}`, kind: 'quarter', tiles: quarter, player: owner });
+      setMoment({ key: `q${last.id}_${gameState.turnNumber}`, kind: 'quarter', tiles: quarter, player: owner, from: gameState.players.find((p) => p.id === before.ownership[last.id]?.ownerId) });
     } else if (gained.length === 1 && gameState.ownership[gained[0].id]!.ownerId === localPlayerId) {
       setMoment({ key: `b${gained[0].id}_${gameState.turnNumber}`, kind: 'bought', tile: gained[0] });
     }
@@ -79,6 +79,11 @@ export function TableMoments({ gameState, localPlayerId }: { gameState: Monopoly
             <div className="text-[13px] font-bold">
               {moment.player.id === localPlayerId ? 'Вы' : moment.player.name} · {DISTRICT_COLORS[moment.tiles[0].group!].name.toLowerCase()} группа · рента ×2
             </div>
+            {moment.from && (
+              <div className="text-[12.5px] leading-tight">
+                Обмен: {moment.player.name} ⇄ {moment.from.name}
+              </div>
+            )}
           </div>
         </div>
       )}

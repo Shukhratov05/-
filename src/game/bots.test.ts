@@ -1,6 +1,7 @@
 /** How the bots play: single decisions a strong player would check, and whole matches. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getBoardTiles } from './catalog';
 import { dangerAhead } from './boardMath';
 import { evaluateBotTradeDecision, tradeOutlook } from './bots';
 import {
@@ -322,5 +323,29 @@ test('the levels are in the right order: hard beats normal beats easy', () => {
     assert.ok(wins.hard > wins.normal && wins.normal > wins.easy, JSON.stringify(wins));
   } finally {
     Math.random = random;
+  }
+});
+
+test('bots trade with each other only to complete a colour', () => {
+  for (const level of ['easy', 'normal', 'hard'] as const) {
+    for (let m = 0; m < 12; m++) {
+      let s = table(level, 4, { classicRules: false, maxRounds: 30, fastStart: m % 2 === 0 });
+      const streets = getBoardTiles('world').filter((t) => t.group);
+      // pledged streets count too: they will be redeemed
+      const whole = (x: MonopolyGameState) =>
+        streets
+          .filter((t) => x.ownership[t.id] && streets.every((o) => o.group !== t.group || x.ownership[o.id]?.ownerId === x.ownership[t.id]!.ownerId))
+          .map((t) => `${t.id}:${x.ownership[t.id]!.ownerId}`);
+      for (let i = 0; i < 4000 && s.phase !== 'game_over'; i++) {
+        const action = chooseBotAction(s);
+        if (!action) break;
+        const next = applyBotAction(s, action);
+        if (action.type === 'trade_accept' && next.ownership !== s.ownership && Object.keys(next.ownership).some((id) => next.ownership[+id]!.ownerId !== s.ownership[+id]?.ownerId)) {
+          const before = new Set(whole(s));
+          assert.ok(whole(next).some((w) => !before.has(w)), `${level}: a deal that closes nothing`);
+        }
+        s = next;
+      }
+    }
   }
 });

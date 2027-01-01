@@ -1102,6 +1102,7 @@ export function rollDiceAndMove(
   state.lastDice = [d1, d2];
   state.lastDiceRollSeq = (state.lastDiceRollSeq ?? 0) + 1;
   state.rolledAt = Date.now();
+  state.rolledSteps = 0;
   state.lastCard = null;
   state.draws = undefined;
   state.lastCombo = null;
@@ -1179,6 +1180,7 @@ export function rollDiceAndMove(
 /** Moves the token by the roll: salary for passing Start, then the new cell takes effect. */
 function walkToken(state: MonopolyGameState, player: GamePlayer, sum: number, forcedCardIndex?: number): void {
   const cur = state.currencySymbol || 'M';
+  state.rolledSteps = sum;
   const oldPos = player.position;
   const newPos = (oldPos + sum) % BOARD_SIZE;
   if (oldPos + sum >= BOARD_SIZE && newPos !== 0) {
