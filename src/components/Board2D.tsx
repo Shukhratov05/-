@@ -108,13 +108,13 @@ function tokenSpot(tile: BoardTile): { x: number; y: number; along: 'x' | 'y' } 
 }
 
 /** Positions that follow the game step by step, so tokens walk over the board. */
-export function useSteppedPositions(players: GamePlayer[]): Record<string, number> {
+export function useSteppedPositions(players: GamePlayer[], waitingId?: string | null): Record<string, number> {
   const [shown, setShown] = useState<Record<string, number>>(() =>
     Object.fromEntries(players.map((p) => [p.id, p.position]))
   );
   useEffect(() => {
     const timers = players
-      .filter((p) => (shown[p.id] ?? -1) !== p.position)
+      .filter((p) => (shown[p.id] ?? -1) !== p.position && p.id !== waitingId)
       .map((p) => {
         const from = shown[p.id] ?? p.position;
         const steps = (p.position - from + TILE_COUNT) % TILE_COUNT;
@@ -125,7 +125,7 @@ export function useSteppedPositions(players: GamePlayer[]): Record<string, numbe
         );
       });
     return () => timers.forEach(clearTimeout);
-  }, [players, shown]);
+  }, [players, shown, waitingId]);
   return shown;
 }
 
@@ -496,7 +496,10 @@ type CentreProps = {
   localPlayerId: string;
   /** Board side in px (in 3D: the smaller side of the view). */
   side: number;
+  /** The dice are in the hand or still rolling: nothing covers them. */
   rollingAnim: boolean;
+  /** In the hand: the result is not known yet. */
+  shaking: boolean;
   peek: Peek;
   onClosePeek: () => void;
   onOpenTileDetails: (tileId: number) => void;
@@ -668,7 +671,7 @@ export function boardNotice({
 
 /** The middle of the board: a card that needs attention, else the cloth with the dice. */
 export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { diceSkinId: string; onRoll: () => void }) {
-  const { gameState, localPlayerId, side, rollingAnim } = props;
+  const { gameState, localPlayerId, side, rollingAnim, shaking } = props;
   const notice = boardNotice(props);
   if (notice) {
     // the figures on the top side stand a little over the cloth: the card's head stays clear of them
@@ -710,7 +713,7 @@ export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { di
               key={i}
               value={gameState.lastDice?.[i] ?? 5 + i}
               diceSkinId={diceSkinId}
-              rolling={rollingAnim}
+              rolling={shaking}
               rollSeq={gameState.lastDiceRollSeq ?? 0}
               dieIndex={i as 0 | 1}
               canRoll={myRoll}
@@ -723,7 +726,7 @@ export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { di
       <div className="shrink-0 w-full flex items-center justify-between gap-1">
         <Deck kind="chance" side={side} />
         <div className={`pb-note flex-1 min-w-0 leading-snug line-clamp-4 font-bold ${roomy ? 'text-[18px]' : side < 372 ? 'text-[13px]' : 'text-[14px]'}`}>
-          <span>{!myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}</span>
+          <span>{rollingAnim ? null : !myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}</span>
         </div>
         <Deck kind="treasury" side={side} />
       </div>
@@ -748,6 +751,7 @@ export function Board2D({
   side,
   peek,
   onTapTile,
+  diceBusy = false,
   children,
 }: {
   gameState: MonopolyGameState;
@@ -756,11 +760,13 @@ export function Board2D({
   side: number;
   peek: Peek;
   onTapTile: (tileId: number) => void;
+  /** The dice still roll: the figure stays until they lie. */
+  diceBusy?: boolean;
   /** The middle of the board (BoardCentre). */
   children: React.ReactNode;
 }) {
   const tiles = getBoardTiles(gameState.editionId);
-  const positions = useSteppedPositions(gameState.players);
+  const positions = useSteppedPositions(gameState.players, diceBusy ? gameState.players[gameState.currentPlayerIndex]?.id : null);
   const active = gameState.players[gameState.currentPlayerIndex];
   const unit = (side - 6) / TOTAL_FR;
   const auctionTile = gameState.phase === 'awaiting_auction' ? gameState.auction?.tileId : undefined;

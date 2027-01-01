@@ -44,7 +44,7 @@ import type {
   MatchRules,
 } from './game/types';
 import { DEFAULT_MATCH_RULES, sanitizeMatchRules } from './game/types';
-import { cardPauseMs } from './game/drawnCards';
+import { DICE_MS, tablePauseMs } from './game/pacing';
 import { getUiTheme } from './game/themes';
 import {
   bootstrapSession,
@@ -248,9 +248,12 @@ export default function App() {
     lastComboTimestampRef.current = combo.timestamp;
     // A lucky seven comes up about once a round: chronicle only, no banner over the board
     if (combo.type === 'lucky_seven') return;
-    setActiveCombo(combo);
-    soundFX.rareCombo(combo.type);
-    hapticImpact('heavy');
+    // the dice land first; a new throw does not take the banner back
+    setTimeout(() => {
+      setActiveCombo(combo);
+      soundFX.rareCombo(combo.type);
+      hapticImpact('heavy');
+    }, DICE_MS);
   }, [activeGameState?.lastCombo]);
 
   // Trigger unique Web Audio soundFX whenever any Monopoly gameplay event occurs (solo & multiplayer)
@@ -753,7 +756,7 @@ export default function App() {
     const action = chooseBotAction(soloGame);
     if (!action) return;
 
-    const delayMs = Math.max(botActionDelayMs(action, botsFast), cardPauseMs(soloGame, botsFast));
+    const delayMs = Math.max(botActionDelayMs(action, botsFast), tablePauseMs(soloGame, botsFast));
 
     const timer = setTimeout(() => {
       if (action.type === 'roll') soundFX.diceRoll();

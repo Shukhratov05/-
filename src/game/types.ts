@@ -347,6 +347,8 @@ export interface MonopolyGameState {
   /** All cards of the current throw, kept for the table even after one has moved the figure on. */
   draws?: DrawnCardRecord[];
   drawnAt?: number;
+  /** When the dice were thrown last. */
+  rolledAt?: number;
   lastCombo: RareComboInfo | null;
   lastSoundEvent: GameSoundEvent | null;
   lastDiceRollSeq?: number;

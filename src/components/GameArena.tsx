@@ -54,6 +54,7 @@ import {
   PropertyQuickActionModal,
   QuickPropertyActionKind,
 } from './PropertyQuickActionModal';
+import { DICE_SHOWN_MS } from '../game/pacing';
 import { RareComboOverlay } from './RareComboOverlay';
 import { GameOverModal, PauseModal } from './StatusModals';
 import { TableMoments } from './TableMoments';
@@ -63,6 +64,17 @@ import { TradeOutlookHint } from './ProHints';
 
 /** Pause before an idle turn ends by itself. */
 const AUTO_END_TURN_MS = 2600;
+
+/** True from the throw until the numbers can be read. */
+function useDiceRolling(seq: number): boolean {
+  const [landed, setLanded] = useState(seq);
+  useEffect(() => {
+    const t = setTimeout(() => setLanded(seq), DICE_SHOWN_MS);
+    return () => clearTimeout(t);
+  }, [seq]);
+  return landed !== seq;
+}
+
 /** With a «Шанс» or «Казна» card on the table there is something to read first. */
 const AUTO_END_TURN_CARD_MS = 5200;
 
@@ -345,6 +357,7 @@ export function GameArena({
   const cur = gameState.currencySymbol || edition.currencySymbol;
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
   const isMyTurn = activePlayer?.id === localPlayerId && !activePlayer.isBot;
+  const diceBusy = useDiceRolling(gameState.lastDiceRollSeq ?? 0) || rollingAnim;
 
   const handleToggleOrientation = () => {
     setOrientationMode((prev) => {
@@ -883,7 +896,7 @@ export function GameArena({
   const autoEndTurn =
     isMyTurn &&
     gameState.phase === 'awaiting_end_turn' &&
-    !rollingAnim &&
+    !diceBusy &&
     !gameState.pendingTrade &&
     !tradeModalOpen &&
     !quickActionModal &&
@@ -1016,7 +1029,8 @@ export function GameArena({
         coins={profile.coins}
         muted={muted}
         online={Boolean(roomCode)}
-        rollingAnim={rollingAnim}
+        rollingAnim={diceBusy}
+        shaking={rollingAnim}
         jailBail={JAIL_BAIL}
         viewMode={viewMode}
         sideways={isLandscape || deskLayout}
