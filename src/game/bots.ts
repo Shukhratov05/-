@@ -94,7 +94,7 @@ interface BotTuning {
  * Found by playing thousands of matches with models of people in one seat: a
  * beginner should win two matches in five against three «Новичок», a casual
  * player about one in four to one in three against «Делец» (an even share is
- * one in four) and one in ten to one in six against «Магнат».
+ * one in four) and one in twelve to one in six against «Магнат».
  */
 const BOT_LEVEL_TUNING: Record<BotLevel, BotTuning> = {
   easy: { reserve: 1.6, auction: 0.6, margin: 0, yields: 0, split: 0, repeat: 8, pause: 5, opens: 8, lastOnly: true },
