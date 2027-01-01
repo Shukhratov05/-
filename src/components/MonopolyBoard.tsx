@@ -12,6 +12,7 @@ export function MonopolyBoard({
   boardSkinId,
   backgroundSkinId,
   rollingAnim,
+  fast = false,
   landscapeRotated = false,
   viewMode,
   onSelectTile,
@@ -25,6 +26,7 @@ export function MonopolyBoard({
   boardSkinId: string;
   backgroundSkinId?: string;
   rollingAnim?: boolean;
+  fast?: boolean;
   landscapeRotated?: boolean;
   viewMode: BoardViewMode;
   onSelectTile: (tileId: number) => void;
@@ -44,6 +46,7 @@ export function MonopolyBoard({
         boardSkinId={boardSkinId}
         backgroundSkinId={backgroundSkinId}
         rollingAnim={rollingAnim}
+        fast={fast}
         landscapeRotated={landscapeRotated}
         selectedTileId={selectedTileId}
         onSelectTile={onSelectTile}

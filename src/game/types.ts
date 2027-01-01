@@ -349,6 +349,8 @@ export interface MonopolyGameState {
   drawnAt?: number;
   /** When the dice were thrown last. */
   rolledAt?: number;
+  /** Cells the figure walks on that throw (0: it stayed in jail). */
+  rolledSteps?: number;
   lastCombo: RareComboInfo | null;
   lastSoundEvent: GameSoundEvent | null;
   lastDiceRollSeq?: number;

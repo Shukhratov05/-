@@ -9,6 +9,7 @@ import { imageUrl, type BoardSkin } from '../game/boardSkins';
 import { fitFont, fitTileName } from '../game/boardCamera';
 import { DISTRICT_COLORS, getBoardTiles } from '../game/catalog';
 import { calculateNetWorth, calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
+import { stepMs } from '../game/pacing';
 import { GAME_NAME } from '../game/themes';
 import type { BoardTile, DrawnCardRecord, GamePlayer, MonopolyGameState } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
@@ -108,7 +109,7 @@ function tokenSpot(tile: BoardTile): { x: number; y: number; along: 'x' | 'y' } 
 }
 
 /** Positions that follow the game step by step, so tokens walk over the board. */
-export function useSteppedPositions(players: GamePlayer[], waitingId?: string | null): Record<string, number> {
+export function useSteppedPositions(players: GamePlayer[], waitingId?: string | null, fast = false): Record<string, number> {
   const [shown, setShown] = useState<Record<string, number>>(() =>
     Object.fromEntries(players.map((p) => [p.id, p.position]))
   );
@@ -121,11 +122,11 @@ export function useSteppedPositions(players: GamePlayer[], waitingId?: string | 
         const jump = shown[p.id] === undefined || (p.inJail && p.position === 10) || steps > 14;
         return setTimeout(
           () => setShown((prev) => ({ ...prev, [p.id]: jump ? p.position : (from + 1) % TILE_COUNT })),
-          jump ? 30 : 110
+          jump ? 30 : stepMs(fast)
         );
       });
     return () => timers.forEach(clearTimeout);
-  }, [players, shown, waitingId]);
+  }, [players, shown, waitingId, fast]);
   return shown;
 }
 
@@ -498,6 +499,8 @@ type CentreProps = {
   side: number;
   /** The dice are in the hand or still rolling: nothing covers them. */
   rollingAnim: boolean;
+  /** The same, and until the figure stands on its cell: no card covers the walk. */
+  moving: boolean;
   /** In the hand: the result is not known yet. */
   shaking: boolean;
   peek: Peek;
@@ -515,7 +518,7 @@ export function boardNotice({
   gameState,
   localPlayerId,
   side,
-  rollingAnim,
+  moving,
   peek,
   onClosePeek,
   onOpenTileDetails,
@@ -641,7 +644,7 @@ export function boardNotice({
     );
   }
 
-  if (gameState.phase === 'awaiting_buy' && pending && !rollingAnim) {
+  if (gameState.phase === 'awaiting_buy' && pending && !moving) {
     return card(
       `b${pending.id}`,
       <StreetCard
@@ -671,7 +674,7 @@ export function boardNotice({
 
 /** The middle of the board: a card that needs attention, else the cloth with the dice. */
 export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { diceSkinId: string; onRoll: () => void }) {
-  const { gameState, localPlayerId, side, rollingAnim, shaking } = props;
+  const { gameState, localPlayerId, side, rollingAnim, moving, shaking } = props;
   const notice = boardNotice(props);
   if (notice) {
     // the figures on the top side stand a little over the cloth: the card's head stays clear of them
@@ -701,11 +704,11 @@ export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { di
       <div className="flex-1 min-h-0 w-full flex items-center justify-center">
         <button
           type="button"
-          disabled={!myRoll || rollingAnim}
+          disabled={!myRoll || moving}
           onClick={onRoll}
           aria-label={myRoll ? 'Бросить кубики' : 'Последний бросок'}
           data-testid="board-2d-dice-btn"
-          className={`dice-tray flex items-center justify-center ${myRoll && !rollingAnim ? 'phone-dice-ready' : ''}`}
+          className={`dice-tray flex items-center justify-center ${myRoll && !moving ? 'phone-dice-ready' : ''}`}
           style={{ gap: die * 0.28, padding: `${die * 0.24}px ${die * 0.36}px` }}
         >
           {[0, 1].map((i) => (
@@ -726,7 +729,7 @@ export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { di
       <div className="shrink-0 w-full flex items-center justify-between gap-1">
         <Deck kind="chance" side={side} />
         <div className={`pb-note flex-1 min-w-0 leading-snug line-clamp-4 font-bold ${roomy ? 'text-[18px]' : side < 372 ? 'text-[13px]' : 'text-[14px]'}`}>
-          <span>{rollingAnim ? null : !myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}</span>
+          <span>{rollingAnim ? null : moving && gameState.lastDice ? <b className="animate-bump text-[21px]">Выпало {gameState.lastDice[0] + gameState.lastDice[1]}</b> : !myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}</span>
         </div>
         <Deck kind="treasury" side={side} />
       </div>
@@ -752,6 +755,7 @@ export function Board2D({
   peek,
   onTapTile,
   diceBusy = false,
+  fast = false,
   children,
 }: {
   gameState: MonopolyGameState;
@@ -762,11 +766,12 @@ export function Board2D({
   onTapTile: (tileId: number) => void;
   /** The dice still roll: the figure stays until they lie. */
   diceBusy?: boolean;
+  fast?: boolean;
   /** The middle of the board (BoardCentre). */
   children: React.ReactNode;
 }) {
   const tiles = getBoardTiles(gameState.editionId);
-  const positions = useSteppedPositions(gameState.players, diceBusy ? gameState.players[gameState.currentPlayerIndex]?.id : null);
+  const positions = useSteppedPositions(gameState.players, diceBusy ? gameState.players[gameState.currentPlayerIndex]?.id : null, fast);
   const active = gameState.players[gameState.currentPlayerIndex];
   const unit = (side - 6) / TOTAL_FR;
   const auctionTile = gameState.phase === 'awaiting_auction' ? gameState.auction?.tileId : undefined;

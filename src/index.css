@@ -682,7 +682,7 @@
   0% { opacity: 0; transform: rotate(-9deg) scale(2.2); }
   100% { opacity: 1; transform: rotate(-9deg) scale(1); }
 }
-.moment-quarter { animation: moment-out 2300ms both; }
+.moment-quarter { animation: moment-out 2900ms both; }
 .moment-quarter .moment-deed { transform-origin: 50% 130%; animation: fan 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 @keyframes fan {
   0% { opacity: 0; transform: translateY(70px) rotate(0deg); }

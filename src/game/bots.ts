@@ -299,6 +299,9 @@ function mayAsk(state: MonopolyGameState, bot: GamePlayer, rival: GamePlayer, ti
  */
 const priceCap = (tiles: BoardTile[], ids: number[]) => (ids.length ? 2500 + ids.reduce((sum, id) => sum + tiles[id].price * 2, 0) : 0);
 
+/** How much better a deal with another bot must be to be made before one with a person. */
+const PERSON_FIRST = 1.3;
+
 function searchDeal(state: MonopolyGameState, bot: GamePlayer): ProposeTradeInput | null {
   const view = viewTable(state);
   const me = view.ids.indexOf(bot.id);
@@ -307,6 +310,14 @@ function searchDeal(state: MonopolyGameState, bot: GamePlayer): ProposeTradeInpu
   const now = winShares(view);
   const reserve = Math.max(300, levelOf(state) === 'hard' ? dangerReserve(state, bot.id) * 0.6 : botCashReserve(state) * 0.6);
   const { margin, split, lastOnly } = botTuning(state);
+
+  // Two bots swapping streets that close nothing look like a plot to the person watching:
+  // between themselves they only make deals that complete a colour for one of them
+  const closes = (him: number, want: number[], give: number[]) =>
+    groups.some((g) => {
+      const whole = (who: number, gets: number[]) => g.some((id) => gets.includes(id)) && g.every((id) => gets.includes(id) || view.owner[id] === who);
+      return whole(me, want) || whole(him, give);
+    });
 
   const ideas: Array<{ deal: ProposeTradeInput; surplus: number }> = [];
   for (const rival of state.players) {
@@ -333,6 +344,7 @@ function searchDeal(state: MonopolyGameState, bot: GamePlayer): ProposeTradeInpu
     for (const want of wants) {
       for (const give of gives) {
         if (give.some((id) => tiles[id].group && tiles[id].group === tiles[want[0]].group)) continue;
+        if (rival.isBot && !closes(him, want, give)) continue;
         const deal: ProposeTradeInput = {
           fromPlayerId: bot.id,
           toPlayerId: rival.id,
@@ -344,7 +356,8 @@ function searchDeal(state: MonopolyGameState, bot: GamePlayer): ProposeTradeInpu
         const after = winShares(tableAfter(state, view, deal));
         // Only deals that leave the two of them, taken together, stronger at the table
         const surplus = after[me] + after[him] - now[me] - now[him];
-        if (surplus > 0.004) ideas.push({ deal, surplus });
+        // of two deals about as good, the one with the person at the table
+        if (surplus > 0.004) ideas.push({ deal, surplus: rival.isBot ? surplus : surplus * PERSON_FIRST });
       }
     }
   }
@@ -375,7 +388,7 @@ function searchDeal(state: MonopolyGameState, bot: GamePlayer): ProposeTradeInpu
       pleases
     );
     if (cash === null) continue;
-    const gain = gains(cash).me;
+    const gain = gains(cash).me * (rival.isBot ? 1 : PERSON_FIRST);
     if (gain > bestGain) {
       best = withCash(cash);
       bestGain = gain;
@@ -415,7 +428,7 @@ function simpleDeal(state: MonopolyGameState, bot: GamePlayer): ProposeTradeInpu
     const his = (set: number[]) => set.filter((id) => ownerOf(id) === owner.id).length / set.length;
     // A street of its own it has no plans for, no dearer than what it asks and not too far below
     const [spare] = groups
-      .filter((set) => his(set) > 0 && set.filter((id) => ownerOf(id) === bot.id).length === 1)
+      .filter((set) => set !== g && his(set) > 0 && set.filter((id) => ownerOf(id) === bot.id).length === 1)
       .sort((a, b) => his(b) - his(a))
       .map((set) => set.find((id) => ownerOf(id) === bot.id)!)
       .filter((id) => tiles[id].price <= price * 1.2 && price * 1.2 - tiles[id].price <= purse);
@@ -707,7 +720,7 @@ export function botActionDelayMs(action: BotActionType, fast = false): number {
     action.type === 'trade_decline' ||
     action.type === 'mortgage';
   if (fast) return quick ? 260 : 340;
-  return quick ? 680 : 850;
+  return quick ? 700 : 950;
 }
 
 export function chooseBotAction(state: MonopolyGameState): BotActionType | null {
