@@ -50,7 +50,7 @@ import {
   ChatEmojiSticker,
 } from './IconsAndSprites';
 import { flatTableStyle } from '../game/tableScenes';
-import { ShopDice3DPreview, ShopToken3DPreview } from './ShopToken3DPreview';
+import { ShopToken3DPreview } from './ShopToken3DPreview';
 
 export type HubTab = 'shop' | 'leaderboard' | 'quests' | 'season' | 'bot';
 
@@ -70,6 +70,10 @@ const RARITY_LABELS: Record<ShopItem['rarity'], { label: string; hex: string }> 
   epic: { label: 'Эпический', hex: '#DDB05A' },
   seasonal: { label: 'Сезонный', hex: '#9BC7D9' },
 };
+
+/** A lit niche in the colour of the thing that stands in it. */
+const showcase = (item: ShopItem) =>
+  `radial-gradient(60% 75% at 50% 46%, color-mix(in srgb, ${item.accentHex} 55%, #FFF4DC) 0%, color-mix(in srgb, ${item.accentHex} 62%, #1E120B) 42%, #1E120B 100%)`;
 
 function ShopItemPreview({
   item,
@@ -128,8 +132,8 @@ function ShopItemPreview({
     );
   }
 
-  if (item.category === 'board' || item.category === 'background') {
-    // real shots of the 3D table, taken in advance: eighteen live scenes would stall a phone
+  if (item.category === 'board' || item.category === 'background' || item.category === 'dice') {
+    // real shots of the 3D table, taken in advance: so many live scenes would stall a phone
     return (
       <div className="w-full aspect-[36/22] rounded-xl border border-white/10 overflow-hidden" style={{ background: item.accentHex }}>
         <img src={item.previewImage} alt={item.name} loading="lazy" className="w-full h-full object-cover select-none pointer-events-none" />
@@ -148,23 +152,12 @@ function ShopItemPreview({
     );
   }
 
-  if (item.category === 'dice') {
-    return (
-      <ShopDice3DPreview
-        diceSkinId={item.id}
-        accentHex={item.accentHex}
-        secondaryHex={item.secondaryHex}
-        name={item.name}
-      />
-    );
-  }
-
   if (item.category === 'frame') {
     return (
       <div
         className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
         style={{
-          background: `radial-gradient(circle at 50% 48%, ${item.accentHex}2A 0%, ${item.secondaryHex}14 48%, var(--t-surface-deep) 90%)`,
+          background: showcase(item),
         }}
       >
         <AvatarWithFrame
@@ -183,10 +176,10 @@ function ShopItemPreview({
     <div
       className="w-full aspect-[36/22] rounded-xl border border-white/10 relative overflow-hidden flex items-center justify-center"
       style={{
-        background: `radial-gradient(circle at 50% 45%, ${item.accentHex}26 0%, var(--t-surface-deep) 82%)`,
+        background: showcase(item),
       }}
     >
-      <ChatEmojiSticker emojiId={item.id} size={76} />
+      <ChatEmojiSticker emojiId={item.id} size={92} />
     </div>
   );
 }

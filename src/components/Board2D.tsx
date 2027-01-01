@@ -14,7 +14,8 @@ import type { BoardTile, DrawnCardRecord, GamePlayer, MonopolyGameState } from '
 import { CityPhotoTile } from './CityPhotoTile';
 import { FeedText } from './FeedLine';
 import { FortuneCard } from './FortuneCard';
-import { NeonDiceFace, TokenFigure } from './IconsAndSprites';
+import { TokenFigure } from './IconsAndSprites';
+import { TelegramDiceCube } from './TelegramDiceCube';
 import { ChestMark, CornerMark, HotelMark, HouseMark } from './TableIcons';
 
 const TILE_COUNT = 40;
@@ -709,15 +710,13 @@ export function BoardCentre({ diceSkinId, onRoll, ...props }: CentreProps & { di
           style={{ gap: die * 0.28, padding: `${die * 0.24}px ${die * 0.36}px` }}
         >
           {[0, 1].map((i) => (
-            <NeonDiceFace
+            <TelegramDiceCube
               key={i}
               value={gameState.lastDice?.[i] ?? 5 + i}
               diceSkinId={diceSkinId}
               rolling={shaking}
               rollSeq={gameState.lastDiceRollSeq ?? 0}
               dieIndex={i as 0 | 1}
-              canRoll={myRoll}
-              telegram3D
               size={die}
             />
           ))}
