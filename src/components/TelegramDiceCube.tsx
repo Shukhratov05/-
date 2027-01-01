@@ -1,16 +1,35 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  advanceCubeRollRotation,
-  clampDieValue,
-  CUBE_FACE_VALUES,
-  cubeFaceShade,
-  CubeEulerDeg,
-  getTargetCubeRotationDeg,
-} from '../game/diceCubeMath';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { clampDieValue, DIE_YAW, handPose, planThrow, throwPose, type DiePose } from '../game/diceThrow';
 import { getDiceStyleSpec, getDieFaceDataUrl } from '../game/threeDiceBuilder';
 
-type MotionPhase = 'idle' | 'launch' | 'land' | 'full';
+/** Where each face sits: its normal (y up) and the CSS turn that puts it there. */
+const FACES: Array<{ face: number; normal: [number, number, number]; css: string }> = [
+  { face: 1, normal: [0, 0, 1], css: '' },
+  { face: 6, normal: [0, 0, -1], css: 'rotateX(180deg)' },
+  { face: 3, normal: [1, 0, 0], css: 'rotateY(90deg)' },
+  { face: 4, normal: [-1, 0, 0], css: 'rotateY(-90deg)' },
+  { face: 2, normal: [0, 1, 0], css: 'rotateX(90deg)' },
+  { face: 5, normal: [0, -1, 0], css: 'rotateX(-90deg)' },
+];
+const UP = new THREE.Vector3(0, 1, 0);
+const NORMALS = FACES.map((f) => new THREE.Vector3(...f.normal));
+const faceUp = (value: number) => new THREE.Quaternion().setFromUnitVectors(NORMALS[FACES.findIndex((f) => f.face === value)], UP);
+/** The eye looks down at the cloth: the top face with the value is the largest. */
+const VIEW = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (54 * Math.PI) / 180);
+const LAMP = new THREE.Vector3(-0.42, 0.85, 0.32).normalize();
+/** The result may be late over the network, but not lost for good. */
+const HAND_LIMIT_MS = 4000;
 
+const restPose = (value: number, die: 0 | 1): DiePose => ({
+  q: new THREE.Quaternion().setFromAxisAngle(UP, DIE_YAW[die]).multiply(faceUp(value)),
+  p: new THREE.Vector3(0, 0.5, 0),
+});
+
+/**
+ * A die of the flat board, drawn with CSS 3D. While `rolling` it is shaken in the hand;
+ * a new `rollSeq` throws it: see diceThrow for how it moves.
+ */
 export const TelegramDiceCube: React.FC<{
   value: number;
   diceSkinId?: string;
@@ -19,315 +38,140 @@ export const TelegramDiceCube: React.FC<{
   size?: number;
   dieIndex?: 0 | 1;
   canRoll?: boolean;
-}> = ({
-  value,
-  diceSkinId = 'dice_ivory',
-  rolling = false,
-  rollSeq = 0,
-  size = 44,
-  dieIndex = 0,
-  canRoll = false,
-}) => {
+}> = ({ value, diceSkinId = 'dice_ivory', rolling = false, rollSeq = 0, size = 44, dieIndex = 0, canRoll = false }) => {
   const safeVal = clampDieValue(value);
   const spec = getDiceStyleSpec(diceSkinId);
-  const cubeSize = Math.max(24, Math.round(size * 0.78));
-  const half = cubeSize / 2;
-  const cornerRadius = Math.max(4, Math.round(cubeSize * 0.16));
-
-  // Pre-render all 6 engraved skin face PNGs synchronously (cached per skin+face)
-  const faceUrls = useMemo(() => {
-    const map: Record<number, string | null> = {};
-    for (const f of CUBE_FACE_VALUES) {
-      map[f] = getDieFaceDataUrl(spec.id, f);
-    }
-    return map;
-  }, [spec.id]);
-
-  const [rot, setRot] = useState<CubeEulerDeg>(() => getTargetCubeRotationDeg(safeVal));
-  const [phase, setPhase] = useState<MotionPhase>('idle');
-  const [transitionMs, setTransitionMs] = useState<number>(420);
-  const [transitionTiming, setTransitionTiming] = useState<string>(
-    'cubic-bezier(0.22, 1.18, 0.36, 1)'
-  );
-  const [impactGlow, setImpactGlow] = useState(false);
-
-  const prevRollingRef = useRef(rolling);
-  const prevRollSeqRef = useRef(rollSeq);
-  const wasRollingRecentlyRef = useRef(false);
-  const timersRef = useRef<number[]>([]);
-
-  const clearMotionTimers = () => {
-    for (const t of timersRef.current) {
-      window.clearTimeout(t);
-    }
-    timersRef.current = [];
-  };
-
-  useEffect(() => {
-    return () => clearMotionTimers();
-  }, []);
-
-  useEffect(() => {
-    const prevRolling = prevRollingRef.current;
-    const prevSeq = prevRollSeqRef.current;
-    prevRollingRef.current = rolling;
-    prevRollSeqRef.current = rollSeq;
-
-    // 1. Launch phase: player initiated a roll -> jump upward and spin rapidly in mid-air
-    if (rolling && !prevRolling) {
-      clearMotionTimers();
-      wasRollingRecentlyRef.current = true;
-      setPhase('launch');
-      setTransitionMs(540);
-      setTransitionTiming('cubic-bezier(0.25, 0.55, 0.45, 0.96)');
-      setRot((cur) => ({
-        rx: cur.rx + 540,
-        ry: cur.ry + (dieIndex === 0 ? 720 : -720),
-        rz: cur.rz + (dieIndex === 0 ? 270 : -270),
-      }));
-      return;
-    }
-
-    // 2. Landing phase after launch (or value/rollSeq commit right as rolling finishes)
-    if (!rolling && prevRolling) {
-      clearMotionTimers();
-      wasRollingRecentlyRef.current = false;
-      setPhase('land');
-      setTransitionMs(420);
-      setTransitionTiming('cubic-bezier(0.22, 1.24, 0.36, 1)');
-      setRot((cur) => advanceCubeRollRotation(cur, safeVal, dieIndex, 1));
-      setImpactGlow(true);
-      timersRef.current.push(
-        window.setTimeout(() => setImpactGlow(false), 380),
-        window.setTimeout(() => setPhase('idle'), 500)
-      );
-      return;
-    }
-
-    // 3. Direct rollSeq change without prior rolling=true (e.g. bot roll or remote WS roll)
-    if (rollSeq !== prevSeq && !rolling) {
-      clearMotionTimers();
-      if (wasRollingRecentlyRef.current) {
-        wasRollingRecentlyRef.current = false;
-        setPhase('land');
-        setTransitionMs(420);
-        setTransitionTiming('cubic-bezier(0.22, 1.24, 0.36, 1)');
-        setRot((cur) => advanceCubeRollRotation(cur, safeVal, dieIndex, 1));
-        setImpactGlow(true);
-        timersRef.current.push(
-          window.setTimeout(() => setImpactGlow(false), 380),
-          window.setTimeout(() => setPhase('idle'), 500)
-        );
-      } else {
-        setPhase('full');
-        setTransitionMs(650);
-        setTransitionTiming('cubic-bezier(0.2, 1.16, 0.32, 1)');
-        setRot((cur) => advanceCubeRollRotation(cur, safeVal, dieIndex, 2));
-        timersRef.current.push(
-          window.setTimeout(() => setImpactGlow(true), 390),
-          window.setTimeout(() => setImpactGlow(false), 740),
-          window.setTimeout(() => setPhase('idle'), 760)
-        );
-      }
-      return;
-    }
-
-    // 4. Value synced externally while idle (e.g. skin change or state hydration)
-    if (!rolling && phase === 'idle') {
-      setRot((cur) => {
-        const mod = (n: number) => ((n % 360) + 360) % 360;
-        const target = getTargetCubeRotationDeg(safeVal);
-        if (
-          mod(cur.rx) === mod(target.rx) &&
-          mod(cur.ry) === mod(target.ry) &&
-          mod(cur.rz) === mod(target.rz)
-        ) {
-          return cur;
-        }
-        return advanceCubeRollRotation(cur, safeVal, dieIndex, 1);
-      });
-    }
-  }, [rolling, rollSeq, safeVal, dieIndex]);
-
-  const outerMotionClass =
-    phase === 'launch'
-      ? 'animate-tg-dice-launch'
-      : phase === 'land'
-      ? 'animate-tg-dice-land'
-      : phase === 'full'
-      ? 'animate-tg-dice-full'
-      : canRoll
-      ? 'animate-tg-dice-ready'
-      : '';
-
-  const shadowMotionClass =
-    phase === 'launch'
-      ? 'animate-tg-shadow-air'
-      : phase === 'land'
-      ? 'animate-tg-shadow-land'
-      : phase === 'full'
-      ? 'animate-tg-shadow-full'
-      : '';
-
-  // Subtle presentation isometric tilt so 3D depth & beveled edges are always visible at rest
-  const restingTiltX = dieIndex === 0 ? -24 : -22;
-  const restingTiltY = dieIndex === 0 ? 24 : -30;
+  const edge = Math.max(22, Math.round(size * 0.76));
+  const cornerRadius = Math.max(4, Math.round(edge * 0.16));
   /** Dice that give no light of their own just lie on the table. */
   const plain = spec.emissiveIntensity === 0;
 
-  const faceConfigs: Array<{ face: number; transform: string }> = [
-    { face: 1, transform: `translateZ(${half}px)` },
-    { face: 6, transform: `rotateX(180deg) translateZ(${half}px)` },
-    { face: 3, transform: `rotateY(90deg) translateZ(${half}px)` },
-    { face: 4, transform: `rotateY(-90deg) translateZ(${half}px)` },
-    { face: 2, transform: `rotateX(90deg) translateZ(${half}px)` },
-    { face: 5, transform: `rotateX(-90deg) translateZ(${half}px)` },
-  ];
+  const faceUrls = useMemo(() => new Map(FACES.map((f) => [f.face, getDieFaceDataUrl(spec.id, f.face)])), [spec.id]);
 
-  const boxGlow =
-    !plain && (impactGlow || canRoll || phase !== 'idle')
-      ? `0 0 ${impactGlow ? 18 : 11}px ${spec.pipGlowHex}${impactGlow ? 'cc' : '66'}`
-      : 'none';
+  const cubeRef = useRef<HTMLDivElement>(null);
+  const shadowRef = useRef<HTMLDivElement>(null);
+  const shadeRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const poseRef = useRef<DiePose | null>(null);
+  const seqRef = useRef(rollSeq);
+  const handRef = useRef<{ from: THREE.Quaternion; since: number } | null>(null);
+
+  const draw = (pose: DiePose) => {
+    poseRef.current = pose;
+    const cube = cubeRef.current;
+    if (!cube) return;
+    // y points down on the page: mirror the matrix and the place
+    const e = new THREE.Matrix4().makeRotationFromQuaternion(VIEW.clone().multiply(pose.q)).elements;
+    const at = (y: number) => new THREE.Vector3(pose.p.x, y, pose.p.z).applyQuaternion(VIEW).multiplyScalar(edge);
+    const c = at(pose.p.y - 0.5);
+    cube.style.transform = `matrix3d(${[e[0], -e[1], e[2], 0, -e[4], e[5], -e[6], 0, e[8], -e[9], e[10], 0, c.x, -c.y, c.z, 1].map((n) => n.toFixed(4)).join()})`;
+    FACES.forEach((_, i) => {
+      const shade = shadeRefs.current[i];
+      if (!shade) return;
+      const lit = NORMALS[i].clone().applyQuaternion(pose.q).dot(LAMP);
+      shade.style.opacity = Math.max(0, Math.min(0.5, (0.8 - lit) * 0.46)).toFixed(3);
+    });
+    const shadow = shadowRef.current;
+    if (shadow) {
+      const g = at(-0.5);
+      const high = Math.max(0, pose.p.y - 0.5);
+      shadow.style.transform = `translate(${(g.x + edge * 0.1).toFixed(1)}px, ${(-g.y + edge * 0.02).toFixed(1)}px) scale(${(1 + high * 0.25).toFixed(3)})`;
+      shadow.style.opacity = (0.62 / (1 + high * 1.1)).toFixed(3);
+    }
+  };
+
+  useLayoutEffect(() => {
+    const thrown = rollSeq !== seqRef.current;
+    seqRef.current = rollSeq;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const from = poseRef.current ?? restPose(safeVal, dieIndex);
+    const started = performance.now();
+    let frame = 0;
+
+    if (thrown && !still && poseRef.current) {
+      handRef.current = null;
+      const plan = planThrow(from, faceUp(safeVal), dieIndex);
+      const roll = (now: number) => {
+        const pose = throwPose(plan, now - started);
+        draw(pose);
+        if (!pose.done) frame = requestAnimationFrame(roll);
+      };
+      roll(started);
+      return () => cancelAnimationFrame(frame);
+    }
+
+    // shaken until the throw comes, also a little longer than `rolling` if the network is slow
+    if (rolling && !still && !handRef.current) handRef.current = { from: from.q, since: started };
+    const hand = handRef.current;
+    if (hand && !thrown) {
+      const shake = (now: number) => {
+        const ms = Math.max(0, now - hand.since);
+        if (ms > HAND_LIMIT_MS) {
+          handRef.current = null;
+          draw(restPose(safeVal, dieIndex));
+          return;
+        }
+        draw(handPose(hand.from, dieIndex, ms));
+        frame = requestAnimationFrame(shake);
+      };
+      shake(started);
+      return () => cancelAnimationFrame(frame);
+    }
+
+    draw(restPose(safeVal, dieIndex));
+    // `draw` only reads the size of the die
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rolling, rollSeq, safeVal, dieIndex, edge, spec.id]);
 
   return (
     <div
-      className="relative inline-flex flex-col items-center justify-center select-none pointer-events-none"
-      style={{
-        width: size,
-        height: size + 8,
-        perspective: `${Math.round(size * 6.8)}px`,
-      }}
+      className="relative inline-flex items-center justify-center select-none pointer-events-none"
+      style={{ width: size, height: size + 8, perspective: `${Math.round(size * 9)}px` }}
       data-testid={`tg-dice-cube-${dieIndex}`}
-      data-dice-phase={phase}
       data-dice-value={safeVal}
       aria-label={`Кубик ${safeVal}`}
     >
-      {/* Dynamic floor shadow / impact ring */}
       <div
-        className={`absolute bottom-0.5 rounded-full transition-colors duration-200 ${shadowMotionClass}`}
+        ref={shadowRef}
+        className="absolute"
         style={{
-          width: Math.round(cubeSize * 0.96),
-          height: Math.max(6, Math.round(cubeSize * 0.24)),
-          background:
-            !plain && (impactGlow || canRoll)
-              ? `radial-gradient(ellipse at center, ${spec.pipGlowHex}99 0%, rgba(2,6,23,0.75) 60%, transparent 100%)`
-              : 'radial-gradient(ellipse at center, rgba(2,6,23,0.85) 0%, rgba(2,6,23,0.35) 60%, transparent 100%)',
-          filter: 'blur(2px)',
-          opacity: phase === 'idle' ? 0.5 : undefined,
+          width: edge * 1.3,
+          height: edge * 1.08,
+          background: 'radial-gradient(closest-side, rgba(8,4,2,0.95) 35%, rgba(8,4,2,0.5) 68%, transparent)',
         }}
       />
-
-      {/* Animated Telegram-style jump/drop/rebound stage */}
-      <div
-        className={`relative flex items-center justify-center ${outerMotionClass}`}
-        style={{
-          width: cubeSize,
-          height: cubeSize,
-          transformStyle: 'preserve-3d',
-        }}
-      >
-        {/* Resting 3D presentation tilt wrapper */}
-        <div
-          style={{
-            width: cubeSize,
-            height: cubeSize,
-            transformStyle: 'preserve-3d',
-            transform: `rotateX(${restingTiltX}deg) rotateY(${restingTiltY}deg)`,
-          }}
-        >
-          {/* Rotating 6-sided 3D cube */}
-          <div
-            style={{
-              position: 'relative',
-              width: cubeSize,
-              height: cubeSize,
-              transformStyle: 'preserve-3d',
-              transform: `rotateX(${rot.rx}deg) rotateY(${rot.ry}deg) rotateZ(${rot.rz}deg)`,
-              transition: `transform ${transitionMs}ms ${transitionTiming}`,
-            }}
-          >
-            {/* Internal solid cross-planes prevent tiny rounded-corner seams during 3D spin */}
+      <div ref={cubeRef} style={{ position: 'relative', width: edge, height: edge, transformStyle: 'preserve-3d' }}>
+        {/* solid planes inside hide the gaps at the rounded corners */}
+        {['', 'rotateX(90deg)', 'rotateY(90deg)'].map((turn) => (
+          <div key={turn} style={{ position: 'absolute', inset: 1, borderRadius: Math.max(3, cornerRadius - 1), backgroundColor: spec.edgeHex, transform: turn || undefined }} />
+        ))}
+        {FACES.map(({ face, css }, i) => {
+          const url = faceUrls.get(face);
+          return (
             <div
+              key={face}
               style={{
                 position: 'absolute',
-                inset: 1,
-                borderRadius: Math.max(3, cornerRadius - 1),
-                backgroundColor: spec.edgeHex,
-                transform: 'rotateX(0deg)',
+                inset: 0,
+                borderRadius: cornerRadius,
+                transform: `${css} translateZ(${edge / 2}px)`,
+                backfaceVisibility: 'hidden',
+                overflow: 'hidden',
+                backgroundColor: spec.baseHex,
+                border: `${plain ? 1 : 1.5}px solid ${spec.frameHex}`,
+                boxShadow: !plain && canRoll ? `0 0 11px ${spec.pipGlowHex}66` : 'none',
               }}
-            />
-            <div
-              style={{
-                position: 'absolute',
-                inset: 1,
-                borderRadius: Math.max(3, cornerRadius - 1),
-                backgroundColor: spec.edgeHex,
-                transform: 'rotateX(90deg)',
-              }}
-            />
-            <div
-              style={{
-                position: 'absolute',
-                inset: 1,
-                borderRadius: Math.max(3, cornerRadius - 1),
-                backgroundColor: spec.edgeHex,
-                transform: 'rotateY(90deg)',
-              }}
-            />
-
-            {/* 6 engraved cube faces */}
-            {faceConfigs.map(({ face, transform }) => {
-              const url = faceUrls[face];
-              return (
-                <div
-                  key={face}
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    borderRadius: cornerRadius,
-                    transform,
-                    backfaceVisibility: 'hidden',
-                    overflow: 'hidden',
-                    backgroundColor: spec.baseHex,
-                    border: `${plain ? 1 : 1.5}px solid ${spec.frameHex}`,
-                    boxShadow: boxGlow,
-                  }}
-                >
-                  {url ? (
-                    <img
-                      src={url}
-                      alt=""
-                      width={cubeSize}
-                      height={cubeSize}
-                      className="w-full h-full object-cover block"
-                      draggable={false}
-                    />
-                  ) : (
-                    <div
-                      className="w-full h-full flex items-center justify-center font-black text-xs"
-                      style={{ color: spec.pipHex }}
-                    >
-                      {face}
-                    </div>
-                  )}
-                  {(() => {
-                    const shade = cubeFaceShade(face, rot, { x: restingTiltX, y: restingTiltY });
-                    return (
-                      <span
-                        className="absolute inset-0"
-                        style={{
-                          backgroundColor: shade < 0 ? '#1A0D05' : '#FFFFFF',
-                          opacity: Math.abs(shade) * 1.6,
-                          transition: `opacity ${transitionMs}ms ease-out`,
-                        }}
-                      />
-                    );
-                  })()}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+            >
+              {url && <img src={url} alt="" width={edge} height={edge} className="w-full h-full object-cover block" draggable={false} />}
+              <span
+                ref={(el) => {
+                  shadeRefs.current[i] = el;
+                }}
+                className="absolute inset-0"
+                style={{ backgroundColor: '#1A0D05' }}
+              />
+            </div>
+          );
+        })}
       </div>
     </div>
   );

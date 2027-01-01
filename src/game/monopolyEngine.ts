@@ -1101,6 +1101,7 @@ export function rollDiceAndMove(
 
   state.lastDice = [d1, d2];
   state.lastDiceRollSeq = (state.lastDiceRollSeq ?? 0) + 1;
+  state.rolledAt = Date.now();
   state.lastCard = null;
   state.draws = undefined;
   state.lastCombo = null;

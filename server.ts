@@ -63,7 +63,7 @@ import type {
   PlayerProfile,
   SharedBotGameId,
 } from './src/game/types.ts';
-import { cardPauseMs } from './src/game/drawnCards.ts';
+import { tablePauseMs } from './src/game/pacing.ts';
 import { sanitizeMatchRules } from './src/game/types.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -933,7 +933,7 @@ function scheduleBotStepForRoom(code: string) {
     broadcastRoom(code, { type: 'room:state', room: liveRoom });
     notifyOfflineTurnOwner(liveRoom);
     scheduleBotStepForRoom(code);
-  }, Math.max(botActionDelayMs(pendingAction, Boolean(room.botsFast)), cardPauseMs(room.gameState!, Boolean(room.botsFast))));
+  }, Math.max(botActionDelayMs(pendingAction, Boolean(room.botsFast)), tablePauseMs(room.gameState!, Boolean(room.botsFast))));
 
   roomBotTimers.set(code, timer);
 }

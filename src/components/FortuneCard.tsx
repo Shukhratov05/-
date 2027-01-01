@@ -3,7 +3,7 @@
  * a printed picture, the text and what it meant for the player in money.
  */
 import React, { useEffect, useState } from 'react';
-import { CARD_TURN_MS, cardHoldMs } from '../game/drawnCards';
+import { CARD_TURN_MS, cardHoldMs } from '../game/pacing';
 import type { DrawnCardRecord, EventCard, MonopolyGameState } from '../game/types';
 
 const SOFT = 0.4;

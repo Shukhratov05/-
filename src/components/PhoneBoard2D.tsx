@@ -59,7 +59,10 @@ export interface PhoneBoard2DProps {
   coins: number;
   muted: boolean;
   online: boolean;
+  /** The dice are in the hand or still rolling. */
   rollingAnim: boolean;
+  /** The local player shakes the dice, the result is not known yet. */
+  shaking: boolean;
   jailBail: number;
   viewMode: BoardViewMode;
   /** The phone lies on its side (or the player turned the screen). */
@@ -449,6 +452,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     localPlayerId,
     side,
     rollingAnim,
+    shaking: props.shaking,
     peek,
     onClosePeek: () => setPeek(null),
     onOpenTileDetails: props.onOpenTileDetails,
@@ -461,7 +465,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   const notice = flat ? null : boardNotice(centre);
   const board = flat ? (
     stage.w > 0 && (
-      <Board2D gameState={gameState} skin={props.skin} side={side} peek={peek} onTapTile={tapTile}>
+      <Board2D gameState={gameState} skin={props.skin} side={side} peek={peek} onTapTile={tapTile} diceBusy={rollingAnim}>
         <BoardCentre {...centre} diceSkinId={props.diceSkinId} onRoll={props.onRoll} />
       </Board2D>
     )

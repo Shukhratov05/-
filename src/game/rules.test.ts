@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { getBoardTiles } from './catalog';
 import assert from 'node:assert/strict';
-import { cardPauseMs } from './drawnCards';
+import { tablePauseMs } from './pacing';
 import {
   BANK_HOUSES,
   canManageAssetsNow,
@@ -369,10 +369,18 @@ test('bots wait while people read their card, but never longer than the card lie
   s.players[0].isBot = true;
   s.draws = [{ card, playerId: 'p1', cash: 0 }];
   s.drawnAt = 1_000_000;
-  const full = cardPauseMs(s, false, 1_000_000);
+  const full = tablePauseMs(s, false, 1_000_000);
   assert.ok(full > 2000 && full < 5000);
-  assert.equal(cardPauseMs(s, false, 1_000_000 + full), 0);
-  assert.equal(cardPauseMs(s, false, 0), full, 'a clock set back does not stall the match');
+  assert.equal(tablePauseMs(s, false, 1_000_000 + full), 0);
+  assert.equal(tablePauseMs(s, false, 0), full, 'a clock set back does not stall the match');
   s.players[0].isBot = false;
-  assert.equal(cardPauseMs(s, false, 1_000_000), 0, 'people end their own turn themselves');
+  assert.equal(tablePauseMs(s, false, 1_000_000), 0, 'people end their own turn themselves');
+});
+
+test('bots wait until the dice have landed', () => {
+  const s = makeGame();
+  s.rolledAt = 1_000_000;
+  assert.ok(tablePauseMs(s, true, 1_000_000) >= 950);
+  assert.equal(tablePauseMs(s, true, 1_002_000), 0);
+  assert.ok(tablePauseMs(s, true, 0) < 2000, 'a clock set back does not stall the match');
 });
