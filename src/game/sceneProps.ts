@@ -96,7 +96,8 @@ function spruces(depth: number): THREE.Object3D {
     tier(0.5, 0.68, 1.78, '#E2EFF7'), tier(0.56, 1.0, 2.1, '#2C6455'), tier(0.34, 0.62, 2.34, '#F2F9FD'),
   ]);
   const r = dice(11);
-  const places = [];
+  // three stand where the usual camera sees them, just behind the table
+  const places = [[-7.4, -14.9, 1.1], [-3.9, -15.9, 1.35], [0.2, -15, 0.95]].map(([x, z, s]) => ({ x, y: TABLE_Y - depth - 0.1, z, s, turn: x }));
   while (places.length < 90) {
     const x = (r() - 0.5) * 90;
     const z = (r() - 0.5) * 90;
