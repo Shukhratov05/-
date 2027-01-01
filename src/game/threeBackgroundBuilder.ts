@@ -1,776 +1,354 @@
 import * as THREE from 'three';
-import { tablePhoto } from './threeTableBoard';
+import { TABLE_Y, addSceneProps, type Mover } from './sceneProps';
+import type { TableScene } from './tableScenes';
+import { disposeObject3D } from './threeBoardBuilder';
+import { photoImage, tablePhoto } from './tablePhotos';
 
-export interface Background3DSpec {
-  id: string;
-  sceneBgHex: string;
-  fogHex: string;
-  fogNear: number;
-  fogFar: number;
-  rimLightHex: string;
-  rimIntensity: number;
-  fillLightHex: string;
-  fillIntensity: number;
-  skyTopHex: string;
-  skyMidHex: string;
-  skyHorizonHex: string;
-  tableBaseHex: string;
-  tableLineHex: string;
-  particleHex: string;
-  particleCount: number;
-  particleShape: 'mote' | 'petal' | 'ember' | 'snowflake' | 'diamond';
-  /** One warm lamp over the table instead of the studio light. */
-  lamp?: boolean;
-}
-
-/** The scene's lights that a background may retune. */
+/** The scene's lights that a background retunes. */
 export interface LightRig {
   hemi: THREE.HemisphereLight;
-  key: THREE.DirectionalLight;
   rim: THREE.DirectionalLight;
   fill: THREE.DirectionalLight;
   /** Side of the shadow map in px; 0 where shadows are off (software renderers). */
   shadowSize: number;
 }
 
-export const BACKGROUND_3D_SPECS: Record<string, Background3DSpec> = {
-  bg_walnut: {
-    id: 'bg_walnut',
-    sceneBgHex: '#120A06',
-    fogHex: '#120A06',
-    fogNear: 34,
-    fogFar: 78,
-    rimLightHex: '#C8D4E8',
-    rimIntensity: 0.12,
-    fillLightHex: '#FFE2BC',
-    fillIntensity: 0.18,
-    skyTopHex: '#0B0604',
-    skyMidHex: '#1C1009',
-    skyHorizonHex: '#2E1A0F',
-    tableBaseHex: '#24150C',
-    tableLineHex: '#C79A4B',
-    particleHex: '#FFC478',
-    particleCount: 0,
-    particleShape: 'mote',
-    lamp: true,
-  },
-  bg_obsidian: {
-    id: 'bg_obsidian',
-    sceneBgHex: '#060C1A',
-    fogHex: '#071126',
-    fogNear: 26,
-    fogFar: 64,
-    rimLightHex: '#00F0FF',
-    rimIntensity: 2.0,
-    fillLightHex: '#38BDF8',
-    fillIntensity: 1.4,
-    skyTopHex: '#040814',
-    skyMidHex: '#0A1630',
-    skyHorizonHex: '#0E3A5E',
-    tableBaseHex: '#070E1E',
-    tableLineHex: '#00F0FF',
-    particleHex: '#38BDF8',
-    particleCount: 44,
-    particleShape: 'mote',
-  },
-  bg_synthwave: {
-    id: 'bg_synthwave',
-    sceneBgHex: '#180633',
-    fogHex: '#250A4A',
-    fogNear: 24,
-    fogFar: 62,
-    rimLightHex: '#FF2A85',
-    rimIntensity: 2.6,
-    fillLightHex: '#00F0FF',
-    fillIntensity: 1.6,
-    skyTopHex: '#0C0321',
-    skyMidHex: '#3B0A68',
-    skyHorizonHex: '#FF2A85',
-    tableBaseHex: '#120626',
-    tableLineHex: '#FF2A85',
-    particleHex: '#FF55AA',
-    particleCount: 52,
-    particleShape: 'diamond',
-  },
-  bg_sakura_night: {
-    id: 'bg_sakura_night',
-    sceneBgHex: '#160B2B',
-    fogHex: '#24113F',
-    fogNear: 24,
-    fogFar: 60,
-    rimLightHex: '#FF5DA2',
-    rimIntensity: 2.3,
-    fillLightHex: '#FDE68A',
-    fillIntensity: 1.45,
-    skyTopHex: '#0C0820',
-    skyMidHex: '#2A144D',
-    skyHorizonHex: '#9D2866',
-    tableBaseHex: '#19102A',
-    tableLineHex: '#FF69B4',
-    particleHex: '#FFB3D9',
-    particleCount: 58,
-    particleShape: 'petal',
-  },
-  bg_gold_vault: {
-    id: 'bg_gold_vault',
-    sceneBgHex: '#171005',
-    fogHex: '#241808',
-    fogNear: 25,
-    fogFar: 62,
-    rimLightHex: '#FACC15',
-    rimIntensity: 2.4,
-    fillLightHex: '#F59E0B',
-    fillIntensity: 1.55,
-    skyTopHex: '#0C0803',
-    skyMidHex: '#2B1D0A',
-    skyHorizonHex: '#8C6218',
-    tableBaseHex: '#140E06',
-    tableLineHex: '#EAB308',
-    particleHex: '#FDE047',
-    particleCount: 48,
-    particleShape: 'diamond',
-  },
-  bg_royal_velvet: {
-    id: 'bg_royal_velvet',
-    sceneBgHex: '#1D060B',
-    fogHex: '#2F0A13',
-    fogNear: 24,
-    fogFar: 60,
-    rimLightHex: '#F5C451',
-    rimIntensity: 2.3,
-    fillLightHex: '#FB7185',
-    fillIntensity: 1.5,
-    skyTopHex: '#120307',
-    skyMidHex: '#450A19',
-    skyHorizonHex: '#8A1C2E',
-    tableBaseHex: '#21090E',
-    tableLineHex: '#F5C451',
-    particleHex: '#FCD34D',
-    particleCount: 46,
-    particleShape: 'mote',
-  },
-  bg_magma_forge: {
-    id: 'bg_magma_forge',
-    sceneBgHex: '#1A0705',
-    fogHex: '#310C08',
-    fogNear: 23,
-    fogFar: 58,
-    rimLightHex: '#F97316',
-    rimIntensity: 2.8,
-    fillLightHex: '#EF4444',
-    fillIntensity: 1.75,
-    skyTopHex: '#0E0404',
-    skyMidHex: '#3B0E08',
-    skyHorizonHex: '#EA580C',
-    tableBaseHex: '#160908',
-    tableLineHex: '#F97316',
-    particleHex: '#FB923C',
-    particleCount: 56,
-    particleShape: 'ember',
-  },
-  bg_deep_cosmos: {
-    id: 'bg_deep_cosmos',
-    sceneBgHex: '#070418',
-    fogHex: '#11082E',
-    fogNear: 28,
-    fogFar: 68,
-    rimLightHex: '#A855F7',
-    rimIntensity: 2.4,
-    fillLightHex: '#38BDF8',
-    fillIntensity: 1.5,
-    skyTopHex: '#03020D',
-    skyMidHex: '#1B0C45',
-    skyHorizonHex: '#4C1D95',
-    tableBaseHex: '#09061C',
-    tableLineHex: '#C084FC',
-    particleHex: '#E9D5FF',
-    particleCount: 64,
-    particleShape: 'mote',
-  },
-  bg_aurora: {
-    id: 'bg_aurora',
-    sceneBgHex: '#051A2E',
-    fogHex: '#092B4A',
-    fogNear: 24,
-    fogFar: 62,
-    rimLightHex: '#38BDF8',
-    rimIntensity: 2.5,
-    fillLightHex: '#34D399',
-    fillIntensity: 1.7,
-    skyTopHex: '#031020',
-    skyMidHex: '#0A3B54',
-    skyHorizonHex: '#14B8A6',
-    tableBaseHex: '#082038',
-    tableLineHex: '#7DD3FC',
-    particleHex: '#E0F2FE',
-    particleCount: 62,
-    particleShape: 'snowflake',
-  },
-};
-
-export function getBackground3DSpec(bgId?: string): Background3DSpec {
-  if (bgId && bgId in BACKGROUND_3D_SPECS) {
-    return BACKGROUND_3D_SPECS[bgId];
-  }
-  return BACKGROUND_3D_SPECS.bg_walnut;
+export function createLightRig(scene: THREE.Scene, shadowSize: number): LightRig {
+  const hemi = new THREE.HemisphereLight();
+  const rim = new THREE.DirectionalLight();
+  rim.position.set(0, 14, -18);
+  const fill = new THREE.DirectionalLight();
+  fill.position.set(-14, 14, 14);
+  scene.add(hemi, rim, fill);
+  return { hemi, rim, fill, shadowSize };
 }
 
-function createSkyDomeTexture(spec: Background3DSpec): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 512;
+/** The strip of sky that is painted: from just under the horizon up, in degrees. */
+const SKY_FROM = -4;
+const SKY_TO = 50;
+
+/**
+ * The sky, or the walls of the room: seen when the view is tilted towards the horizon.
+ * Drawn in degrees, x round the table (the far side is 270), y up from the horizon.
+ */
+function skyTexture(scene: TableScene): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = 2048;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
+  const up = canvas.height / (SKY_TO - SKY_FROM);
+  ctx.setTransform(canvas.width / 360, 0, 0, -up, 0, canvas.height + SKY_FROM * up);
+  const [top, middle, horizon] = scene.sky;
+  const air = ctx.createLinearGradient(0, 0, 0, SKY_TO);
+  air.addColorStop(0, horizon);
+  air.addColorStop(0.36, middle);
+  air.addColorStop(1, top);
+  ctx.fillStyle = air;
+  ctx.fillRect(0, 0, 360, SKY_TO);
+  ctx.fillStyle = horizon;
+  ctx.fillRect(0, SKY_FROM, 360, -SKY_FROM + 0.05);
 
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
-  skyGrad.addColorStop(0, spec.skyTopHex);
-  skyGrad.addColorStop(0.42, spec.skyMidHex);
-  skyGrad.addColorStop(0.56, spec.skyHorizonHex);
-  skyGrad.addColorStop(0.75, spec.tableBaseHex);
-  skyGrad.addColorStop(1, '#04060D');
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Add distinctive sky art per background
-  if (spec.id === 'bg_walnut') {
-    // a dim room: a few lamps far out of focus
-    for (const [x, y, r, a] of [
-      [0.12, 0.44, 46, 0.2], [0.2, 0.39, 30, 0.13], [0.37, 0.46, 38, 0.15], [0.52, 0.4, 54, 0.12],
-      [0.63, 0.45, 32, 0.2], [0.78, 0.41, 44, 0.15], [0.9, 0.46, 36, 0.18],
-    ]) {
-      const g = ctx.createRadialGradient(w * x, h * y, r * 0.2, w * x, h * y, r);
-      g.addColorStop(0, `rgba(255, 196, 120, ${a})`);
-      g.addColorStop(0.8, `rgba(255, 176, 96, ${a * 0.7})`);
-      g.addColorStop(1, 'rgba(255, 176, 96, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(w * x, h * y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (spec.id === 'bg_synthwave') {
-    // Glowing striped retro-wave sun at horizon
-    const sunX = w * 0.5;
-    const sunY = h * 0.49;
-    const sunR = 115;
-    const sunGrad = ctx.createLinearGradient(sunX, sunY - sunR, sunX, sunY + sunR);
-    sunGrad.addColorStop(0, '#FFE600');
-    sunGrad.addColorStop(0.5, '#FF6B00');
-    sunGrad.addColorStop(1, '#FF1E8E');
-    ctx.save();
+  const rough = (i: number) => Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+  const glow = (x: number, y: number, r: number, rgb: string, a: number, core = 0) => {
+    const g = ctx.createRadialGradient(x, y, r * core, x, y, r);
+    g.addColorStop(0, `rgba(${rgb}, ${a})`);
+    g.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, Math.max(0, y - r), r * 2, r * 2);
+  };
+  const disc = (x: number, y: number, r: number, hex: string) => {
+    ctx.fillStyle = hex;
     ctx.beginPath();
-    ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
-    ctx.fillStyle = sunGrad;
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-    // Horizontal scanline stripes across lower half of sun
-    ctx.fillStyle = spec.skyMidHex;
-    for (let i = 0; i < 6; i++) {
-      const sy = sunY + 12 + i * 16;
-      ctx.fillRect(sunX - sunR - 5, sy, sunR * 2 + 10, 4 + i * 1.1);
+  };
+  const stars = (count: number) => {
+    for (let i = 0; i < count; i++) {
+      ctx.globalAlpha = 0.25 + rough(i + 7) * 0.7;
+      disc(rough(i) * 360, rough(i + 400) * SKY_TO, i % 13 === 0 ? 0.24 : 0.12, '#FFFFFF');
     }
-    ctx.restore();
-
-    // Neon mountain horizon ridge
-    ctx.fillStyle = '#12042B';
+    ctx.globalAlpha = 1;
+  };
+  /** A row of hills: smooth where `jag` is small, rocks where it is large. */
+  const hills = (hex: string, seed: number, low: number, high: number, jag: number) => {
+    ctx.fillStyle = hex;
     ctx.beginPath();
-    ctx.moveTo(0, h * 0.57);
-    const peaks = [0.06, 0.16, 0.25, 0.34, 0.43, 0.58, 0.68, 0.78, 0.88, 0.96];
-    peaks.forEach((p, idx) => {
-      ctx.lineTo(w * p, h * (0.52 - (idx % 3) * 0.032));
-      ctx.lineTo(w * (p + 0.05), h * 0.56);
-    });
-    ctx.lineTo(w, h * 0.57);
-    ctx.lineTo(w, h * 0.68);
-    ctx.lineTo(0, h * 0.68);
-    ctx.closePath();
+    ctx.moveTo(0, -1);
+    for (let x = 0; x <= 360; x += 1) {
+      const a = (x * Math.PI) / 180;
+      const wave = 0.5 + 0.25 * Math.sin(a * 5 + seed) + 0.17 * Math.sin(a * 11 + seed * 2.3) + 0.08 * Math.sin(a * 23 + seed * 4);
+      ctx.lineTo(x, low + (high - low) * wave + (rough(x % 360 + seed * 50) - 0.5) * jag);
+    }
+    ctx.lineTo(360, -1);
     ctx.fill();
-    ctx.strokeStyle = '#00F0FF';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  } else if (spec.id === 'bg_aurora') {
-    // Sweeping emerald/cyan/violet aurora curtains
-    const ribbons = [
-      { y: h * 0.28, amp: 34, c1: 'rgba(16, 185, 129, 0.72)', c2: 'rgba(56, 189, 248, 0.08)' },
-      { y: h * 0.36, amp: 28, c1: 'rgba(56, 189, 248, 0.68)', c2: 'rgba(168, 85, 247, 0.08)' },
-      { y: h * 0.22, amp: 22, c1: 'rgba(168, 85, 247, 0.52)', c2: 'rgba(56, 189, 248, 0.05)' },
-    ];
-    for (const r of ribbons) {
-      const grad = ctx.createLinearGradient(0, r.y - 60, 0, r.y + 70);
-      grad.addColorStop(0, r.c2);
-      grad.addColorStop(0.5, r.c1);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(0, r.y + 60);
-      for (let x = 0; x <= w; x += 32) {
-        const y = r.y + Math.sin((x / w) * Math.PI * 6) * r.amp;
-        ctx.lineTo(x, y - 35);
+  };
+  /** House blocks with lit windows between two bearings. */
+  const city = (from: number, to: number, base: number, tall: number, hex: string) => {
+    for (let x = from, i = Math.round(from * 7); x < to; i++) {
+      const w = Math.min(to - x, 1.6 + rough(i) * 2.6);
+      const h = tall * (0.3 + 0.7 * rough(i + 60) ** 2);
+      ctx.fillStyle = hex;
+      ctx.fillRect(x, base, w - 0.15, h);
+      for (let k = 0; k < w * h * 1.5; k++) {
+        ctx.fillStyle = rough(i * 9 + k) > 0.3 ? 'rgba(255, 206, 130, 0.85)' : 'rgba(178, 212, 255, 0.75)';
+        ctx.fillRect(x + 0.2 + Math.floor(rough(i + k * 3) * ((w - 0.6) / 0.4)) * 0.4, base + 0.3 + Math.floor(rough(i * 3 + k) * (h / 0.45)) * 0.45, 0.2, 0.2);
       }
-      ctx.lineTo(w, r.y + 75);
-      ctx.closePath();
-      ctx.fill();
+      x += w;
     }
-    // Crisp polar stars
-    ctx.fillStyle = '#FFFFFF';
-    for (let i = 0; i < 140; i++) {
-      const sx = (i * 197) % w;
-      const sy = (i * 89) % (h * 0.45);
-      ctx.globalAlpha = 0.4 + (i % 5) * 0.12;
-      ctx.fillRect(sx, sy, 2, 2);
-    }
-    ctx.globalAlpha = 1;
-  } else if (spec.id === 'bg_deep_cosmos') {
-    // Swirling nebula clouds + dense multi-hue starfield
-    const clouds = [
-      { x: w * 0.25, y: h * 0.34, r: 190, c: 'rgba(168, 85, 247, 0.45)' },
-      { x: w * 0.68, y: h * 0.38, r: 210, c: 'rgba(56, 189, 248, 0.38)' },
-      { x: w * 0.48, y: h * 0.26, r: 160, c: 'rgba(236, 72, 153, 0.32)' },
-    ];
-    for (const c of clouds) {
-      const g = ctx.createRadialGradient(c.x, c.y, 12, c.x, c.y, c.r);
-      g.addColorStop(0, c.c);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-    }
-    for (let i = 0; i < 260; i++) {
-      const sx = (i * 251 + 17) % w;
-      const sy = (i * 137 + 9) % (h * 0.62);
-      const sz = i % 11 === 0 ? 3.2 : i % 4 === 0 ? 2 : 1.3;
-      ctx.fillStyle = i % 7 === 0 ? '#7DD3FC' : i % 9 === 0 ? '#F9A8D4' : '#FFFFFF';
-      ctx.globalAlpha = 0.45 + (i % 6) * 0.09;
-      ctx.fillRect(sx, sy, sz, sz);
-    }
-    ctx.globalAlpha = 1;
-  } else if (spec.id === 'bg_sakura_night') {
-    // Full glowing harvest moon + soft cherry blossom silhouettes
-    const mx = w * 0.5;
-    const my = h * 0.34;
-    const mg = ctx.createRadialGradient(mx, my, 24, mx, my, 150);
-    mg.addColorStop(0, 'rgba(255, 244, 214, 0.95)');
-    mg.addColorStop(0.35, 'rgba(255, 190, 220, 0.45)');
-    mg.addColorStop(1, 'rgba(255, 62, 138, 0)');
-    ctx.fillStyle = mg;
-    ctx.fillRect(0, 0, w, h);
-    ctx.beginPath();
-    ctx.arc(mx, my, 52, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFF7E0';
-    ctx.fill();
-    // Soft glowing floating sakura mist clouds at horizon
-    for (let i = 0; i < 12; i++) {
-      const cx = (i / 12) * w + 40;
-      const cy = h * 0.53 + Math.sin(i * 1.4) * 14;
-      const cg = ctx.createRadialGradient(cx, cy, 8, cx, cy, 75);
-      cg.addColorStop(0, 'rgba(255, 110, 175, 0.42)');
-      cg.addColorStop(1, 'rgba(255, 110, 175, 0)');
-      ctx.fillStyle = cg;
-      ctx.fillRect(cx - 80, cy - 80, 160, 160);
-    }
-  } else if (spec.id === 'bg_gold_vault') {
-    // Art-Deco golden searchlight beams radiating upward from horizon
-    ctx.save();
-    for (let i = 0; i < 16; i++) {
-      const x = (i / 16) * w;
-      const g = ctx.createLinearGradient(x, h * 0.56, x + 60, h * 0.1);
-      g.addColorStop(0, 'rgba(250, 204, 21, 0.28)');
-      g.addColorStop(1, 'rgba(250, 204, 21, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(x - 12, h * 0.58);
-      ctx.lineTo(x + 12, h * 0.58);
-      ctx.lineTo(x + 75, h * 0.08);
-      ctx.lineTo(x + 25, h * 0.08);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-  } else if (spec.id === 'bg_royal_velvet') {
-    // Palace gilded arch silhouettes & warm golden lantern glow
-    ctx.strokeStyle = 'rgba(245, 196, 81, 0.35)';
-    ctx.lineWidth = 4;
-    for (let i = 0; i < 8; i++) {
-      const ax = (i + 0.5) * (w / 8);
-      ctx.beginPath();
-      ctx.arc(ax, h * 0.46, 52, Math.PI, 0);
-      ctx.lineTo(ax + 52, h * 0.62);
-      ctx.moveTo(ax - 52, h * 0.46);
-      ctx.lineTo(ax - 52, h * 0.62);
-      ctx.stroke();
+  };
 
-      const lg = ctx.createRadialGradient(ax, h * 0.46, 4, ax, h * 0.46, 46);
-      lg.addColorStop(0, 'rgba(253, 224, 71, 0.45)');
-      lg.addColorStop(1, 'rgba(253, 224, 71, 0)');
-      ctx.fillStyle = lg;
-      ctx.fillRect(ax - 50, h * 0.46 - 50, 100, 100);
+  switch (scene.id) {
+    case 'bg_walnut':
+      // a dim room: a few lamps far out of focus
+      for (const [x, y, r, a] of [[44, 9, 8, 0.2], [72, 15, 5, 0.13], [132, 7, 7, 0.15], [188, 14, 9, 0.12], [232, 9, 5.5, 0.24], [262, 15, 7.5, 0.17], [296, 8, 8, 0.2], [325, 13, 6, 0.18]]) {
+        glow(x, y, r, '255, 184, 104', a, 0.6);
+      }
+      break;
+    case 'bg_obsidian':
+      stars(160);
+      glow(270, 0, 70, '255, 166, 92', 0.34);
+      glow(90, 0, 70, '255, 166, 92', 0.25);
+      city(0, 360, -0.5, 9, '#1A2742');
+      city(0, 360, -0.5, 4.6, '#0D1526');
+      break;
+    case 'bg_synthwave': {
+      glow(284, 3, 46, '255, 236, 170', 0.9);
+      disc(284, 3.4, 5.2, '#FFF3C9');
+      hills('#C4567F', 3, 0.4, 3.4, 0.2);
+      // palms along the far side of the terrace
+      ctx.strokeStyle = ctx.fillStyle = '#5B2450';
+      for (const [x, h] of [[226, 15], [235, 20], [251, 12], [307, 17], [316, 23], [20, 18], [64, 14], [120, 19], [171, 16]]) {
+        ctx.lineWidth = 0.45;
+        ctx.beginPath();
+        ctx.moveTo(x, -1);
+        ctx.quadraticCurveTo(x + 1.4, h * 0.6, x + 0.3, h);
+        ctx.stroke();
+        for (let i = 0; i < 9; i++) {
+          const a = -0.5 + (i / 8) * 4.14;
+          const ex = x + 0.3 + Math.cos(a) * 5.2;
+          const ey = h + Math.sin(a) * 3 - 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x + 0.3, h);
+          ctx.quadraticCurveTo(x + 0.3 + Math.cos(a) * 3, h + Math.sin(a) * 3 + 1.9, ex, ey);
+          ctx.quadraticCurveTo(x + 0.3 + Math.cos(a) * 2.4, h + Math.sin(a) * 2.2 + 0.5, x + 0.3, h);
+          ctx.fill();
+        }
+      }
+      break;
     }
-  } else if (spec.id === 'bg_magma_forge') {
-    // Fierce volcanic caldera glow + dark jagged rock ridge
-    for (let i = 0; i < 6; i++) {
-      const vx = (i + 0.5) * (w / 6);
-      const vg = ctx.createRadialGradient(vx, h * 0.55, 12, vx, h * 0.5, 145);
-      vg.addColorStop(0, 'rgba(251, 146, 60, 0.72)');
-      vg.addColorStop(0.5, 'rgba(220, 38, 38, 0.35)');
-      vg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = vg;
-      ctx.fillRect(vx - 150, h * 0.25, 300, 260);
-    }
-    ctx.fillStyle = '#120606';
-    ctx.beginPath();
-    ctx.moveTo(0, h * 0.58);
-    for (let i = 0; i <= 16; i++) {
-      const px = (i / 16) * w;
-      const py = h * (0.51 + (i % 2 === 0 ? 0.05 : -0.025));
-      ctx.lineTo(px, py);
-    }
-    ctx.lineTo(w, h * 0.7);
-    ctx.lineTo(0, h * 0.7);
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    // bg_obsidian: crisp horizon neon glow & subtle studio stars
-    const hg = ctx.createLinearGradient(0, h * 0.42, 0, h * 0.62);
-    hg.addColorStop(0, 'rgba(0, 240, 255, 0)');
-    hg.addColorStop(0.5, 'rgba(0, 240, 255, 0.28)');
-    hg.addColorStop(1, 'rgba(0, 240, 255, 0)');
-    ctx.fillStyle = hg;
-    ctx.fillRect(0, h * 0.42, w, h * 0.2);
+    case 'bg_sakura_night':
+      stars(220);
+      glow(284, 11, 24, '255, 228, 206', 0.55);
+      disc(284, 11, 3, '#FFF4DE');
+      hills('#4A3A68', 1, 2, 8, 0.1);
+      hills('#332B55', 5, 1.5, 7, 0.2);
+      hills('#201D3E', 9, 0.5, 4, 0.9);
+      break;
+    case 'bg_gold_vault':
+      // a panelled wall with tall windows over the evening city
+      ctx.fillStyle = '#4A2C14';
+      ctx.fillRect(0, 0, 360, 26);
+      for (let i = 0; i < 20; i++) {
+        const x = i * 18 + 3;
+        const night = ctx.createLinearGradient(0, 2, 0, 22);
+        night.addColorStop(0, '#6E4A5E');
+        night.addColorStop(1, '#141C38');
+        ctx.fillStyle = night;
+        ctx.fillRect(x, 1.6, 12, 20.4);
+        city(x + 0.1, x + 11.9, 1.6, 9, '#10162A');
+        ctx.strokeStyle = '#E2B050';
+        ctx.lineWidth = 0.5;
+        ctx.strokeRect(x, 1.6, 12, 20.4);
+        ctx.lineWidth = 0.22;
+        ctx.strokeRect(x + 4, 1.6, 4, 20.4);
+        glow(x + 15, 13, 5, '255, 214, 140', 0.75);
+      }
+      ctx.fillStyle = '#D9A441';
+      ctx.fillRect(0, 0, 360, 0.5);
+      ctx.fillRect(0, 24.6, 360, 0.5);
+      break;
+    case 'bg_royal_velvet':
+      // gilded arches, candle light on the walls between them
+      ctx.fillStyle = '#4E1018';
+      ctx.fillRect(0, 0, 360, 30);
+      for (let i = 0; i < 15; i++) {
+        const x = i * 24 + 12;
+        glow(x + 12, 11, 8, '255, 186, 96', 0.8);
+        for (const [grow, hex] of [[0.9, '#C98F3A'], [0.45, '#5E2A12'], [0, '#1A070C']] as const) {
+          ctx.fillStyle = hex;
+          ctx.beginPath();
+          ctx.moveTo(x - 7 - grow, 0);
+          ctx.lineTo(x - 7 - grow, 13);
+          ctx.arc(x, 13, 7 + grow, Math.PI, 0, true);
+          ctx.lineTo(x + 7 + grow, 0);
+          ctx.fill();
+        }
+        glow(x, 15, 6, '255, 196, 110', 0.4);
+      }
+      ctx.fillStyle = '#C98F3A';
+      ctx.fillRect(0, 0, 360, 0.5);
+      ctx.fillRect(0, 24, 360, 0.6);
+      break;
+    case 'bg_magma_forge':
+      for (const x of [30, 100, 190, 250, 300]) glow(x, 2, 40, '255, 120, 40', 0.55);
+      hills('#5A1C0E', 2, 4, 15, 1.1);
+      hills('#2C0F0A', 7, 1, 8, 1.4);
+      break;
+    case 'bg_deep_cosmos':
+      glow(236, 24, 40, '128, 88, 230', 0.42);
+      glow(304, 18, 44, '56, 130, 220', 0.36);
+      glow(80, 22, 50, '200, 80, 140', 0.28);
+      stars(900);
+      {
+        const moon = photoImage('bg_deep_cosmos_planet');
+        if (moon) {
+          ctx.save();
+          ctx.translate(257, 16);
+          ctx.scale(1, -1); // the y axis points up here, pictures expect it down
+          ctx.drawImage(moon, -8, -8, 16, 16);
+          ctx.restore();
+        }
+      }
+      break;
+    case 'bg_aurora':
+      stars(260);
+      for (const [rgb, foot, amp, n] of [['178, 140, 255', 12, 3, 4], ['90, 205, 235', 8, 2.4, 5], ['110, 245, 185', 4.5, 1.6, 3]] as const) {
+        for (let x = 0; x < 360; x += 0.35) {
+          // curtains of thin rays, each with its own height
+          const a = (x * Math.PI) / 180;
+          const y = foot + Math.sin(a * n) * amp + Math.sin(a * n * 3 + 1) * 0.8;
+          const tall = 9 + 7 * Math.sin(a * (n + 3)) + 4 * rough(Math.floor(x / 0.7));
+          const g = ctx.createLinearGradient(0, y, 0, y + tall);
+          g.addColorStop(0, `rgba(${rgb}, 0)`);
+          g.addColorStop(0.14, `rgba(${rgb}, 0.55)`);
+          g.addColorStop(1, `rgba(${rgb}, 0)`);
+          ctx.fillStyle = g;
+          ctx.fillRect(x, y, 0.37, tall);
+        }
+      }
+      hills('#2B6078', 2, 1, 5, 0.4);
+      hills('#17405A', 6, 0.5, 2.6, 0.5);
+      break;
   }
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.needsUpdate = true;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
   return tex;
 }
 
-function createTabletopTexture(spec: Background3DSpec, maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-
-  const cx = size / 2;
-  const cy = size / 2;
-
-  const baseGrad = ctx.createRadialGradient(cx, cy, 80, cx, cy, size * 0.54);
-  baseGrad.addColorStop(0, spec.skyMidHex);
-  baseGrad.addColorStop(0.55, spec.tableBaseHex);
-  baseGrad.addColorStop(1, '#04060D');
-  ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, size, size);
-
-  ctx.save();
-  if (spec.id === 'bg_synthwave') {
-    // High-contrast 80s neon laser grid
-    ctx.strokeStyle = 'rgba(255, 42, 133, 0.48)';
-    ctx.lineWidth = 2.5;
-    const step = 48;
-    for (let i = 0; i <= size; i += step) {
-      ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, size);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, i);
-      ctx.lineTo(size, i);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.55)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 340, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (spec.id === 'bg_gold_vault') {
-    // Art-Deco sunburst golden floor inlay
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.38)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 32; i++) {
-      const a = (i / 32) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 140, cy + Math.sin(a) * 140);
-      ctx.lineTo(cx + Math.cos(a) * 510, cy + Math.sin(a) * 510);
-      ctx.stroke();
-    }
-    for (const r of [240, 340, 440]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  } else if (spec.id === 'bg_royal_velvet') {
-    // Imperial wood & gold inlay rings
-    ctx.strokeStyle = 'rgba(245, 196, 81, 0.36)';
-    ctx.lineWidth = 5;
-    for (const r of [270, 360, 450]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(220, 38, 38, 0.25)';
-    ctx.lineWidth = 14;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 315, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (spec.id === 'bg_magma_forge') {
-    // Glowing lava river fissures across dark basalt floor
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + 0.2;
-      ctx.strokeStyle = 'rgba(249, 115, 22, 0.65)';
-      ctx.lineWidth = 7;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 170, cy + Math.sin(a) * 170);
-      ctx.lineTo(cx + Math.cos(a + 0.14) * 320, cy + Math.sin(a + 0.14) * 320);
-      ctx.lineTo(cx + Math.cos(a - 0.08) * 490, cy + Math.sin(a - 0.08) * 490);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    }
-  } else if (spec.id === 'bg_deep_cosmos') {
-    // Celestial observatory rings & constellation arcs
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.45)';
-    ctx.lineWidth = 3;
-    for (const r of [250, 355, 455]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.setLineDash([8, 12]);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 405, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  } else if (spec.id === 'bg_aurora') {
-    // Fractured glacial ice floor with shimmering cyan veins
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 160, cy + Math.sin(a) * 160);
-      ctx.lineTo(cx + Math.cos(a + 0.1) * 330, cy + Math.sin(a + 0.1) * 330);
-      ctx.lineTo(cx + Math.cos(a - 0.12) * 500, cy + Math.sin(a - 0.12) * 500);
-      ctx.stroke();
-    }
-  } else if (spec.id === 'bg_sakura_night') {
-    // Zen stone ripples & scattered pink blossom petals on floor
-    ctx.strokeStyle = 'rgba(255, 110, 175, 0.32)';
-    ctx.lineWidth = 3;
-    for (const r of [250, 310, 370, 430]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(255, 150, 200, 0.42)';
-    for (let i = 0; i < 65; i++) {
-      const a = i * 2.399;
-      const dist = 230 + ((i * 53) % 240);
-      ctx.beginPath();
-      ctx.ellipse(
-        cx + Math.cos(a) * dist,
-        cy + Math.sin(a) * dist,
-        7,
-        4,
-        a,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-    }
-  } else {
-    // bg_obsidian: crisp technical studio grid + subtle cyan perimeter halo
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.2)';
-    ctx.lineWidth = 2;
-    const step = 64;
-    for (let i = 0; i <= size; i += step) {
-      ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, size);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, i);
-      ctx.lineTo(size, i);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.42)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 355, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
-  tex.needsUpdate = true;
-  return tex;
+function skyDome(scene: TableScene): THREE.Mesh {
+  const geo = new THREE.SphereGeometry(118, 48, 36);
+  const { uv } = geo.attributes;
+  // the picture covers the strip over the horizon; its ends stretch to the poles
+  for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * 180 - 90 - SKY_FROM) / (SKY_TO - SKY_FROM));
+  // not tone mapped, like the haze: the two must meet without a seam
+  const dome = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTexture(scene), side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false }));
+  // the painted horizon stands on the ground, wherever that lies
+  dome.position.y = TABLE_Y - (scene.far?.depth ?? 2);
+  return dome;
 }
 
-export interface Background3DHandle {
-  particles: THREE.InstancedMesh | null;
-  particleSeeds: Array<{ angle: number; radius: number; baseY: number; speed: number; phase: number; scale: number }>;
-  orbitRings: THREE.Object3D[];
+/** A square plate with rounded corners; its picture is laid in world units. */
+function plate(half: number, corner: number, thick: number): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  const h = half;
+  s.moveTo(-h + corner, -h);
+  s.lineTo(h - corner, -h);
+  s.absarc(h - corner, -h + corner, corner, -Math.PI / 2, 0);
+  s.lineTo(h, h - corner);
+  s.absarc(h - corner, h - corner, corner, 0, Math.PI / 2);
+  s.lineTo(-h + corner, h);
+  s.absarc(-h + corner, h - corner, corner, Math.PI / 2, Math.PI);
+  s.lineTo(-h, -h + corner);
+  s.absarc(-h + corner, -h + corner, corner, Math.PI, Math.PI * 1.5);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false, curveSegments: 10 });
+  geo.clearGroups();
+  return geo.rotateX(-Math.PI / 2).translate(0, -thick, 0) as THREE.ExtrudeGeometry;
 }
 
 /**
- * Applies the selected background skin to the 3D scene:
- * 360-degree procedural sky dome, themed tabletop surface, fog, rim/fill light colors,
- * and floating ambient 3D particles/rings around the board perimeter.
+ * Sets the table with everything round it: lights, table, the ground below, sky, things.
+ * Returns what has to be called on every frame for the small movements.
  */
-export function apply3DBackground(
-  scene: THREE.Scene,
-  bgGroup: THREE.Group,
-  tableMat: THREE.MeshStandardMaterial,
-  rig: LightRig,
-  bgId: string,
-  maxAnisotropy: number,
-  disposeGroupFn: (obj: THREE.Object3D) => void,
-  /** The board on the table is paper and wood: the studio light meant for dark boards would bleach it. */
-  paperBoard = false
-): Background3DHandle {
-  const spec = getBackground3DSpec(bgId);
+export function buildTableScene(scene3: THREE.Scene, group: THREE.Group, rig: LightRig, scene: TableScene, maxAnisotropy: number): Mover[] {
+  disposeObject3D(group);
+  group.clear();
 
-  // Clean previous background meshes & textures
-  disposeGroupFn(bgGroup);
-  bgGroup.clear();
+  const { light, table, far, fog } = scene;
+  const haze = scene.sky[2]; // the ground fades into the foot of the sky
+  scene3.background = new THREE.Color(haze);
+  scene3.fog = new THREE.Fog(haze, fog[0], fog[1]);
+  scene3.environmentIntensity = light.room;
+  rig.hemi.color.set(light.sky);
+  rig.hemi.groundColor.set(light.ground);
+  rig.hemi.intensity = light.ambient;
+  rig.rim.color.set(light.rim.hex);
+  rig.rim.intensity = light.rim.power;
+  rig.fill.color.set(light.fill.hex);
+  rig.fill.intensity = light.fill.power;
 
-  // 1. Scene background, fog, and lighting tint
-  scene.background = new THREE.Color(spec.sceneBgHex);
-  scene.fog = new THREE.Fog(spec.fogHex, spec.fogNear, spec.fogFar);
-  rig.rim.color.set(spec.rimLightHex);
-  rig.rim.intensity = spec.rimIntensity;
-  rig.fill.color.set(spec.fillLightHex);
-  rig.fill.intensity = spec.fillIntensity;
-  const lamp = Boolean(spec.lamp);
-  rig.hemi.color.set(lamp ? '#FFE9CC' : '#E6F0FF');
-  rig.hemi.groundColor.set(lamp ? '#3A2314' : '#1E293B');
-  const dim = paperBoard ? 0.5 : 1;
-  rig.hemi.intensity = lamp ? 0.24 : 0.96 * dim;
-  rig.key.intensity = lamp ? 0.12 : 1.52 * dim;
-  rig.rim.intensity *= dim;
-  rig.fill.intensity *= dim;
-  rig.key.castShadow = rig.shadowSize > 0 && !lamp;
-  scene.environmentIntensity = lamp ? 0.24 : dim;
-  if (lamp) {
-    // a lamp over the player's left shoulder: a pool of light that fades towards the edges
-    const spot = new THREE.SpotLight('#FFD9A6', 1240, 0, 0.74, 0.8, 2);
-    spot.position.set(-7.5, 17.5, 6.5);
-    spot.target.position.set(0.4, 0, 0.6);
-    if (rig.shadowSize > 0) {
-      spot.castShadow = true;
-      spot.shadow.mapSize.set(rig.shadowSize, rig.shadowSize);
-      spot.shadow.camera.near = 6;
-      spot.shadow.camera.far = 42;
-      spot.shadow.bias = -0.0004;
-      spot.shadow.normalBias = 0.02;
-      spot.shadow.radius = 5;
+  // the one light that throws shadows: a pool that fades towards the edges
+  const lamp = new THREE.SpotLight(light.lamp.hex, light.lamp.power, 0, 0.74, 0.8, 2);
+  lamp.position.set(...light.lamp.at);
+  lamp.target.position.set(0.4, 0, 0.6);
+  if (rig.shadowSize > 0) {
+    lamp.castShadow = true;
+    lamp.shadow.mapSize.set(rig.shadowSize, rig.shadowSize);
+    lamp.shadow.camera.near = 6;
+    lamp.shadow.camera.far = 42;
+    lamp.shadow.bias = -0.0004;
+    lamp.shadow.normalBias = 0.02;
+    lamp.shadow.radius = 5;
+  }
+  group.add(lamp, lamp.target);
+
+  const map = tablePhoto(table.photo, 1 / table.span, 1 / table.span, maxAnisotropy);
+  const top = new THREE.Mesh(
+    table.half ? plate(table.half, table.corner ?? 0.3, 0.5) : plate(28, 27.9, 0.35),
+    new THREE.MeshPhysicalMaterial({
+      map,
+      color: map ? table.tint ?? '#FFFFFF' : table.hex,
+      roughness: table.roughness,
+      metalness: table.metalness ?? 0,
+      clearcoat: table.clearcoat ?? 0,
+      clearcoatRoughness: 0.12,
+    })
+  );
+  top.position.y = TABLE_Y;
+  top.receiveShadow = true;
+  group.add(top);
+  if (table.half && table.rim) {
+    const { hex, metalness, roughness } = table.rim;
+    const rim = new THREE.Mesh(
+      plate(table.half + 0.16, (table.corner ?? 0.3) + 0.16, 0.7),
+      new THREE.MeshStandardMaterial({ color: hex, metalness, roughness })
+    );
+    rim.position.y = TABLE_Y - 0.03;
+    group.add(rim);
+  }
+
+  const movers: Mover[] = [];
+  if (far) {
+    const ground = tablePhoto(far.photo, 1, 1, maxAnisotropy);
+    const disc = new THREE.CircleGeometry(112, 48);
+    // laid in world units with the middle of the picture under the table; the haze hides the end
+    const { position, uv } = disc.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / far.span + 0.5, position.getY(i) / far.span + 0.5);
+    // lit by its own picture: cheap, and the lamp over the table does not reach it
+    const below = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ map: ground, color: ground ? far.tint : table.hex }));
+    below.rotation.set(-Math.PI / 2, 0, far.turn ?? 0);
+    below.position.y = TABLE_Y - far.depth;
+    group.add(below);
+    const { drift } = far;
+    if (ground && drift) {
+      const from = ground.offset.clone();
+      movers.push((t) => ground.offset.set(from.x + t * drift[0], from.y + t * drift[1]));
     }
-    bgGroup.add(spot, spot.target);
   }
 
-  // 2. Textured tabletop
-  if (tableMat.map) {
-    tableMat.map.dispose();
-  }
-  const wood = lamp ? tablePhoto('walnut', 3.3, 3.3, maxAnisotropy) : null;
-  tableMat.map = lamp ? wood : createTabletopTexture(spec, maxAnisotropy);
-  tableMat.color.set(lamp ? (wood ? '#E8D8C8' : '#5A3A24') : '#FFFFFF');
-  tableMat.roughness = spec.id === 'bg_gold_vault' || spec.id === 'bg_aurora' ? 0.35 : 0.62;
-  tableMat.metalness = spec.id === 'bg_gold_vault' || spec.id === 'bg_synthwave' ? 0.32 : 0.14;
-  if (lamp) {
-    tableMat.roughness = 0.62;
-    tableMat.metalness = 0;
-  }
-  tableMat.needsUpdate = true;
+  group.add(skyDome(scene));
 
-  // 3. 360-degree procedural sky dome
-  const skyTex = createSkyDomeTexture(spec);
-  const skyGeo = new THREE.SphereGeometry(56, 32, 20);
-  const skyMat = new THREE.MeshBasicMaterial({
-    map: skyTex,
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-  });
-  const skyDome = new THREE.Mesh(skyGeo, skyMat);
-  skyDome.position.y = -2;
-  bgGroup.add(skyDome);
-
-  // 4. Optional dramatic perimeter architectural halo rings for cosmos / synthwave / aurora / gold_vault
-  const orbitRings: THREE.Object3D[] = [];
-  if (
-    spec.id === 'bg_deep_cosmos' ||
-    spec.id === 'bg_synthwave' ||
-    spec.id === 'bg_aurora' ||
-    spec.id === 'bg_gold_vault'
-  ) {
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: spec.tableLineHex,
-      transparent: true,
-      opacity: 0.36,
-      depthWrite: false,
-    });
-    const r1 = new THREE.Mesh(new THREE.TorusGeometry(14.8, 0.06, 8, 72), ringMat);
-    r1.rotation.x = Math.PI / 2;
-    r1.position.y = 0.05;
-    bgGroup.add(r1);
-    orbitRings.push(r1);
-
-    const r2 = new THREE.Mesh(new THREE.TorusGeometry(17.5, 0.045, 8, 72), ringMat);
-    r2.rotation.x = Math.PI / 2 + 0.08;
-    r2.position.y = 1.6;
-    bgGroup.add(r2);
-    orbitRings.push(r2);
-  }
-
-  if (spec.particleCount === 0) return { particles: null, particleSeeds: [], orbitRings };
-
-  // 5. Floating ambient 3D particles around the board perimeter (never obscuring board tiles)
-  let pGeo: THREE.BufferGeometry;
-  if (spec.particleShape === 'petal') {
-    pGeo = new THREE.CircleGeometry(0.16, 6);
-  } else if (spec.particleShape === 'diamond') {
-    pGeo = new THREE.OctahedronGeometry(0.14, 0);
-  } else if (spec.particleShape === 'snowflake') {
-    pGeo = new THREE.OctahedronGeometry(0.11, 0);
-  } else if (spec.particleShape === 'ember') {
-    pGeo = new THREE.TetrahedronGeometry(0.12, 0);
-  } else {
-    pGeo = new THREE.SphereGeometry(0.09, 8, 6);
-  }
-
-  const pMat = new THREE.MeshBasicMaterial({
-    color: spec.particleHex,
-    transparent: true,
-    opacity: 0.85,
-    side: THREE.DoubleSide,
-  });
-  const particles = new THREE.InstancedMesh(pGeo, pMat, spec.particleCount);
-  const particleSeeds: Background3DHandle['particleSeeds'] = [];
-  const dummy = new THREE.Object3D();
-
-  for (let i = 0; i < spec.particleCount; i++) {
-    const angle = (i / spec.particleCount) * Math.PI * 2 + (i % 5) * 0.21;
-    const radius = 11.4 + ((i * 37) % 100) * 0.11; // strictly outside board (half-extent ~8.6)
-    const baseY = 0.8 + ((i * 53) % 100) * 0.085;
-    const speed = 0.25 + ((i * 19) % 100) * 0.006;
-    const phase = i * 1.13;
-    const scale = 0.65 + ((i * 29) % 100) * 0.008;
-    particleSeeds.push({ angle, radius, baseY, speed, phase, scale });
-
-    dummy.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
-    dummy.rotation.set(phase, angle, phase * 0.5);
-    dummy.scale.setScalar(scale);
-    dummy.updateMatrix();
-    particles.setMatrixAt(i, dummy.matrix);
-  }
-  particles.instanceMatrix.needsUpdate = true;
-  particles.computeBoundingSphere();
-  bgGroup.add(particles);
-
-  return { particles, particleSeeds, orbitRings };
+  movers.push(...addSceneProps(scene, group, rig, maxAnisotropy));
+  return movers;
 }

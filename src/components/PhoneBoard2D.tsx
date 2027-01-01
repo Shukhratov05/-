@@ -31,7 +31,8 @@ import { getBoardTiles } from '../game/catalog';
 import { getPlayerActionHints } from '../game/monopolyEngine';
 import { seatInk } from '../game/themes';
 import type { MonopolyGameState } from '../game/types';
-import { Board2D, BoardCentre, boardNotice, fmt, type BoardSkin2D, type Peek } from './Board2D';
+import type { BoardSkin } from '../game/boardSkins';
+import { Board2D, BoardCentre, boardNotice, fmt, type Peek } from './Board2D';
 import { DeedRack } from './DeedRack';
 import { FeedLine } from './FeedLine';
 import { useDrawnCard } from './FortuneCard';
@@ -53,7 +54,7 @@ export interface DeskAction {
 export interface PhoneBoard2DProps {
   gameState: MonopolyGameState;
   localPlayerId: string;
-  skin: BoardSkin2D;
+  skin: BoardSkin;
   diceSkinId: string;
   coins: number;
   muted: boolean;
@@ -461,7 +462,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   const board = flat ? (
     stage.w > 0 && (
       <Board2D gameState={gameState} skin={props.skin} side={side} peek={peek} onTapTile={tapTile}>
-        <BoardCentre {...centre} innerBg={props.skin.innerBg} diceSkinId={props.diceSkinId} onRoll={props.onRoll} />
+        <BoardCentre {...centre} diceSkinId={props.diceSkinId} onRoll={props.onRoll} />
       </Board2D>
     )
   ) : (

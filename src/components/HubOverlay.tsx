@@ -48,9 +48,9 @@ import { soundFX } from '../utils/sound';
 import {
   AvatarWithFrame,
   ChatEmojiSticker,
-  getArenaBackgroundClass,
 } from './IconsAndSprites';
-import { ShopDice3DPreview, ShopScene3DPreview, ShopToken3DPreview } from './ShopToken3DPreview';
+import { flatTableStyle } from '../game/tableScenes';
+import { ShopDice3DPreview, ShopToken3DPreview } from './ShopToken3DPreview';
 
 export type HubTab = 'shop' | 'leaderboard' | 'quests' | 'season' | 'bot';
 
@@ -75,14 +75,10 @@ function ShopItemPreview({
   item,
   userName,
   avatarUrl,
-  equippedBoard,
-  equippedBackground,
 }: {
   item: ShopItem;
   userName: string;
   avatarUrl?: string;
-  equippedBoard: string;
-  equippedBackground: string;
 }) {
   const [imgErr, setImgErr] = useState(false);
 
@@ -132,13 +128,12 @@ function ShopItemPreview({
     );
   }
 
-  if (item.category === 'board') {
+  if (item.category === 'board' || item.category === 'background') {
+    // real shots of the 3D table, taken in advance: eighteen live scenes would stall a phone
     return (
-      <ShopScene3DPreview
-        boardSkinId={item.id}
-        backgroundId={equippedBackground}
-        name={item.name}
-      />
+      <div className="w-full aspect-[36/22] rounded-xl border border-white/10 overflow-hidden" style={{ background: item.accentHex }}>
+        <img src={item.previewImage} alt={item.name} loading="lazy" className="w-full h-full object-cover select-none pointer-events-none" />
+      </div>
     );
   }
 
@@ -181,16 +176,6 @@ function ShopItemPreview({
           size="xl"
         />
       </div>
-    );
-  }
-
-  if (item.category === 'background') {
-    return (
-      <ShopScene3DPreview
-        boardSkinId={equippedBoard}
-        backgroundId={item.id}
-        name={item.name}
-      />
     );
   }
 
@@ -579,8 +564,6 @@ export function HubOverlay({
                           item={item}
                           userName={profile.displayName}
                           avatarUrl={profile.avatarUrl}
-                          equippedBoard={profile.equipped.board}
-                          equippedBackground={profile.equipped.background}
                         />
                       </div>
 
@@ -878,7 +861,7 @@ export function HubOverlay({
                     className="w-full aspect-[2/1] object-cover sm:absolute sm:inset-0 sm:h-full sm:aspect-auto sm:object-[50%_58%]"
                   />
                 ) : (
-                  <div className="absolute inset-0" style={getArenaBackgroundClass('bg_aurora')} />
+                  <div className="absolute inset-0" style={flatTableStyle('bg_aurora')} />
                 )}
                 <div className="hidden sm:block absolute inset-0 bg-gradient-to-r from-[var(--t-bg)]/95 via-[var(--t-bg)]/70 to-transparent" />
                 <div className="relative z-10 max-w-md p-4 sm:p-5 space-y-1.5">
@@ -947,8 +930,6 @@ export function HubOverlay({
                           <ShopItemPreview
                             item={item}
                             userName={profile.displayName}
-                            equippedBoard={profile.equipped.board}
-                            equippedBackground={profile.equipped.background}
                           />
                           <div className="font-display text-sm font-bold text-white">
                             {item.name}
