@@ -50,7 +50,7 @@ export function TitleDeed({
   const kindName = tile.group
     ? `${DISTRICT_COLORS[tile.group].name} улица`
     : tile.kind === 'station'
-    ? 'Аэропорт'
+    ? tile.country === 'Вокзал' ? 'Вокзал' : 'Аэропорт'
     : tile.kind === 'utility'
     ? 'Энергия'
     : 'Поле доски';
@@ -124,7 +124,7 @@ export function TitleDeed({
           )}
           {tile.kind === 'station' &&
             [1, 2, 3, 4].map((n) => (
-              <Row key={n} label={n === 1 ? '1 аэропорт' : `${n} аэропорта`} value={sum(250 * 2 ** (n - 1) * mult)} on={live && working === n} />
+              <Row key={n} label={tile.country === 'Вокзал' ? (n === 1 ? '1 вокзал' : `${n} вокзала`) : n === 1 ? '1 аэропорт' : `${n} аэропорта`} value={sum(250 * 2 ** (n - 1) * mult)} on={live && working === n} />
             ))}
           {tile.kind === 'utility' && (
             <>

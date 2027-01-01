@@ -261,6 +261,14 @@ export interface EventCard {
   repairPerHotel?: number;
 }
 
+/** A card turned over during the current throw (a card can lead to another one). */
+export interface DrawnCardRecord {
+  card: EventCard;
+  playerId: string;
+  /** What it brought or cost that player, the salary on the way included. */
+  cash: number;
+}
+
 export type TurnPhase =
   | 'awaiting_roll'
   | 'awaiting_buy'
@@ -356,6 +364,9 @@ export interface MonopolyGameState {
   turnTimerSec?: number;
   turnDeadlineAt?: number | null;
   lastCard: EventCard | null;
+  /** All cards of the current throw, kept for the table even after one has moved the figure on. */
+  draws?: DrawnCardRecord[];
+  drawnAt?: number;
   lastCombo: RareComboInfo | null;
   lastSoundEvent: GameSoundEvent | null;
   lastDiceRollSeq?: number;

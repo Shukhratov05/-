@@ -31,9 +31,10 @@ import { getBoardTiles } from '../game/catalog';
 import { getPlayerActionHints } from '../game/monopolyEngine';
 import { seatInk } from '../game/themes';
 import type { MonopolyGameState } from '../game/types';
-import { Board2D, BoardCentre, boardNotice, DrawnCard, fmt, type BoardSkin2D, type Peek } from './Board2D';
+import { Board2D, BoardCentre, boardNotice, fmt, type BoardSkin2D, type Peek } from './Board2D';
 import { DeedRack } from './DeedRack';
 import { FeedLine } from './FeedLine';
+import { useDrawnCard } from './FortuneCard';
 import type { BoardViewMode } from './MonopolyBoard';
 import { PlayerPlate } from './PlayerPlate';
 import { BankIcon, ChronicleIcon, DeedsIcon, DicePairIcon, GavelIcon, PawnsIcon, TradeIcon } from './TableIcons';
@@ -441,6 +442,7 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     </div>
   );
 
+  const openCard = useDrawnCard(gameState, localPlayerId, rollingAnim, Boolean(props.botsFast));
   const centre = {
     gameState,
     localPlayerId,
@@ -451,10 +453,11 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
     onOpenTileDetails: props.onOpenTileDetails,
     canTrade: props.canTrade,
     onOpenTrade: props.onOpenTrade,
+    drawn: openCard.draw,
+    onCloseDrawn: openCard.close,
   };
   // Over the 3D view the same cards lie at its lower edge, so the board stays in sight
   const notice = flat ? null : boardNotice(centre);
-  const drawn = !flat && !notice && gameState.lastCard && !(isMyTurn && gameState.phase === 'awaiting_roll') ? gameState.lastCard : null;
   const board = flat ? (
     stage.w > 0 && (
       <Board2D gameState={gameState} skin={props.skin} side={side} peek={peek} onTapTile={tapTile}>
@@ -464,10 +467,10 @@ export function PhoneBoard2D(props: PhoneBoard2DProps) {
   ) : (
     <div className={`pb-view relative flex-1 min-h-0 ${sideways || viewMode === 'track' ? 'w-full' : 'pb-view-wide w-[calc(100%+12px)]'}`}>
       {props.renderBoard(peek?.kind === 'tile' ? peek.id : null, tapTile)}
-      {(notice || drawn) && (
+      {notice && (
         <div className="pointer-events-none absolute inset-x-0 bottom-2 z-30 flex justify-center px-3">
-          <div className="pointer-events-auto w-full max-w-[300px]" style={notice && gameState.phase !== 'awaiting_debt' ? { height: Math.min(290, stage.h * 0.56) } : undefined}>
-            {notice ?? (drawn && <DrawnCard card={drawn} />)}
+          <div className="pointer-events-auto w-full max-w-[300px]" style={openCard.draw || gameState.phase !== 'awaiting_debt' ? { height: Math.min(290, stage.h * 0.56) } : undefined}>
+            {notice}
           </div>
         </div>
       )}

@@ -62,6 +62,8 @@ import { TradeOutlookHint } from './ProHints';
 
 /** Pause before an idle turn ends by itself. */
 const AUTO_END_TURN_MS = 2600;
+/** With a «Шанс» or «Казна» card on the table there is something to read first. */
+const AUTO_END_TURN_CARD_MS = 5200;
 
 export function GameArena({
   gameState,
@@ -891,13 +893,14 @@ export function GameArena({
     !drawerOpen &&
     selectedTileId === null &&
     !canBuildSomewhere;
+  const autoEndMs = gameState.draws?.length ? AUTO_END_TURN_CARD_MS : AUTO_END_TURN_MS;
   const onEndTurnRef = useRef(onEndTurn);
   onEndTurnRef.current = onEndTurn;
   useEffect(() => {
     if (!autoEndTurn) return;
-    const t = setTimeout(() => onEndTurnRef.current(), AUTO_END_TURN_MS);
+    const t = setTimeout(() => onEndTurnRef.current(), autoEndMs);
     return () => clearTimeout(t);
-  }, [autoEndTurn, gameState.turnNumber, gameState.currentPlayerIndex, gameState.lastDiceRollSeq]);
+  }, [autoEndTurn, autoEndMs, gameState.turnNumber, gameState.currentPlayerIndex, gameState.lastDiceRollSeq]);
 
   // One-time tips for new players, by situation (see CoachTips.tsx)
   const coach = useCoachTips();
@@ -1054,7 +1057,7 @@ export function GameArena({
         timer={renderTimerBadge()}
         tradeBadge={hasIncomingTrade}
         canTrade={canOpenTrade}
-        autoEndMs={autoEndTurn ? AUTO_END_TURN_MS : null}
+        autoEndMs={autoEndTurn ? autoEndMs : null}
         onChangeViewMode={setViewMode}
         onToggleBotsFast={onToggleBotsFast}
         onExit={onOpenPause}

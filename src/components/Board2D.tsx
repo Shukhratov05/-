@@ -4,14 +4,15 @@
  * (dice, the street for sale, the auction, a card, the last event) or what was tapped.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Landmark, Plane, X, Zap } from 'lucide-react';
+import { ArrowLeftRight, Landmark, Plane, TrainFront, X, Zap } from 'lucide-react';
 import { fitFont, fitTileName } from '../game/boardCamera';
 import { DISTRICT_COLORS, getBoardTiles, getShopItemById } from '../game/catalog';
 import { calculateNetWorth, calculateRent, hasFullMonopoly } from '../game/monopolyEngine';
 import { GAME_NAME } from '../game/themes';
-import type { BoardTile, GamePlayer, MonopolyGameState } from '../game/types';
+import type { BoardTile, DrawnCardRecord, GamePlayer, MonopolyGameState } from '../game/types';
 import { CityPhotoTile } from './CityPhotoTile';
 import { FeedText } from './FeedLine';
+import { FortuneCard } from './FortuneCard';
 import { NeonDiceFace, TokenFigure } from './IconsAndSprites';
 import { ChestMark, CornerMark, HotelMark, HouseMark } from './TableIcons';
 
@@ -145,6 +146,7 @@ function SpecialIcon({ tile, size, onLight = false }: { tile: BoardTile; size: n
   const cls = 'shrink-0';
   switch (tile.kind) {
     case 'station':
+      if (tile.country === 'Вокзал') return <TrainFront className={cls} style={{ color, width: size, height: size }} />;
       return <Plane className={cls} style={{ color, width: size, height: size }} />;
     case 'utility':
       return <Zap className={cls} style={{ color, width: size, height: size }} />;
@@ -376,7 +378,7 @@ export function StreetCard({
   const kindName = tile.group
     ? `${DISTRICT_COLORS[tile.group].name} улица`
     : tile.kind === 'station'
-    ? 'Аэропорты'
+    ? tile.country === 'Вокзал' ? 'Вокзалы' : 'Аэропорты'
     : tile.kind === 'utility'
     ? 'Энергия'
     : tile.kind === 'chance' || tile.kind === 'treasury'
@@ -503,9 +505,12 @@ type CentreProps = {
   onOpenTileDetails: (tileId: number) => void;
   canTrade?: boolean;
   onOpenTrade?: () => void;
+  /** The «Шанс» or «Казна» card lying open, see useDrawnCard. */
+  drawn: DrawnCardRecord | null;
+  onCloseDrawn: () => void;
 };
 
-/** What the board must show now: a tapped street or player, a sale, an auction, a debt. Null when nothing. */
+/** What the board must show now: a tapped street or player, a drawn card, a sale, an auction, a debt. Null when nothing. */
 export function boardNotice({
   gameState,
   localPlayerId,
@@ -516,6 +521,8 @@ export function boardNotice({
   onOpenTileDetails,
   canTrade,
   onOpenTrade,
+  drawn,
+  onCloseDrawn,
 }: CentreProps): React.ReactNode {
   const tiles = getBoardTiles(gameState.editionId);
   const cur = gameState.currencySymbol || 'M';
@@ -602,6 +609,14 @@ export function boardNotice({
     );
   }
 
+  if (drawn) {
+    return card(
+      `c${drawn.card.id}`,
+      <FortuneCard draw={drawn} gameState={gameState} localPlayerId={localPlayerId} roomy={roomy} onClose={onCloseDrawn} />,
+      360
+    );
+  }
+
   if (auction) {
     const leader = gameState.players.find((p) => p.id === auction.highestBidderId);
     return card(
@@ -654,33 +669,24 @@ export function boardNotice({
   return null;
 }
 
-/** The «Шанс» or «Казна» card just drawn. */
-export function DrawnCard({ card }: { card: NonNullable<MonopolyGameState['lastCard']> }) {
-  const chance = card.deck === 'chance';
-  return (
-    <div key={card.id} className={`pb-card pb-drawn animate-draw w-full max-w-[340px] text-center ${chance ? 'pb-deck-chance' : 'pb-deck-treasury'}`}>
-      <div className="pb-drawn-head font-display">{chance ? 'Шанс' : 'Казна'}</div>
-      <div className="px-3 pt-2 pb-2.5">
-        <div className="font-display text-[15px] font-bold leading-tight">{card.title}</div>
-        <div className="text-[13px] leading-snug mt-1">{glue(card.description)}</div>
-      </div>
-    </div>
-  );
-}
-
 /** The middle of the board: a card that needs attention, else the cloth with the dice. */
 export function BoardCentre({ innerBg, diceSkinId, onRoll, ...props }: CentreProps & { innerBg: string; diceSkinId: string; onRoll: () => void }) {
   const { gameState, localPlayerId, side, rollingAnim } = props;
   const notice = boardNotice(props);
-  if (notice) return notice;
+  if (notice) {
+    // the figures on the top side stand a little over the cloth: the card's head stays clear of them
+    return (
+      <div className="w-full h-full" style={{ paddingTop: side >= 560 ? 0 : side * 0.05 }}>
+        {notice}
+      </div>
+    );
+  }
 
   const active = gameState.players[gameState.currentPlayerIndex];
   const isMyTurn = active?.id === localPlayerId;
   const roomy = side >= 560;
-  const drawn = gameState.lastCard;
   const log = gameState.logs[0];
   const myRoll = isMyTurn && gameState.phase === 'awaiting_roll';
-  const showCard = Boolean(drawn) && !myRoll;
   const die = Math.min(76, side * (roomy ? 0.11 : 0.145));
   return (
     <div
@@ -718,17 +724,13 @@ export function BoardCentre({ innerBg, diceSkinId, onRoll, ...props }: CentrePro
           ))}
         </button>
       </div>
-      {drawn && showCard ? (
-        <DrawnCard card={drawn} />
-      ) : (
-        <div className="shrink-0 w-full flex items-center justify-between gap-1">
-          <Deck kind="chance" side={side} />
-          <div className={`pb-note flex-1 min-w-0 leading-snug line-clamp-4 font-bold ${roomy ? 'text-[18px]' : side < 372 ? 'text-[13px]' : 'text-[14px]'}`}>
-            {!myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}
-          </div>
-          <Deck kind="treasury" side={side} />
+      <div className="shrink-0 w-full flex items-center justify-between gap-1">
+        <Deck kind="chance" side={side} />
+        <div className={`pb-note flex-1 min-w-0 leading-snug line-clamp-4 font-bold ${roomy ? 'text-[18px]' : side < 372 ? 'text-[13px]' : 'text-[14px]'}`}>
+          {!myRoll ? log && <FeedText text={log.text} players={gameState.players} /> : active.inJail ? 'Дубль выпустит из тюрьмы' : 'Ваш бросок'}
         </div>
-      )}
+        <Deck kind="treasury" side={side} />
+      </div>
     </div>
   );
 }

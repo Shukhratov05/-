@@ -13,6 +13,7 @@ import type {
   DistrictColor,
   EquippedLoadout,
   EventCard,
+  DrawnCardRecord,
   GameMode,
   GamePlayer,
   GameSoundEffectType,
@@ -898,6 +899,10 @@ function resolveLanding(
     }
     const card: EventCard = deck[idx];
     state.lastCard = card;
+    const moneyBefore = player.money;
+    const record: DrawnCardRecord = { card, playerId: player.id, cash: 0 };
+    state.draws = [...(state.draws ?? []), record];
+    state.drawnAt = Date.now();
     pushLog(state, `${player.name} открыл карту «${card.title}»: ${card.description}`, 'combo');
 
     let cardNetCash = 0;
@@ -944,6 +949,7 @@ function resolveLanding(
         }
       }
     }
+    record.cash = player.money - moneyBefore;
     if (card.goToJail) {
       player.position = JAIL_TILE_ID;
       player.inJail = true;
@@ -963,6 +969,7 @@ function resolveLanding(
         player.money += state.goSalary;
         cardNetCash += state.goSalary;
       }
+      record.cash = player.money - moneyBefore;
       player.position = pos;
       state.nextRentMultiplier = 2;
       resolveLanding(state, player, diceSum);
@@ -973,6 +980,7 @@ function resolveLanding(
         player.money += state.goSalary;
         cardNetCash += state.goSalary;
       }
+      record.cash = player.money - moneyBefore;
       player.position = card.moveTo;
       emitSound(state, cardNetCash > 0 ? 'income_salary' : 'card_draw', {
         actorId: player.id,
@@ -996,6 +1004,7 @@ function resolveLanding(
           amount: state.goSalary,
         });
       }
+      record.cash = player.money - moneyBefore;
       player.position = nextPos;
       // Whatever is there takes effect, another card cell included (Chance 36 back to the Treasury on 33)
       resolveLanding(state, player, diceSum);
@@ -1088,6 +1097,7 @@ export function rollDiceAndMove(
   state.lastDice = [d1, d2];
   state.lastDiceRollSeq = (state.lastDiceRollSeq ?? 0) + 1;
   state.lastCard = null;
+  state.draws = undefined;
   state.lastCombo = null;
 
   if (player.inJail) {
